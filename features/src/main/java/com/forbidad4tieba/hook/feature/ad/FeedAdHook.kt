@@ -162,6 +162,7 @@ object FeedAdHook {
         "video_ad",
         "feed_ad_video",
         "frs_empty_advert",
+        "bawu_score_card",
         "ad_card_head",
         "ad_card_title",
         "ad_card_single_pic",

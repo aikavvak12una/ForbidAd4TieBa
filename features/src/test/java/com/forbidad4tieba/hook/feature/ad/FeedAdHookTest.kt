@@ -25,6 +25,22 @@ class FeedAdHookTest {
     }
 
     @Test
+    fun forumAtmosphereRatingFollowsFeedAdSettingWithoutBlockingOtherCards() {
+        val post = Card("feed_card")
+        val rating = Card("bawu_score_card")
+        val survey = Card("nps_card")
+        val input = listOf(post, rating, survey)
+        val strategyOnly = SettingsSnapshot.bootstrap().copy(isStrategyAdBlockEnabled = true)
+
+        withSettings(strategyOnly) {
+            assertSame(input, filter(input, null))
+        }
+        withSettings(strategyOnly.copy(isFeedAdBlockEnabled = true)) {
+            assertEquals(listOf(post, survey), filter(input, null))
+        }
+    }
+
+    @Test
     fun strategyAndCustomRulesShareOnePassWithoutCrossEnabling() {
         withSettings(SettingsSnapshot.bootstrap().copy(
             isStrategyAdBlockEnabled = true,
