@@ -35,6 +35,27 @@ class ConfigManagerTest {
         .getDeclaredField("installed").apply { isAccessible = true }
 
     @Test
+    fun restartFlushReportsCommitFailureWithoutChangingUserSettings() {
+        val previousPrefs = prefsField.get(null)
+        var commitSucceeded = false
+        val user = TestPreferences(
+            mutableMapOf(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN to false),
+            editorMethods = setOf("commit"),
+            onCommit = { commitSucceeded },
+        )
+        try {
+            prefsField.set(null, user.prefs)
+            assertFalse(ConfigManager.flushUserSettings())
+            commitSucceeded = true
+            assertTrue(ConfigManager.flushUserSettings())
+            assertEquals(2, user.commits)
+            assertEquals(mapOf(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN to false), user.values)
+        } finally {
+            prefsField.set(null, previousPrefs)
+        }
+    }
+
+    @Test
     fun resetReinstallsOneListenerAndPublishesSavedChangesAtTheEventBoundary() {
         val previousPrefs = prefsField.get(null)
         val previousContext = contextField.get(null)

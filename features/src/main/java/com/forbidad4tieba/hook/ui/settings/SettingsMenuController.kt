@@ -44,8 +44,8 @@ import com.forbidad4tieba.hook.ui.createAboutItem
 import com.forbidad4tieba.hook.ui.createDivider
 import com.forbidad4tieba.hook.ui.createSwitchRow
 import com.forbidad4tieba.hook.ui.setSettingsTitle
-import com.forbidad4tieba.hook.ui.settings.SettingsEffects.restartHostApp
 import com.forbidad4tieba.hook.ui.settings.SettingsEffects.saveDetailedLog
+import com.forbidad4tieba.hook.ui.settings.SettingsEffects.saveSettingsAndRestart
 import com.forbidad4tieba.hook.ui.settings.SettingsFormSupport.descriptionWithScanSupport
 import com.forbidad4tieba.hook.ui.settings.SettingsFormSupport.labelWithScanSupport
 import com.forbidad4tieba.hook.ui.settings.SettingsScanController.showSymbolScanActionDialog
@@ -378,8 +378,7 @@ internal object SettingsMenuController {
             builder.setCustomTitle(titleView)
             builder.setView(scrollContainer)
             builder.setPositiveButton(UiText.Settings.DONE_AND_RESTART) { _, _ ->
-                Toast.makeText(context, UiText.Settings.APP_RESTARTING, Toast.LENGTH_SHORT).show()
-                restartHostApp(context)
+                saveSettingsAndRestart(context)
             }
 
             val dialog = builder.create()

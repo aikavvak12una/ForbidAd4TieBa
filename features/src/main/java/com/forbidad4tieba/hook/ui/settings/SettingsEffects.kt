@@ -1,11 +1,16 @@
 package com.forbidad4tieba.hook.ui.settings
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.widget.Toast
+import com.forbidad4tieba.hook.FeatureCatalog
+import com.forbidad4tieba.hook.HookProcess
+import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.ModuleUserDataCleaner
 import com.forbidad4tieba.hook.core.Constants
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
@@ -18,6 +23,8 @@ import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 internal object SettingsEffects {
+    private var settingsRestartInProgress = false
+
     fun saveDetailedLog(context: Context) {
         val startResult = DetailedLogExporter.start(context) { result ->
             when (result) {
@@ -83,6 +90,52 @@ internal object SettingsEffects {
         }
     }
 
+    fun saveSettingsAndRestart(context: Context) {
+        if (settingsRestartInProgress) return
+        val app = context.applicationContext ?: context
+        val main = Handler(Looper.getMainLooper())
+        settingsRestartInProgress = true
+        thread(name = "tbhook-settings-restart", isDaemon = true) {
+            val error = prepareSettingsRestart(app)
+            main.post {
+                settingsRestartInProgress = false
+                if (error != null) {
+                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                    return@post
+                }
+                Toast.makeText(context, UiText.Settings.APP_RESTARTING, Toast.LENGTH_SHORT).show()
+                restartHostApp(context)
+            }
+        }
+    }
+
+    private fun prepareSettingsRestart(context: Context): String? {
+        try {
+            check(ConfigManager.flushUserSettings()) { "user settings commit failed" }
+        } catch (failure: Exception) {
+            XposedCompat.logW("[SettingsMenuHook] restart save failed: ${failure.message}")
+            return UiText.Settings.SETTINGS_RESTART_SAVE_FAILED
+        }
+        try {
+            val manager = checkNotNull(context.getSystemService(ActivityManager::class.java))
+            val ownerUid = context.applicationInfo.uid
+            val mainPid = Process.myPid()
+            for (process in manager.runningAppProcesses.orEmpty()) {
+                if (isSettingsRestartPeer(process.processName, process.uid, process.pid, ownerUid, mainPid)) {
+                    Process.killProcess(process.pid)
+                }
+            }
+        } catch (failure: Exception) {
+            XposedCompat.logW("[SettingsMenuHook] restart settings processes failed: ${failure.message}")
+            return UiText.Settings.APP_RESTART_FAILED
+        }
+        return null
+    }
+
+    internal fun isSettingsRestartPeer(name: String, uid: Int, pid: Int, ownerUid: Int, mainPid: Int): Boolean =
+        uid == ownerUid && pid > 0 && pid != mainPid && HookProcess.isTargetTiebaProcess(name) &&
+            !HookProcess.isMain(name) && FeatureCatalog.shouldInstallAttachHook(name)
+
     fun restartHostApp(context: Context) {
         try {
             val restartIntent = Intent().apply {
@@ -93,10 +146,11 @@ internal object SettingsEffects {
         } catch (t: Throwable) {
             XposedCompat.log("[SettingsMenuHook] restart launch failed: ${t.message}")
             XposedCompat.log(t)
+            Toast.makeText(context, UiText.Settings.APP_RESTART_FAILED, Toast.LENGTH_LONG).show()
             return
         }
 
-        try { android.os.Process.killProcess(android.os.Process.myPid()) } catch (t: Throwable) { XposedCompat.logD("SettingsMenuHook: ${t.message}") }
+        try { Process.killProcess(Process.myPid()) } catch (t: Throwable) { XposedCompat.logD("SettingsMenuHook: ${t.message}") }
         try { exitProcess(0) } catch (t: Throwable) { XposedCompat.logD("SettingsMenuHook: ${t.message}") }
     }
 }

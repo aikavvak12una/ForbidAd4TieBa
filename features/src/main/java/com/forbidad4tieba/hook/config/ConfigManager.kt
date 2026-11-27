@@ -129,6 +129,8 @@ object ConfigManager {
         return prefs ?: (context.applicationContext ?: context).getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
     }
 
+    internal fun flushUserSettings(): Boolean = prefs?.edit()?.commit() == true
+
     fun getModuleStatePrefs(context: Context): SharedPreferences {
         val appCtx = context.applicationContext ?: context
         return appCtx.getSharedPreferences(MODULE_STATE_PREFS_NAME, Context.MODE_PRIVATE)

@@ -9,6 +9,7 @@ internal class TestPreferences<V>(
     private val readMethods: Set<String> = emptySet(),
     private val editorMethods: Set<String> = emptySet(),
     private val typedDefaults: Boolean = false,
+    private val onCommit: () -> Boolean = { true },
     private val onApply: () -> Unit = {},
 ) {
     var edits = 0
@@ -49,7 +50,7 @@ internal class TestPreferences<V>(
                 "remove" -> { pending[args!![0] as String] = null; proxy }
                 "clear" -> { clear = true; proxy }
                 "apply" -> { publish(); applies++; onApply(); null }
-                "commit" -> { publish(); commits++; true }
+                "commit" -> { publish(); commits++; onCommit() }
                 else -> error("Unexpected editor call: ${method.name}")
             }
         } as SharedPreferences.Editor

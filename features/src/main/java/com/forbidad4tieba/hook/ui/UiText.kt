@@ -187,7 +187,7 @@ object UiText {
         const val FILTER_ENTER_FORUM_WEB_LABEL = "净化进吧页面"
         const val FILTER_ENTER_FORUM_WEB_DESC = "替换进吧页面为关注的吧"
         const val OPEN_WEB_LINK_IN_SYSTEM_BROWSER_LABEL = "使用外置浏览器打开链接"
-        const val OPEN_WEB_LINK_IN_SYSTEM_BROWSER_DESC = "调用系统浏览器，禁用跳转内置浏览器和小程序"
+        const val OPEN_WEB_LINK_IN_SYSTEM_BROWSER_DESC = "调用系统浏览器，禁用跳转内置浏览器"
         const val RESTORE_DEFAULTS = "恢复默认"
 
         const val AUTO_LOAD_MORE_LABEL = "预加载"
@@ -203,7 +203,7 @@ object UiText {
         const val PB_LIKE_AUTO_REPLY_CONTENT_EMPTY = "回复内容不能为空"
         const val PB_LIKE_AUTO_REPLY_CONTENT_SAVED = "自动回复内容已保存"
         const val REPLY_VISIBILITY_PROBE_LABEL = "评论检测"
-        const val REPLY_VISIBILITY_PROBE_DESC = "发送评论后 Toast 输出评论状态"
+        const val REPLY_VISIBILITY_PROBE_DESC = "发送评论后 Toast 输出评论发送状态，用于检测评论是否仅自己可见"
         const val REPLY_VISIBILITY_PROBE_DIALOG_TITLE = REPLY_VISIBILITY_PROBE_LABEL
         const val REPLY_VISIBILITY_PROBE_GUIDE =
             "通过点赞获取评论发布后检测时间内的评论状态"
@@ -226,7 +226,7 @@ object UiText {
         fun replyVisibilityProbeIntervalDesc(min: Int, max: Int, defaultValue: Int): String =
             "每次检测间隔，范围 $min-$max ms"
         const val DISABLE_AUTO_REFRESH_LABEL = "禁止自动刷新"
-        const val DISABLE_AUTO_REFRESH_DESC = "保留首页缓存，仅阻止进入推荐页和回到前台时的自动刷新。下拉、点击首页和分页按贴吧原逻辑运行；其他自动刷新不拦截，无缓存时需手动加载。"
+        const val DISABLE_AUTO_REFRESH_DESC = "保留首页缓存，阻止进入推荐页和回到前台时的自动刷新"
         const val DISABLE_PB_GESTURE_FONT_SCALE_LABEL = "禁用调整字号手势"
         const val DISABLE_PB_GESTURE_FONT_SCALE_DESC = "禁用帖子页双指缩放调整字号"
         const val FREE_COPY_LABEL = "自由复制"
@@ -281,8 +281,8 @@ object UiText {
             CRASH_REPORT_BLOCK_LABEL,
         ).joinToString("\n")
         const val AUTO_SIGN_IN_LABEL = "自动签到"
-        const val AUTO_SIGN_IN_DESC = "启动时静默签到，失败时汇总提醒；点右侧查看结果或手动重试"
-        const val PERFORMANCE_OPTIMIZATION_DESC = "按需减少重复同步和后台初始化工作。\n* 配置改变后，需强制停止贴吧再重新打开"
+        const val AUTO_SIGN_IN_DESC = "启动时静默签到，完成后发送通知"
+        const val PERFORMANCE_OPTIMIZATION_DESC = "按需减少重复同步和冷启动初始化工作"
         const val PERFORMANCE_OPTIMIZATION_DIALOG_TITLE = "性能优化"
         const val PERFORMANCE_OPTIMIZATION_SAVED = "性能优化配置已保存"
         const val COOKIE_SYNC_DEDUP_LABEL = "Cookie 同步去重"
@@ -343,6 +343,8 @@ object UiText {
 
         const val SETTINGS_SAVED = "设置已保存，重启贴吧生效。"
         const val APP_RESTARTING = "正在重启应用"
+        const val APP_RESTART_FAILED = "无法自动重启贴吧，请强行停止后重新打开"
+        const val SETTINGS_RESTART_SAVE_FAILED = "未能确认设置已保存，未重启，请重试"
         const val CONTEXT_UNAVAILABLE = "无法获取界面上下文，改为后台扫描"
         const val CLASSLOADER_UNAVAILABLE = "无法获取类加载器"
 
