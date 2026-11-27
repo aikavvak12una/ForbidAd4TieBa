@@ -1,7 +1,6 @@
 package com.forbidad4tieba.hook.config
 
 import com.forbidad4tieba.hook.config.TabPreferences.BottomTabSelection
-import com.forbidad4tieba.hook.config.HomeGlassPreferences.DEFAULT_HOME_TAB_DYNAMIC_TINT_ENABLED
 import com.forbidad4tieba.hook.config.TabPreferences.HOME_TOP_TAB_LEGACY_RECOMMEND_KEYS
 import com.forbidad4tieba.hook.config.TabPreferences.HomeTopTabSelection
 import com.forbidad4tieba.hook.config.TabPreferences.KEY_HOME_TOP_TAB_DISABLED_KEYS
@@ -57,9 +56,6 @@ internal object EffectiveSettingsPolicy {
         val postUserIdFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_USER_ID)
         val postModelScoreFilterEnabled = customPostFilterEnabled &&
             restrictedBoolean(PostFilterPreferences.FILTER_POST_MODEL_SCORE)
-        val homeNativeGlassLightStyle = p.lightGlassStyle
-        val homeNativeGlassDarkStyle = p.darkGlassStyle
-        val homeNativeGlassEnabled = featureBoolean(HomeGlassPreferences.ENABLE_HOME_NATIVE_GLASS)
         val tabCustomizationEnabled = TabCustomizationPreferences.isEnabled(p)
         val homeTopTabsCustomEnabled = tabCustomizationEnabled && featureBoolean(TabPreferences.CUSTOM_HOME_TOP_TABS)
         val homeTopTabSelection = if (homeTopTabsCustomEnabled) {
@@ -149,10 +145,6 @@ internal object EffectiveSettingsPolicy {
             },
             isEnterForumWebFilterEnabled = featureBoolean(ExtensionPreferences.FILTER_ENTER_FORUM_WEB),
             isOpenWebLinkInSystemBrowserEnabled = featureBoolean(ExtensionPreferences.OPEN_WEB_LINK_IN_SYSTEM_BROWSER),
-            isHomeNativeGlassEnabled = homeNativeGlassEnabled,
-            isHomeTabDynamicTintEnabled = DEFAULT_HOME_TAB_DYNAMIC_TINT_ENABLED,
-            homeNativeGlassLightStyle = homeNativeGlassLightStyle,
-            homeNativeGlassDarkStyle = homeNativeGlassDarkStyle,
             isAutoRefreshDisabled = featureBoolean(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             isPbGestureFontScaleDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
             isAutoLoadMoreEnabled = featureBoolean(ExtensionPreferences.ENABLE_AUTO_LOAD_MORE),

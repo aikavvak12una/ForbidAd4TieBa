@@ -19,8 +19,8 @@ class HookSymbolsJsonTest {
             this[FeedContract.feedCardBindMethod] = "com.tieba.FeedCard#bind"
             this[InputMemeBarContract.inputMemeBarControllerClass] = "com.tieba.SpriteMemePanController"
             this[InputMemeBarContract.inputMemeBarEnableMethod] = "enabled"
-            this[NativeGlassContract.homeNativeGlassSubPbNextPageMoreViewId] = 12345
-            this[NativeGlassContract.homeNativeGlassDynamicBackgroundColorIds] = listOf(11, 22)
+            this[ImageSharingContract.imageViewerShareIconResId] = 12345
+            this[HomeAnchorsContract.homePersonalizeAnchorClasses] = listOf("host.FirstAnchor", "host.SecondAnchor")
             scanSupportState = ScanSupportState.SUPPORTED
             scanErrors = listOf("sample scan error")
         }
@@ -33,8 +33,8 @@ class HookSymbolsJsonTest {
         assertEquals("com.tieba.FeedCard#bind", parsed[FeedContract.feedCardBindMethod])
         assertEquals("com.tieba.SpriteMemePanController", parsed[InputMemeBarContract.inputMemeBarControllerClass])
         assertEquals("enabled", parsed[InputMemeBarContract.inputMemeBarEnableMethod])
-        assertEquals(12345, parsed[NativeGlassContract.homeNativeGlassSubPbNextPageMoreViewId])
-        assertEquals(listOf(11, 22), parsed[NativeGlassContract.homeNativeGlassDynamicBackgroundColorIds])
+        assertEquals(12345, parsed[ImageSharingContract.imageViewerShareIconResId])
+        assertEquals(listOf("host.FirstAnchor", "host.SecondAnchor"), parsed[HomeAnchorsContract.homePersonalizeAnchorClasses])
         assertEquals(ScanSupportState.SUPPORTED, parsed.scanSupportState)
         assertEquals(listOf("sample scan error"), parsed.scanErrors)
         assertFalse(symbols.toJson().contains("\"featureStatusMap\""))
@@ -66,7 +66,7 @@ class HookSymbolsJsonTest {
             @Suppress("UNCHECKED_CAST")
             val field = declaredField as SymbolField<Any?>
             val rawType = (if (valueType is ParameterizedType) valueType.rawType else valueType) as Class<*>
-            builder[field] = sampleValue(rawType, valueType, field.cacheKey, index)
+            builder[field] = sampleValue(rawType, field.cacheKey, index)
         }
 
         val expected = builder.build()
@@ -80,7 +80,6 @@ class HookSymbolsJsonTest {
 
     private fun sampleValue(
         type: Class<*>,
-        genericType: java.lang.reflect.Type,
         fieldName: String,
         index: Int,
     ): Any {
@@ -106,14 +105,7 @@ class HookSymbolsJsonTest {
             String::class.java -> "value_$fieldName"
             Int::class.javaPrimitiveType, Int::class.javaObjectType -> 10_000 + index
             Long::class.javaPrimitiveType, Long::class.javaObjectType -> 100_000L + index
-            List::class.java -> {
-                val elementType = (genericType as ParameterizedType).actualTypeArguments.single()
-                if (elementType == Int::class.javaObjectType) {
-                    listOf(20_000 + index, 30_000 + index)
-                } else {
-                    listOf("${fieldName}_first", "${fieldName}_second")
-                }
-            }
+            List::class.java -> listOf("${fieldName}_first", "${fieldName}_second")
             else -> error("Unsupported HookSymbolsBuilder field: $fieldName ($type)")
         }
     }

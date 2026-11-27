@@ -3,7 +3,6 @@ package com.forbidad4tieba.hook.ui
 import com.forbidad4tieba.hook.config.AccountPreferences
 import com.forbidad4tieba.hook.config.BottomTabLiquidGlassPreferences
 import com.forbidad4tieba.hook.config.FreeCopyPreferences
-import com.forbidad4tieba.hook.config.HomeGlassPreferences
 import com.forbidad4tieba.hook.config.ReplyPreferences
 import com.forbidad4tieba.hook.config.AdPreferences
 import com.forbidad4tieba.hook.config.ExtensionPreferences
@@ -28,7 +27,6 @@ internal data class SettingsMenuGroupActions(
     val onDetailedLogSave: () -> Unit,
     val onTabCustomization: (List<SwitchItem>) -> Unit,
     val onHomeTopTab: () -> Unit,
-    val onHomeNativeGlass: () -> Unit,
     val onBottomTab: () -> Unit,
     val onBottomTabLiquidGlass: () -> Unit,
 )
@@ -247,11 +245,6 @@ internal object SettingsMenuGroupBuilder {
         *SimpleToggle.entries.filter { it.group == SimpleToggle.Group.UI_OPTIMIZE }.map(::SwitchItem).toTypedArray(),
         SwitchItem(ExtensionPreferences.HIDE_INPUT_MEME_BAR),
         SwitchItem(ExtensionPreferences.HIDE_PB_TOP_ENTER_BAR),
-        SwitchItem(
-            HomeGlassPreferences.ENABLE_HOME_NATIVE_GLASS,
-            actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
-            onActionClick = actions.onHomeNativeGlass,
-        ),
     )
 
     private fun tabCustomizationItems(actions: SettingsMenuGroupActions): List<SwitchItem> = listOf(

@@ -106,7 +106,7 @@ internal object BottomTabLiquidGlassDialog {
             val dialog = AlertDialog.Builder(context, dialogThemeFor(context))
                 .setSettingsTitle(context, UiText.Settings.BOTTOM_BAR_STYLE_TITLE)
                 .setView(createDialogScrollContainer(context, root))
-                .setNeutralButton(UiText.Settings.HOME_NATIVE_GLASS_RESTORE_DEFAULTS, null)
+                .setNeutralButton(UiText.Settings.RESTORE_DEFAULTS, null)
                 .setPositiveButton(UiText.Settings.DONE, null)
                 .create()
             dialog.setOnShowListener {

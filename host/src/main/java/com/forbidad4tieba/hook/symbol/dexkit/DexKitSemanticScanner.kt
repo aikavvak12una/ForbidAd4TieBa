@@ -5,7 +5,6 @@ import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
 import com.forbidad4tieba.hook.symbol.model.*
 import com.forbidad4tieba.hook.symbol.scan.HookSymbolScanSession
-import com.forbidad4tieba.hook.symbol.scan.EnterForumCapsuleDexScanner
 import com.forbidad4tieba.hook.symbol.scan.GameFloatingBarDexScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.scan.selectUniqueScoredCandidate
@@ -608,21 +607,6 @@ internal object DexKitSemanticScanner {
             ).mapNotNull(GameFloatingBarDexScanner::match)
             selectUniqueScoredCandidate("ForumPageAdBlockHook.GameFloatingBarDex", candidates, 300, 24, logger,
                 { it.score }, { "${it.controllerClassName}#${it.showMethodName}" })
-        }
-
-    fun scanEnterForumCapsules(
-        sourcePaths: List<String>,
-        ownerClassNames: List<String>,
-        cl: ClassLoader,
-        logger: ScanLogger? = null,
-    ): Map<String, List<DexEnterForumCapsuleMethodMatch>> =
-        withBridge(sourcePaths, logger, "HomeNativeGlassHook.EnterForumCapsuleDex", emptyMap()) { bridge ->
-            ownerClassNames.associateWith { owner ->
-                exactMethods(bridge, owner, logger).flatMap { method ->
-                    if (method.returnTypeName != "void" || method.paramCount != 0) return@flatMap emptyList()
-                    EnterForumCapsuleDexScanner.scanMethod(method, cl)
-                }
-            }.filterValues { it.isNotEmpty() }
         }
 
     private inline fun <T> withBridge(

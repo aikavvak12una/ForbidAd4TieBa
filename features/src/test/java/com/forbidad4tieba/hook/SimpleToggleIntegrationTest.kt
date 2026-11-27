@@ -41,7 +41,6 @@ class SimpleToggleIntegrationTest {
         onDetailedLogSave = {},
         onTabCustomization = {},
         onHomeTopTab = {},
-        onHomeNativeGlass = {},
         onBottomTab = {},
         onBottomTabLiquidGlass = {},
     )

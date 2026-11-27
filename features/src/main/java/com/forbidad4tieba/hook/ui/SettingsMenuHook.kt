@@ -8,25 +8,19 @@ import com.forbidad4tieba.hook.ui.settings.SettingsMenuController.showModuleSett
 import com.forbidad4tieba.hook.utils.ViewExt
 
 internal object SettingsMenuHook {
-    internal fun hook(
-        cl: ClassLoader,
-        targets: SettingsMenuSymbols,
-        onSettingsController: (Any?) -> Unit = {},
-    ) {
+    internal fun hook(cl: ClassLoader, targets: SettingsMenuSymbols) {
         val mod = XposedCompat.module ?: return
         val method = targets.initMethod
         try {
             RuntimeHooks.builder(mod, method, "SettingsMenuHook", "hook:method").intercept { chain ->
                 val result = chain.proceed()
                 val settingsOwner = chain.thisObject
-                onSettingsController(settingsOwner)
                 XposedCompat.logD("[SettingsMenuHook] > settings init intercepted")
                 val context = (chain.args.firstOrNull() as? View)?.context
                 try {
                     val settingsContainer = settingsOwner?.let { targets.containerField.get(it) as? View }
                     if (settingsContainer != null && context != null && ViewExt.markSettingsLongPressBound(settingsContainer)) {
                         settingsContainer.setOnLongClickListener {
-                            onSettingsController(settingsOwner)
                             showModuleSettingsDialog(settingsContainer.context ?: context, cl)
                             true
                         }

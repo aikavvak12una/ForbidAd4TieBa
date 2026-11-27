@@ -9,7 +9,6 @@ object ModuleDataPaths {
     const val ABOUT_DIRECTORY = "tbhook"
     const val LEGACY_ABOUT_FILE = "tbhook_about_cache.json"
     const val COLLECTION_DIRECTORY = "tbhook_cache"
-    const val BACKGROUND_DIRECTORY = "home_native_glass"
     const val MODEL_STATS_FILE = "tbhook_model_score_stats.tsv"
     const val SHARE_DIRECTORY = "com_qq_e_download/tbhook_share"
     const val NATIVE_DIRECTORY = "tbhook_native_libs"
@@ -31,7 +30,6 @@ object ModuleDataPaths {
         Entry(Area.FILES, "$MODEL_STATS_FILE.tmp"),
         Entry(Area.FILES, "$MODEL_STATS_FILE.bak"),
         Entry(Area.CACHE, SHARE_DIRECTORY),
-        Entry(Area.FILES, BACKGROUND_DIRECTORY, fullResetOnly = true),
         Entry(Area.CODE_CACHE, NATIVE_DIRECTORY, fullResetOnly = true),
         Entry(Area.CACHE, NATIVE_DIRECTORY, fullResetOnly = true),
     )

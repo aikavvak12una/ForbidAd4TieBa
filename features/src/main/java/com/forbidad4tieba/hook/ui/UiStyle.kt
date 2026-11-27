@@ -1,13 +1,9 @@
 package com.forbidad4tieba.hook.ui
 
-import com.forbidad4tieba.hook.feature.ui.nativeglass.HomeNativeGlassIntegration
-
-import com.forbidad4tieba.hook.config.HomeGlassPreferences
 import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
@@ -18,7 +14,6 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.Button
-import com.forbidad4tieba.hook.config.ConfigManager
 
 /**
  * Central style entry for settings UI colors, dialog backgrounds, progress bars, and lightweight
@@ -67,26 +62,7 @@ internal object UiStyle {
 
     internal fun tokens(context: Context): Tokens {
         val density = context.resources.displayMetrics.density
-        if (ConfigManager.snapshot().isHomeNativeGlassEnabled) {
-            val base = if (HomeNativeGlassIntegration.isHostDarkModeEnabled() == true) {
-                darkTokens(density)
-            } else {
-                lightTokens(density)
-            }
-            return base.withHomeNativeGlassOverrides(density)
-        }
-        val base = if (isNight(context)) darkTokens(density) else lightTokens(density)
-        return base
-    }
-
-    internal fun homeNativeGlassPreviewTokens(
-        context: Context,
-        style: HomeGlassPreferences.HomeNativeGlassStyleConfig,
-        darkMode: Boolean,
-    ): Tokens {
-        val density = context.resources.displayMetrics.density
-        val base = if (darkMode) darkTokens(density) else lightTokens(density)
-        return base.withHomeNativeGlassOverrides(density, style)
+        return if (isNight(context)) darkTokens(density) else lightTokens(density)
     }
 
     private fun isNight(context: Context): Boolean {
@@ -159,117 +135,6 @@ internal object UiStyle {
         chartBar = 0x557FB0FF,
         chartBarHighlight = 0xCC7FB0FF.toInt(),
     )
-
-    private fun Tokens.withHomeNativeGlassOverrides(
-        density: Float,
-        style: HomeGlassPreferences.HomeNativeGlassStyleConfig? = null,
-    ): Tokens {
-        val radiusDp = (style?.cardRadiusDp ?: HomeGlassPreferences.activeHomeNativeGlassStyle().cardRadiusDp).coerceIn(
-            HomeGlassPreferences.MIN_HOME_NATIVE_GLASS_CARD_RADIUS_DP,
-            HomeGlassPreferences.MAX_HOME_NATIVE_GLASS_CARD_RADIUS_DP,
-        )
-        val styleAccent = style?.let { homeNativeGlassStyleAccent(it) }
-        val dynamicAccent = settingsUiAccentForMode(
-            styleAccent ?: homeNativeGlassDynamicAccent() ?: accent,
-            night,
-        )
-        val accentSoftColor = if (night) {
-            withAlpha(dynamicAccent, 0x33)
-        } else {
-            blendRgb(surface, dynamicAccent, 0.12f)
-        }
-        return Tokens(
-            dialogInsetPx = dialogInsetPx,
-            cardCornerPx = radiusDp * density,
-            night = night,
-            surface = surface,
-            surfaceAlt = surfaceAlt,
-            surfaceRaised = surfaceRaised,
-            textPrimary = textPrimary,
-            textSecondary = textSecondary,
-            textMuted = textMuted,
-            divider = divider,
-            accent = dynamicAccent,
-            accentSoft = accentSoftColor,
-            accentTrackOn = withAlpha(dynamicAccent, if (night) 0x80 else 0x70),
-            accentTrackOff = accentTrackOff,
-            accentThumbOff = accentThumbOff,
-            danger = danger,
-            warning = warning,
-            success = success,
-            inputFill = inputFill,
-            inputStroke = withAlpha(dynamicAccent, if (night) 0x55 else 0x33),
-            metricBgActive = accentSoftColor,
-            metricBgIdle = metricBgIdle,
-            metricStrokeActive = withAlpha(dynamicAccent, if (night) 0x88 else 0x66),
-            metricStrokeIdle = withAlpha(dynamicAccent, if (night) 0x44 else 0x24),
-            progressTrack = progressTrack,
-            chartBg = chartBg,
-            chartAxis = chartAxis,
-            chartGrid = chartGrid,
-            chartBar = withAlpha(dynamicAccent, 0x55),
-            chartBarHighlight = withAlpha(dynamicAccent, 0xCC),
-        )
-    }
-
-    private fun homeNativeGlassDynamicAccent(): Int? {
-        return HomeNativeGlassIntegration.settingsAccentColor()
-    }
-
-    private fun homeNativeGlassStyleAccent(style: HomeGlassPreferences.HomeNativeGlassStyleConfig): Int? {
-        HomeGlassPreferences.normalizeHomeNativeGlassTintColor(style.tintColor)
-            .takeIf { it != HomeGlassPreferences.DEFAULT_HOME_NATIVE_GLASS_TINT_COLOR }
-            ?.let { return it }
-        return HomeGlassPreferences.normalizeHomeNativeGlassTintColor(style.autoTintColor)
-            .takeIf { it != HomeGlassPreferences.DEFAULT_HOME_NATIVE_GLASS_AUTO_TINT_COLOR }
-    }
-
-    private fun withAlpha(color: Int, alpha: Int): Int {
-        return Color.argb(
-            alpha.coerceIn(0, 255),
-            Color.red(color),
-            Color.green(color),
-            Color.blue(color),
-        )
-    }
-
-    private fun settingsUiAccentForMode(color: Int, night: Boolean): Int {
-        val toned = blendRgb(
-            color,
-            if (night) Color.WHITE else Color.BLACK,
-            if (night) 0.22f else 0.20f,
-        )
-        val luma = relativeLuma(toned)
-        return when {
-            night && luma < 0.58f -> {
-                val ratio = ((0.58f - luma) / 0.58f * 0.30f).coerceIn(0f, 0.30f)
-                blendRgb(toned, Color.WHITE, ratio)
-            }
-            !night && luma > 0.48f -> {
-                val ratio = ((luma - 0.48f) / 0.52f * 0.32f).coerceIn(0f, 0.32f)
-                blendRgb(toned, Color.BLACK, ratio)
-            }
-            else -> toned
-        }
-    }
-
-    private fun relativeLuma(color: Int): Float {
-        return (
-            0.299f * Color.red(color) +
-                0.587f * Color.green(color) +
-                0.114f * Color.blue(color)
-            ) / 255f
-    }
-
-    private fun blendRgb(base: Int, overlay: Int, overlayRatio: Float): Int {
-        val ratio = overlayRatio.coerceIn(0f, 1f)
-        val inverse = 1f - ratio
-        return Color.rgb(
-            (Color.red(base) * inverse + Color.red(overlay) * ratio).toInt().coerceIn(0, 255),
-            (Color.green(base) * inverse + Color.green(overlay) * ratio).toInt().coerceIn(0, 255),
-            (Color.blue(base) * inverse + Color.blue(overlay) * ratio).toInt().coerceIn(0, 255),
-        )
-    }
 
     internal fun paintScanActionButton(button: Button, density: Float, textColor: Int) {
         button.textSize = 13.5f

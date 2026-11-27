@@ -148,16 +148,6 @@ data class HomeTopBarRightSlotSymbols(
     val redDotViewMethod: Method,
 )
 
-data class HomeNativeGlassHostDarkModeSwitchTargets(
-    val moreActivityClass: Class<*>,
-    val controllerField: Field,
-    val switchGetterMethod: Method,
-    val switchStateField: Field,
-    val switchSetOnMethod: Method,
-    val switchSetOffMethod: Method,
-    val switchCallbackMethod: Method,
-)
-
 data class HomeSearchBoxSymbols(
     val ownerInitMethod: Method,
     val ownerGetterMethod: Method,

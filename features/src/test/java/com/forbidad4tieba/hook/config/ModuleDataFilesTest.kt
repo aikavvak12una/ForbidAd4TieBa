@@ -46,7 +46,6 @@ class ModuleDataFilesTest {
             ModuleDataFiles.delete(roots.getValue(entry.area), entry.relativePath)
         }
         assertTrue(File(prefs, "${ModuleDataPaths.USER_SETTINGS}.xml").isFile)
-        assertTrue(File(roots.getValue(ModuleDataPaths.Area.FILES), "home_native_glass/nested/owned.bin").isFile)
         assertEquals("keep", hostFile.readText())
         assertEquals("keep", hostPrefs.readText())
 

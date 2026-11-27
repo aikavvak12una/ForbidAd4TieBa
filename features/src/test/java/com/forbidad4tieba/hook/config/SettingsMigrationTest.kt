@@ -75,42 +75,6 @@ class SettingsMigrationTest {
     }
 
     @Test
-    fun homeGlassLegacyStyleSeedsLightOnlyAndTintOffsetMigratesExactlyOnce() {
-        val styleValues = mutableMapOf<String, Any>(
-            HomeGlassPreferences.KEY_HOME_NATIVE_GLASS_BACKGROUND_IMAGE_PATH to " legacy.jpg ",
-            HomeGlassPreferences.KEY_HOME_NATIVE_GLASS_CARD_RADIUS_DP to 30,
-        )
-        val styleStore = glassPreferences(styleValues)
-        val light = HomeGlassPreferences.readHomeNativeGlassStyle(
-            styleStore.prefs,
-            HomeGlassPreferences.HOME_NATIVE_GLASS_LIGHT_STYLE_KEYS,
-        )
-        val dark = HomeGlassPreferences.readHomeNativeGlassStyle(
-            styleStore.prefs,
-            HomeGlassPreferences.HOME_NATIVE_GLASS_DARK_STYLE_KEYS,
-        )
-        assertEquals("legacy.jpg", light.backgroundImagePath)
-        assertEquals(30, light.cardRadiusDp)
-        assertEquals("", dark.backgroundImagePath)
-        assertEquals(24, dark.cardRadiusDp)
-
-        val tintValues = mutableMapOf<String, Any>(
-            HomeGlassPreferences.KEY_HOME_NATIVE_GLASS_TINT_ALPHA_PERCENT to 90,
-        )
-        val tintStore = glassPreferences(tintValues)
-        val migrated = HomeGlassPreferences.readHomeNativeGlassStyle(
-            tintStore.prefs, HomeGlassPreferences.HOME_NATIVE_GLASS_LIGHT_STYLE_KEYS,
-        ).tintAlphaPercent
-        assertEquals(40, migrated)
-        assertEquals(40, tintValues[HomeGlassPreferences.KEY_HOME_NATIVE_GLASS_TINT_ALPHA_PERCENT])
-        assertEquals(true, tintValues[HomeGlassPreferences.KEY_HOME_NATIVE_GLASS_TINT_ALPHA_OFFSET_MIGRATED])
-        assertEquals(migrated, HomeGlassPreferences.readHomeNativeGlassStyle(
-            tintStore.prefs, HomeGlassPreferences.HOME_NATIVE_GLASS_LIGHT_STYLE_KEYS,
-        ).tintAlphaPercent)
-        assertEquals(1, tintStore.applies)
-    }
-
-    @Test
     fun retiredPerformanceKeysAreRemovedInOneWriteWhileRetainedChoicesSurvive() {
         val retired = listOf(
             "force_pb_preload",
@@ -201,9 +165,4 @@ class SettingsMigrationTest {
         editorMethods = setOf("putBoolean", "putInt", "putString", "apply"),
     )
 
-    private fun glassPreferences(values: MutableMap<String, Any>): TestPreferences<Any> = TestPreferences(
-        values,
-        readMethods = setOf("getString", "getInt", "getBoolean"),
-        editorMethods = setOf("putInt", "putBoolean", "apply"),
-    )
 }

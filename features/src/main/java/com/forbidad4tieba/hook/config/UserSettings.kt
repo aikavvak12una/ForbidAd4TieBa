@@ -9,11 +9,7 @@ internal interface SettingsValues {
 }
 
 /** Saved choices are independent of capability and remote-policy decisions. */
-internal class UserSettings(
-    values: Map<String, *>,
-    val lightGlassStyle: HomeGlassPreferences.HomeNativeGlassStyleConfig = HomeGlassPreferences.HomeNativeGlassStyleConfig(),
-    val darkGlassStyle: HomeGlassPreferences.HomeNativeGlassStyleConfig = HomeGlassPreferences.HomeNativeGlassStyleConfig(),
-) : SettingsValues {
+internal class UserSettings(values: Map<String, *>) : SettingsValues {
     private val values = values.mapValues { (_, value) ->
         if (value is Set<*>) value.toSet() else value
     }

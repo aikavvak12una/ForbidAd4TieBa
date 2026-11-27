@@ -2,8 +2,8 @@ package com.forbidad4tieba.hook.ui
 
 import com.forbidad4tieba.hook.config.AdPreferences
 import com.forbidad4tieba.hook.config.ConfigManager
-import com.forbidad4tieba.hook.config.HomeGlassPreferences
 import com.forbidad4tieba.hook.config.PerformancePreferences
+import com.forbidad4tieba.hook.config.TabPreferences
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
@@ -71,7 +71,7 @@ class SettingsControlPolicyTest {
 
         withScanAvailability(emptyMap()) {
             val unknown = SettingsSwitchSupportResolver.resolve(
-                HomeGlassPreferences.KEY_ENABLE_HOME_NATIVE_GLASS,
+                TabPreferences.KEY_HOME_TOP_TAB_FIXED_ENABLED,
                 supported = true,
                 featureStatusMap = emptyMap(),
             )

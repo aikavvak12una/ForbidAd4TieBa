@@ -10,7 +10,6 @@ internal object SettingsCatalog {
         AdPreferences.preferences,
         TabPreferences.preferences,
         ExtensionPreferences.preferences,
-        HomeGlassPreferences.preferences,
         FreeCopyPreferences.preferences,
         ReplyPreferences.preferences,
         AccountPreferences.preferences,

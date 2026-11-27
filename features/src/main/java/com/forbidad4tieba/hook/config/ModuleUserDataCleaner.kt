@@ -19,7 +19,7 @@ internal object ModuleUserDataCleaner {
         val success: Boolean get() = failedTargets.isEmpty()
     }
 
-    /** A scan invalidates caches, preserving preferences, imported backgrounds and exports. */
+    /** A scan invalidates caches, preserving preferences and exports. */
     fun clearBeforeManualScan(context: Context): Result {
         val app = context.applicationContext ?: context
         val result = clearOwnedData(app, fullReset = false)

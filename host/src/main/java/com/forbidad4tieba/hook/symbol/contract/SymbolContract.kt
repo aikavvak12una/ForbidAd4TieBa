@@ -64,14 +64,6 @@ abstract class SymbolContract(val id: String) {
         { json, value -> if (value != null) json.put(name, JSONArray(value)); Unit },
     )
 
-    protected fun numbers(name: String): SymbolField<List<Int>> = field(
-        name, emptyList(),
-        { json -> json.optJSONArray(name)?.let { array ->
-            List(array.length()) { array.optInt(it, 0) }.filter { it != 0 }
-        }.orEmpty() },
-        { json, value -> if (value.isNotEmpty()) json.put(name, JSONArray(value)); Unit },
-    )
-
     protected fun <T> nested(
         name: String,
         empty: T,

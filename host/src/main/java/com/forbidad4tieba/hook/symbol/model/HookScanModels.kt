@@ -380,59 +380,6 @@ internal data class InputMemeBarScanSymbols(
     val enableMethod: String? = null,
 )
 
-internal data class HomeNativeGlassResourceIds(
-    val subPbNextPageMoreViewId: Int? = null,
-    val pbReplyTitleDividerViewId: Int? = null,
-    val dynamicBackgroundColorIds: List<Int> = emptyList(),
-)
-
-internal data class HomeNativeGlassSortSwitchSymbols(
-    val backgroundPaintField: String? = null,
-    val slideDrawMethod: String? = null,
-    val slidePathField: String? = null,
-)
-
-internal data class HomeNativeGlassTopChromeSymbols(
-    val tabSelectedMethodSpecs: List<String> = emptyList(),
-)
-
-internal data class HomeNativeGlassSubPbNextPageSymbols(
-    val methodName: String? = null,
-    val parameterTypeName: String? = null,
-)
-
-internal data class HomeNativeGlassEnterForumCapsuleSymbols(
-    val controllerClass: String? = null,
-    val initMethod: String? = null,
-    val refreshMethod: String? = null,
-    val viewField: String? = null,
-    val titleField: String? = null,
-)
-
-internal data class HomeNativeGlassHostDarkModeSwitchSymbols(
-    val moreActivityClass: String? = null,
-    val controllerField: String? = null,
-    val switchGetterMethod: String? = null,
-    val switchStateField: String? = null,
-    val switchSetOnMethod: String? = null,
-    val switchSetOffMethod: String? = null,
-    val switchCallbackMethod: String? = null,
-)
-
-internal data class HomeNativeGlassEnterForumCapsuleClassCandidate(
-    val clazz: Class<*>,
-    val fields: List<Field>,
-    val methods: List<Method>,
-    val score: Int,
-    val evidence: String,
-)
-
-internal data class HomeNativeGlassEnterForumCapsuleResolvedCandidate(
-    val symbols: HomeNativeGlassEnterForumCapsuleSymbols,
-    val score: Int,
-    val evidence: String,
-)
-
 internal data class PbLikeAutoReplyScanSymbols(
     val agreeViewClass: String? = null,
     val agreeClickMethod: String? = null,
@@ -471,20 +418,6 @@ internal data class DexGameFloatingBarMatch(
     val floatingBarFieldName: String?,
     val score: Int,
     val evidence: String,
-)
-
-internal object DexEnterForumCapsuleMethodKind {
-    const val INIT = "init"
-    const val REFRESH = "refresh"
-}
-
-internal data class DexEnterForumCapsuleMethodMatch(
-    val ownerMethodName: String,
-    val kind: String,
-    val score: Int,
-    val evidence: String,
-    val viewFieldName: String? = null,
-    val titleFieldName: String? = null,
 )
 
 internal data class CollectionSearchScanSymbols(

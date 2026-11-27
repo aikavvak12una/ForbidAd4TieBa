@@ -42,7 +42,6 @@ object HookFeatureKey {
     const val HIDE_PB_TOP_ENTER_BAR = "hide_pb_top_enter_bar"
     const val FILTER_ENTER_FORUM_WEB = "filter_enter_forum_web"
     const val OPEN_WEB_LINK_IN_SYSTEM_BROWSER = "open_web_link_in_system_browser"
-    const val HOME_NATIVE_GLASS = "enable_home_native_glass"
     const val AUTO_LOAD_MORE = "enable_auto_load_more"
     const val ENABLE_PB_LIKE_AUTO_REPLY = "enable_pb_like_auto_reply"
     const val ENABLE_COMMENT_AVATAR_DIRECT_PROFILE = "enable_comment_avatar_direct_profile"
@@ -95,7 +94,6 @@ object HookFeatureKey {
         HIDE_PB_TOP_ENTER_BAR,
         FILTER_ENTER_FORUM_WEB,
         OPEN_WEB_LINK_IN_SYSTEM_BROWSER,
-        HOME_NATIVE_GLASS,
         AUTO_LOAD_MORE,
         ENABLE_PB_LIKE_AUTO_REPLY,
         ENABLE_COMMENT_AVATAR_DIRECT_PROFILE,

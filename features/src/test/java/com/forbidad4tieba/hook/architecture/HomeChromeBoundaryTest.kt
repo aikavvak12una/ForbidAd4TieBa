@@ -30,7 +30,7 @@ class HomeChromeBoundaryTest {
 
     private fun rendererDependencies(file: KoFileDeclaration): List<String> {
         if (file.name.removeSuffix(".kt") !in setOf(
-                "SystemBarCompatHook", "HomeNativeGlassHook", "HomeBottomBarOwnership",
+                "SystemBarCompatHook", "HomeBottomBarOwnership",
             )) return emptyList()
         return file.imports.filter {
             it.name.startsWith("com.forbidad4tieba.hook.feature.ui.liquidglass.")

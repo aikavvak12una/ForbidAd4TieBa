@@ -199,6 +199,13 @@ class AllSettingsBehaviorTest {
                         ", isFlutterPreinitDisabled=${oldPerformanceValue("disable_flutter_preinit", false)}" +
                         ", isLowEndDeviceConfigForced=${oldPerformanceValue("force_low_end_device_config", true)}" +
                         ", isTitanPatchBlockEnabled=${oldPerformanceValue("block_titan_patch", false, false)}"
+                val retiredBackgroundStyle = "HomeNativeGlassStyleConfig(backgroundImagePath=, blurCacheImagePath=, " +
+                    "tintColor=0, autoTintColor=0, tintPalette=, tintAlphaPercent=0, cardBlurPercent=72, " +
+                    "cardRadiusDp=24, strokeEnabled=true, shadowStrengthPercent=100)"
+                val retiredBackgroundProjection =
+                    ", isHomeNativeGlassEnabled=${scanAvailable && values["enable_home_native_glass"] == true}" +
+                        ", isHomeTabDynamicTintEnabled=true, homeNativeGlassLightStyle=$retiredBackgroundStyle" +
+                        ", homeNativeGlassDarkStyle=$retiredBackgroundStyle"
                 // Preserve the pre-cloud-dialog baseline; its independent behavior is covered by EffectiveSettingsPolicyTest.
                 val performanceProjection = result.snapshot.toString()
                     .replace(Regex(", isCloudDialogAdBlockEnabled=(?:true|false), isCloudDialogWhitelistEnabled=(?:true|false)"), "")
@@ -212,6 +219,7 @@ class AllSettingsBehaviorTest {
                     .replace(", isCustomPostFilterEnabled=", "$retiredBeforePostFilter, isCustomPostFilterEnabled=")
                     .replace(", isPerformanceOptimizationEnabled=", "$retiredBeforePerformanceMaster, isPerformanceOptimizationEnabled=")
                     .replace(", isPrivateReadReceiptInvisibleEnabled=", "$retiredBeforePrivateReceipt, isPrivateReadReceiptInvisibleEnabled=")
+                    .replace(", isAutoRefreshDisabled=", "$retiredBackgroundProjection, isAutoRefreshDisabled=")
                 val legacySnapshot = performanceProjection.substringBefore(", commentLevelFilter=")
                     .replace(", isHomeTopTabFixedEnabled=false, homeTopTabFixedKeys=[]", "")
                     .replace("isFloatingBottomBarEnabled=", "isBottomTabLiquidGlassEnabled=")

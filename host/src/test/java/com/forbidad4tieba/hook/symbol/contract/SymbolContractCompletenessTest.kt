@@ -32,7 +32,7 @@ class SymbolContractCompletenessTest {
         assertEquals(empty, HookSymbols.fromJson(empty.toJson()))
         val lists = buildHookSymbols {
             this[HomeTabsContract.homeTabClass] = null
-            this[NativeGlassContract.homeNativeGlassDynamicBackgroundColorIds] = emptyList()
+            this[HomeAnchorsContract.homePersonalizeAnchorClasses] = emptyList()
         }
         assertEquals(lists, HookSymbols.fromJson(lists.toJson()))
     }

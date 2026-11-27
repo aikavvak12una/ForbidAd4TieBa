@@ -54,7 +54,6 @@ internal object SymbolContracts {
         MainTabsContract,
         OriginalImageContract,
         ImageSharingContract,
-        NativeGlassContract,
         ForumPageAdContract,
         ReplyLogContract,
         AgreeLogContract,

@@ -62,8 +62,6 @@ class SettingsCompletenessTest {
         val sources = config.walkTopDown().filter { it.extension == "kt" }
             .associate { it.name to it.readText() }
         for ((owner, name, setting) in declarations) {
-            if (setting === HomeGlassPreferences.ENABLE_HOME_TAB_DYNAMIC_TINT) continue
-            // This obsolete key is deliberately ignored: dynamic tint is always enabled.
             val uses = sources.filterKeys { it != "SettingsCatalog.kt" }.map { (file, source) ->
                 if (file == "$owner.kt" || file == "BottomTabLiquidGlassConfig.kt") {
                     source.replace(Regex("(?:internal )?val \\w+ = (?:Boolean|Int|String)Preference\\([\\s\\S]*?\\n    \\)"), "")
@@ -117,7 +115,7 @@ class SettingsCompletenessTest {
 
     @Test fun publisherOwnsStorageAndPublicationWithoutFeatureRules() {
         val publisher = File(config, "ConfigManager.kt").readText()
-        val forbidden = Regex("(?:fun (?:parse|serialize|normalize|format|homeTopTab|readHomeNativeGlass)|const val KEY_(?!USER_SETTINGS_VERSION_CODE)|HookFeatureKey\\.|ModelScoreThreshold)")
+        val forbidden = Regex("(?:fun (?:parse|serialize|normalize|format|homeTopTab)|const val KEY_(?!USER_SETTINGS_VERSION_CODE)|HookFeatureKey\\.|ModelScoreThreshold)")
         assertFalse("Domain rules must stay with their owners", forbidden.containsMatchIn(publisher))
         val hooks = File(root, "features/src/main/java/com/forbidad4tieba/hook/feature")
             .walkTopDown().filter { it.extension == "kt" }
@@ -137,7 +135,7 @@ class SettingsCompletenessTest {
             onCustomPostFilterUserId = {},
             onFreeCopy = ::collect, onPerformanceOptimization = { groups -> groups.forEach { collect(it.items) } },
             onAutoSignIn = {}, onReplyVisibilityProbe = {}, onDetailedLogSave = {},
-            onTabCustomization = ::collect, onHomeTopTab = {}, onHomeNativeGlass = {}, onBottomTab = {},
+            onTabCustomization = ::collect, onHomeTopTab = {}, onBottomTab = {},
             onBottomTabLiquidGlass = {},
         )
         SettingsMenuGroupBuilder.build(unlocked, actions).forEach { collect(it.items) }

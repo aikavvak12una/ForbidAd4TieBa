@@ -27,7 +27,7 @@ object HomeTopBarRightSlotHook {
             for (method in methods.distinctBy { it.name }) {
                 RuntimeHooks.builder(mod, method, "HomeTopBarRightSlotHook", "hook:method").intercept { chain ->
                     val result = chain.proceed()
-                    if (ConfigManager.snapshot().shouldStabilizeHomeChrome()) {
+                    if (ConfigManager.snapshot().isHomeTopBarAdBlockEnabled) {
                         applySlotUiState(chain.thisObject, targets)
                     }
                     result

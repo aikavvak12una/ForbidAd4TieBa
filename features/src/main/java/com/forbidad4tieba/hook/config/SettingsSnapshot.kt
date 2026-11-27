@@ -35,10 +35,6 @@ data class SettingsSnapshot(
     val bottomTabLiquidGlass: BottomTabLiquidGlassConfig,
     val isEnterForumWebFilterEnabled: Boolean,
     val isOpenWebLinkInSystemBrowserEnabled: Boolean,
-    val isHomeNativeGlassEnabled: Boolean,
-    val isHomeTabDynamicTintEnabled: Boolean,
-    val homeNativeGlassLightStyle: HomeGlassPreferences.HomeNativeGlassStyleConfig,
-    val homeNativeGlassDarkStyle: HomeGlassPreferences.HomeNativeGlassStyleConfig,
     val isAutoRefreshDisabled: Boolean,
     val isPbGestureFontScaleDisabled: Boolean,
     val isAutoLoadMoreEnabled: Boolean,
@@ -128,10 +124,6 @@ data class SettingsSnapshot(
             bottomTabLiquidGlass = BottomTabLiquidGlassConfig.DEFAULT,
             isEnterForumWebFilterEnabled = false,
             isOpenWebLinkInSystemBrowserEnabled = false,
-            isHomeNativeGlassEnabled = false,
-            isHomeTabDynamicTintEnabled = HomeGlassPreferences.DEFAULT_HOME_TAB_DYNAMIC_TINT_ENABLED,
-            homeNativeGlassLightStyle = HomeGlassPreferences.HomeNativeGlassStyleConfig(),
-            homeNativeGlassDarkStyle = HomeGlassPreferences.HomeNativeGlassStyleConfig(),
             isAutoRefreshDisabled = false,
             isPbGestureFontScaleDisabled = false,
             isAutoLoadMoreEnabled = false,
@@ -199,22 +191,4 @@ data class SettingsSnapshot(
             mineEnabled = isBottomTabMineEnabled,
         ))
     } else null
-
-    fun isHomeNativeGlassRuntimeActive(): Boolean {
-        return isHomeNativeGlassEnabled && hasAnyHomeNativeGlassBackgroundImage()
-    }
-
-    fun hasAnyHomeNativeGlassBackgroundImage(): Boolean {
-        return homeNativeGlassLightStyle.hasBackgroundImage() ||
-            homeNativeGlassDarkStyle.hasBackgroundImage()
-    }
-
-    fun homeNativeGlassStyleForDarkMode(darkMode: Boolean): HomeGlassPreferences.HomeNativeGlassStyleConfig {
-        return if (darkMode) homeNativeGlassDarkStyle else homeNativeGlassLightStyle
-    }
-
-    fun shouldStabilizeHomeChrome(): Boolean {
-        return isHomeTopBarAdBlockEnabled || isHomeNativeGlassRuntimeActive()
-    }
-
 }

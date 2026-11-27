@@ -31,7 +31,6 @@ import com.forbidad4tieba.hook.feature.share.ImageViewerNativeShareFeature
 import com.forbidad4tieba.hook.feature.share.ShareTrackingParamCleanerFeature
 import com.forbidad4tieba.hook.feature.ui.AutoLoadMoreFeature
 import com.forbidad4tieba.hook.feature.ui.AutoRefreshFeature
-import com.forbidad4tieba.hook.feature.ui.nativeglass.BottomTabTopLineFeature
 import com.forbidad4tieba.hook.feature.ui.CollectionSearchFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileHook
@@ -45,7 +44,6 @@ import com.forbidad4tieba.hook.feature.ui.HistorySearchFeature
 import com.forbidad4tieba.hook.feature.ui.HomeBottomTabAutoHideFeature
 import com.forbidad4tieba.hook.feature.ui.HomeFeedPromptBarBlockFeature
 import com.forbidad4tieba.hook.feature.ui.RecommendSearchBoxFeature
-import com.forbidad4tieba.hook.feature.ui.nativeglass.HomeNativeGlassFeature
 import com.forbidad4tieba.hook.feature.ui.HomeSideBarSettingsEntryFeature
 import com.forbidad4tieba.hook.feature.ui.HomeTabFeature
 import com.forbidad4tieba.hook.feature.ui.HomeTabRedDotBlockFeature
@@ -100,7 +98,6 @@ internal object FeatureCatalog {
         HomeTabRedDotBlockFeature,
         BottomTabLiquidGlassFeature,
         PostReplyLiquidGlassFeature,
-        BottomTabTopLineFeature,
         PostPageAdAbFeature,
         PerformanceFeature,
         VideoComponentsFeature,
@@ -140,7 +137,6 @@ internal object FeatureCatalog {
         EnterForumWebFeature,
         plainUrlDirectBrowserFeature { context, userId -> CommentAvatarDirectProfileHook.openUserId(context, userId) },
         ForumNativeTopShiftBlockFeature,
-        HomeNativeGlassFeature,
         AutoRefreshFeature,
         AutoLoadMoreFeature,
         PbCommentAutoLoadFeature,

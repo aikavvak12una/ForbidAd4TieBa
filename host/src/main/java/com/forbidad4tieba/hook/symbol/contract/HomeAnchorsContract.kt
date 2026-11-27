@@ -37,7 +37,7 @@ object HomeAnchorsContract : SymbolContract("HomeAnchors") {
     }.build()
 
     internal override val pointOwners = listOf(
-        PointOwner("StrategyAdHook.HomePersonalizeAnchors", false, listOf(HookFeatureKey.BLOCK_AD_HOME_TOP_BAR, HookFeatureKey.HOME_NATIVE_GLASS)),
+        PointOwner("StrategyAdHook.HomePersonalizeAnchors", false, listOf(HookFeatureKey.BLOCK_AD_HOME_TOP_BAR)),
     )
 
     // No persisted reflective targets outside the delegated contract.

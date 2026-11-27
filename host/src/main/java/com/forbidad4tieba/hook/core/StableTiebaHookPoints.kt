@@ -76,8 +76,6 @@ object StableTiebaHookPoints {
     const val PB_REPLY_TITLE_VIEW_HOLDER_CLASS =
         "com.baidu.tieba.pb.pb.main.PbReplyTitleViewHolder"
     const val PB_FALLING_VIEW_CLASS = "com.baidu.tieba.pb.view.PbFallingView"
-    const val PB_COMMON_LAYOUT_PRELOADER_CLASS =
-        "com.baidu.tieba.pb.preload.CommonLayoutPreloader"
 
     // tbadk core widgets and utilities that are referenced by public package/class names.
     const val AGREE_VIEW_CLASS = "com.baidu.tbadk.core.view.AgreeView"
@@ -88,8 +86,6 @@ object StableTiebaHookPoints {
         "com.baidu.tieba.pb.pb.sub.adapter.SubPbReplyAdapter"
     const val NEW_SUB_PB_ACTIVITY_CLASS = "com.baidu.tieba.pb.pb.sub.NewSubPbActivity"
     const val SUB_PB_VIEW_CLASS = "com.baidu.tieba.pb.pb.sub.SubPbView"
-    const val FOLD_COMMENT_ACTIVITY_CLASS = "com.baidu.tieba.pb.pb.foldcomment.FoldCommentActivity"
-    const val SORT_SWITCH_BUTTON_CLASS = "com.baidu.tieba.view.SortSwitchButton"
     const val UBS_AB_TEST_HELPER_CLASS = "com.baidu.tbadk.abtest.UbsABTestHelper"
     const val SKIN_MANAGER_CLASS = "com.baidu.tbadk.core.util.SkinManager"
     const val EM_MANAGER_CLASS = "com.baidu.tbadk.core.elementsMaven.EMManager"

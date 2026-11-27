@@ -333,7 +333,7 @@ object FeedContract : SymbolContract("Feed") {
     }.build()
 
     internal override val pointOwners = listOf(
-        PointOwner("FeedInfoLogHook.Bind", false, listOf(HookFeatureKey.HOME_NATIVE_GLASS, HookFeatureKey.DETAILED_LOGGING)),
+        PointOwner("FeedInfoLogHook.Bind", false, listOf(HookFeatureKey.DETAILED_LOGGING)),
         PointOwner("FeedAdHook.TemplateKey", false, listOf(HookFeatureKey.BLOCK_AD_FEED, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)),
         PointOwner("FeedAdHook.LoadMore", false, listOf(HookFeatureKey.BLOCK_AD_FEED, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)),
         PointOwner("CustomPostCardBlockHook", true, listOf(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)),

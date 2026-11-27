@@ -60,7 +60,6 @@ import com.forbidad4tieba.hook.ui.settings.forms.UserIdFilterForm.showCustomPost
 import com.forbidad4tieba.hook.ui.settings.forms.PbLikeAutoReplyForm.showPbLikeAutoReplyDialog
 import com.forbidad4tieba.hook.ui.settings.forms.PerformanceForm.showPerformanceOptimizationDialog
 import com.forbidad4tieba.hook.ui.settings.forms.ReplyVisibilityForm.showReplyVisibilityProbeDialog
-import com.forbidad4tieba.hook.ui.settings.glass.HomeNativeGlassForm.showHomeNativeGlassDialog
 import com.forbidad4tieba.hook.ui.settings.modelscore.ModelScoreForm.showCustomPostModelScoreDialog
 import com.forbidad4tieba.hook.ui.settingsDialogContentTopPadding
 import com.forbidad4tieba.hook.ui.settingsDialogPadding
@@ -116,7 +115,6 @@ internal object SettingsMenuController {
                         TabCustomizationDialog.show(context, prefs, items, featureStatusMap)
                     },
                     onHomeTopTab = { showHomeTopTabDialog(context, prefs) },
-                    onHomeNativeGlass = { showHomeNativeGlassDialog(context, prefs) },
                     onBottomTab = { showBottomTabDialog(context, prefs) },
                     onBottomTabLiquidGlass = { BottomTabLiquidGlassDialog.show(context, prefs) },
                 ),

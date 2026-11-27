@@ -1,6 +1,5 @@
 package com.forbidad4tieba.hook.feature.ui
 
-import com.forbidad4tieba.hook.config.HomeGlassPreferences
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import android.app.Activity
 import android.app.Application
@@ -39,7 +38,6 @@ object SystemBarCompatHook {
     private val requestedNavigationBarColors = Collections.synchronizedMap(WeakHashMap<Window, Int>())
     private val noArgViewMethodCache =
         ConcurrentHashMap<Class<*>, ConcurrentHashMap<String, NoArgViewMethodLookup>>()
-    private val supportedActivityClassCache = ConcurrentHashMap<Class<*>, Boolean>()
     private val mainTabActivityClassCache = ConcurrentHashMap<Class<*>, Boolean>()
 
     @Volatile
@@ -262,7 +260,6 @@ object SystemBarCompatHook {
 
     private fun shouldApply(activity: Activity): Boolean {
         if (!isGestureNavigation(activity)) return false
-        if (isHomeNativeGlassRuntimeActive()) return isSupportedActivity(activity)
         if (isFloatingPostReplyActivity(activity)) return true
         return (
             ConfigManager.snapshot().isHomeTabAutoHideEnabled ||
@@ -276,11 +273,6 @@ object SystemBarCompatHook {
     internal fun isFloatingPostReplyActivity(
         activityClass: Class<*>, validatedPostClass: Class<*>?, enabled: Boolean,
     ): Boolean = enabled && validatedPostClass?.isAssignableFrom(activityClass) == true
-
-    private fun isHomeNativeGlassRuntimeActive(): Boolean {
-        return ConfigManager.snapshot().isHomeNativeGlassEnabled &&
-            HomeGlassPreferences.hasAnyHomeNativeGlassBackgroundImage
-    }
 
     private fun isBottomTabLiquidGlassRuntimeActive(): Boolean {
         return ConfigManager.snapshot().isFloatingBottomBarEnabled &&
@@ -415,7 +407,7 @@ object SystemBarCompatHook {
             clearGestureBridgeForLiquidGlass(wrapper, state)
             return
         }
-        if (!ConfigManager.snapshot().isHomeTabAutoHideEnabled || isHomeNativeGlassRuntimeActive()) {
+        if (!ConfigManager.snapshot().isHomeTabAutoHideEnabled) {
             restoreGestureBridgeIfNeeded(wrapper, state)
             return
         }
@@ -558,23 +550,6 @@ object SystemBarCompatHook {
     internal fun isGestureNavigationMode(secureMode: Int?, frameworkMode: Int?): Boolean {
         val mode = secureMode?.takeIf { it in 0..NAV_MODE_GESTURAL } ?: frameworkMode
         return mode == NAV_MODE_GESTURAL
-    }
-
-    private fun isSupportedActivity(activity: Activity): Boolean {
-        return supportedActivityClassCache.computeIfAbsent(activity.javaClass) { activityClass ->
-            var current: Class<*>? = activityClass
-            while (current != null && current != Any::class.java) {
-                when (current.name) {
-                    StableTiebaHookPoints.MAIN_TAB_ACTIVITY_CLASS,
-                    StableTiebaHookPoints.PB_ACTIVITY_CLASS,
-                    StableTiebaHookPoints.PB_ABS_ACTIVITY_CLASS,
-                    StableTiebaHookPoints.NEW_SUB_PB_ACTIVITY_CLASS,
-                    StableTiebaHookPoints.FOLD_COMMENT_ACTIVITY_CLASS -> return@computeIfAbsent true
-                }
-                current = current.superclass
-            }
-            false
-        }
     }
 
     private fun isMainTabActivity(activity: Activity): Boolean {

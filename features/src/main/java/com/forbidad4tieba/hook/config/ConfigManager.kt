@@ -146,7 +146,6 @@ object ConfigManager {
             appContext = null
             settingsSnapshot = SettingsSnapshot.bootstrap()
             settingsSnapshotVersion++
-            HomeGlassPreferences.resetRuntime()
         }
         init(context.applicationContext ?: context)
     }
