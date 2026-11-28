@@ -23,7 +23,7 @@ object AccountPreferences {
         SwitchPresentation(UiText.Settings.AUTO_SIGN_IN_LABEL, UiText.Settings.AUTO_SIGN_IN_DESC),
     )
     internal val RESTRICTED_FEATURES_UNLOCKED = BooleanPreference(
-        KEY_RESTRICTED_FEATURES_UNLOCKED, false, PreferenceUse.FORM, null,
+        KEY_RESTRICTED_FEATURES_UNLOCKED, false, PreferenceUse.LOCAL_CONFIRMATION, null,
     )
     internal val PRIVATE_READ_RECEIPT_INVISIBLE = BooleanPreference(
         KEY_PRIVATE_READ_RECEIPT_INVISIBLE, false, PreferenceUse.SWITCH, HookFeatureKey.PRIVATE_READ_RECEIPT_INVISIBLE,

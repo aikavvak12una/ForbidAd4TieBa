@@ -13,6 +13,7 @@ object ModuleDataPaths {
     const val SHARE_DIRECTORY = "com_qq_e_download/tbhook_share"
     const val NATIVE_DIRECTORY = "tbhook_native_libs"
     const val RESET_REQUEST_FILE = "tbhook_reset_request"
+    const val RESTORE_REQUEST_FILE = "tbhook_restore_request"
 
     enum class Area { FILES, CACHE, CODE_CACHE }
     data class Entry(val area: Area, val relativePath: String, val fullResetOnly: Boolean = false)

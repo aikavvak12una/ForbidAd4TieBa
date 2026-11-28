@@ -588,9 +588,13 @@ internal object SettingsScanController {
 
         val tokens = UiStyle.tokens(activity)
         val density = activity.resources.displayMetrics.density
-        val actions = arrayOf(
-            UiText.Settings.SCAN_ACTION_RESCAN_ONLY,
-            UiText.Settings.SCAN_ACTION_CLEAR_DATA_RESTART,
+        val actions: List<Pair<String, () -> Unit>> = listOf(
+            UiText.Settings.SCAN_ACTION_RESCAN_ONLY to {
+                startSymbolScanWithDialog(activity, classLoader ?: activity.classLoader, clearUserData = false)
+            },
+            UiText.Settings.SCAN_ACTION_CLEAR_DATA_RESTART to { clearModuleDataAndRestart(activity) },
+            UiText.Settings.BACKUP_ACTION to { SettingsBackupActions.export(activity) },
+            UiText.Settings.RESTORE_ACTION to { SettingsBackupActions.chooseFile(activity) },
         )
         val padding = settingsDialogPadding(density)
         val root = LinearLayout(activity).apply {
@@ -598,13 +602,13 @@ internal object SettingsScanController {
             setPadding(padding, settingsDialogContentTopPadding(padding), padding, 0)
         }
         lateinit var dialog: AlertDialog
-        actions.forEachIndexed { index, action ->
+        actions.forEachIndexed { index, (label, action) ->
             if (index > 0) {
                 root.addView(createDivider(activity, padding))
             }
             root.addView(
                 TextView(activity).apply {
-                    text = action
+                    text = label
                     applySettingsRowTitleStyle(tokens, density)
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     isClickable = true
@@ -613,10 +617,7 @@ internal object SettingsScanController {
                     setOnClickListener {
                         UiStyle.animateActionPress(this)
                         dialog.dismiss()
-                        when (index) {
-                            0 -> startSymbolScanWithDialog(activity, classLoader ?: activity.classLoader, clearUserData = false)
-                            1 -> clearModuleDataAndRestart(activity)
-                        }
+                        action()
                     }
                 },
                 LinearLayout.LayoutParams(

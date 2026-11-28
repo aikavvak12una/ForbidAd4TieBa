@@ -115,7 +115,7 @@ object RemoteEnvironmentState {
         KEY_PENDING_POST_SCAN_ENVIRONMENT_WARNING, false, PreferenceUse.MODULE_STATE, null,
     )
     internal val ENVIRONMENT_WARNING_ACKNOWLEDGED = BooleanPreference(
-        KEY_ENVIRONMENT_WARNING_ACKNOWLEDGED, false, PreferenceUse.AUTOMATIC, null,
+        KEY_ENVIRONMENT_WARNING_ACKNOWLEDGED, false, PreferenceUse.LOCAL_CONFIRMATION, null,
     )
 
     internal val preferences: List<Preference<*>> = listOf(

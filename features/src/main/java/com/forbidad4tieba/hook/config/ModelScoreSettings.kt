@@ -40,6 +40,12 @@ object ModelScoreSettings {
         return thresholds.joinToString("\n") { "${it.key}=${formatModelScoreThresholdValue(it.threshold)}" }
     }
 
+    internal fun backupManualThresholds(thresholds: String?, percentiles: String?): String? {
+        val automatic = parseModelScoreAutoPercentiles(percentiles)
+        if (automatic.isEmpty() || thresholds == null) return thresholds
+        return serializeModelScoreThresholds(parseModelScoreThresholds(thresholds).filterNot { it.key in automatic })
+    }
+
     fun roundModelScoreThreshold(value: Double): Double {
         return BigDecimal.valueOf(value)
             .setScale(MODEL_SCORE_THRESHOLD_SCALE, RoundingMode.HALF_UP)

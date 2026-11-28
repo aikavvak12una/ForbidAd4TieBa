@@ -74,6 +74,9 @@ internal object BottomTabLiquidGlassPreferences {
         FLOATING_SETTING, LIQUID_GLASS_SETTING, POST_REPLY_BAR_SETTING,
     )
 
+    fun legacyEnablementPreferences() = preferences.filter { it.use == PreferenceUse.LEGACY } +
+        TabPreferences.BOTTOM_TAB_LIQUID_GLASS
+
     fun isEnabled(prefs: SettingsValues): Boolean {
         if (prefs.contains(ENABLED)) return ENABLED_SETTING.read(prefs)
         val tab = TabPreferences.BOTTOM_TAB_LIQUID_GLASS.read(prefs)

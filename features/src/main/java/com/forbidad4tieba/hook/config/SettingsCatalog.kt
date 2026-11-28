@@ -19,6 +19,13 @@ internal object SettingsCatalog {
     ).flatten() + SimpleToggle.entries.map { it.preference }
     private val byKey = preferences.associateBy { it.key }
 
+    val backupPreferences: List<Preference<*>> = preferences.filter { preference ->
+        when (preference.use) {
+            PreferenceUse.SWITCH, PreferenceUse.FORM, PreferenceUse.LOCAL_CONFIRMATION -> true
+            PreferenceUse.AUTOMATIC, PreferenceUse.LEGACY, PreferenceUse.MODULE_STATE -> false
+        }
+    }
+
     fun capabilityFor(key: String): String? {
         val setting = byKey[key]
         if (setting != null) return setting.capabilityKey

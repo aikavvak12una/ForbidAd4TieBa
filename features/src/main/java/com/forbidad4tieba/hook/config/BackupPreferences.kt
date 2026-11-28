@@ -1,0 +1,70 @@
+package com.forbidad4tieba.hook.config
+
+import android.content.SharedPreferences
+
+internal object BackupPreferences {
+    private val declarations = SettingsCatalog.backupPreferences.associateBy { it.key }
+
+    fun collect(values: SettingsValues): Map<String, Any?> = declarations.mapValuesTo(LinkedHashMap()) { (key, entry) ->
+        if (values.contains(key)) entry.read(values) else null
+    }.apply {
+        this[TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key] = TabPreferences.backupHomeTopTabDisabledKeys(values)
+        removeDerivedThresholds(this)
+    }
+
+    fun recognize(keys: Sequence<String>, read: (String) -> Any?): Map<String, Any?> = buildMap {
+        for (key in keys) {
+            val entry = declarations[key] ?: continue
+            val value = read(key)
+            require(value == null || when (entry) {
+                is BooleanPreference -> value is Boolean
+                is IntPreference -> value is Int
+                is StringPreference -> value is String
+            }) { "Invalid backup preference type" }
+            put(key, value)
+        }
+        require(isNotEmpty()) { "No recognized settings" }
+        removeDerivedThresholds(this)
+    }
+
+    fun prepareReplace(
+        prefs: SharedPreferences,
+        values: Map<String, Any?>,
+    ): Pair<SharedPreferences.Editor, SharedPreferences.Editor> {
+        val keys = values.keys.toMutableSet()
+        require(declarations.keys.containsAll(keys)) { "Unsupported backup preference" }
+        if (TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key in values) {
+            TabPreferences.legacyHomeTopTabPreferences().mapTo(keys) { it.key }
+        }
+        if (BottomTabLiquidGlassPreferences.ENABLED in values) {
+            BottomTabLiquidGlassPreferences.legacyEnablementPreferences().mapTo(keys) { it.key }
+        }
+        return edit(prefs.edit(), keys, values) to edit(prefs.edit(), keys, prefs.all)
+    }
+
+    private fun edit(
+        prefs: SharedPreferences.Editor,
+        keys: Set<String>,
+        values: Map<String, *>,
+    ): SharedPreferences.Editor {
+        for (key in keys) {
+            when (val value = values[key]) {
+                is Boolean -> prefs.putBoolean(key, value)
+                is Int -> prefs.putInt(key, value)
+                is String -> prefs.putString(key, value)
+                null -> prefs.remove(key)
+                else -> error("Invalid stored preference type")
+            }
+        }
+        return prefs
+    }
+
+    private fun removeDerivedThresholds(settings: MutableMap<String, Any?>) {
+        val thresholdKey = PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS.key
+        if (thresholdKey !in settings) return
+        settings[thresholdKey] = ModelScoreSettings.backupManualThresholds(
+            settings[thresholdKey] as String?,
+            settings[PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES.key] as String?,
+        )
+    }
+}

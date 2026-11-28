@@ -131,6 +131,21 @@ object ConfigManager {
 
     internal fun flushUserSettings(): Boolean = prefs?.edit()?.commit() == true
 
+    internal fun prepareBackupRestore(
+        context: Context,
+        values: Map<String, Any?>,
+    ): Pair<SharedPreferences.Editor, SharedPreferences.Editor> {
+        check(prefs == null) { "Settings must be restored before initialization" }
+        val stored = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val (replacement, previous) = BackupPreferences.prepareReplace(stored, values)
+        if (stored.contains(KEY_USER_SETTINGS_VERSION_CODE)) {
+            previous.putInt(KEY_USER_SETTINGS_VERSION_CODE, stored.getInt(KEY_USER_SETTINGS_VERSION_CODE, 0))
+        } else {
+            previous.remove(KEY_USER_SETTINGS_VERSION_CODE)
+        }
+        return replacement.putInt(KEY_USER_SETTINGS_VERSION_CODE, BuildIdentity.current.versionCode) to previous
+    }
+
     fun getModuleStatePrefs(context: Context): SharedPreferences {
         val appCtx = context.applicationContext ?: context
         return appCtx.getSharedPreferences(MODULE_STATE_PREFS_NAME, Context.MODE_PRIVATE)

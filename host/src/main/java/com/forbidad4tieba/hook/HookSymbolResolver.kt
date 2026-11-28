@@ -52,6 +52,18 @@ object HookSymbolResolver {
 
     fun getMemorySymbols(): HookSymbols? = memoryCache.currentSymbols()
 
+    fun invalidateCache(context: Context): Boolean {
+        val app = context.applicationContext ?: context
+        val prefs = app.getSharedPreferences(HookSymbolCacheKeys.PREFS_NAME, Context.MODE_PRIVATE)
+        val saved = prefs.edit()
+            .remove(KEY_SYMBOL_FP)
+            .remove(KEY_SYMBOL_JSON)
+            .remove(KEY_SYMBOL_VERIFIED_FP)
+            .commit()
+        if (saved) memoryCache.clear()
+        return saved
+    }
+
     fun prepareNativeRuntime() =
         com.forbidad4tieba.hook.symbol.dexkit.DexKitBridgeProvider.prepareTranslatedRuntime()
 

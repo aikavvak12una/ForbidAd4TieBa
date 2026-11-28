@@ -3,7 +3,7 @@ package com.forbidad4tieba.hook.config
 import android.content.SharedPreferences
 
 /** Explicitly distinguishes user controls from upgrade inputs and module state. */
-internal enum class PreferenceUse { SWITCH, FORM, AUTOMATIC, LEGACY, MODULE_STATE }
+internal enum class PreferenceUse { SWITCH, FORM, LOCAL_CONFIRMATION, AUTOMATIC, LEGACY, MODULE_STATE }
 
 internal data class SwitchPresentation(
     val label: String,

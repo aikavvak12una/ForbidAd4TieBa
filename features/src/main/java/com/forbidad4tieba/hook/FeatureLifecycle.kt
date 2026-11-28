@@ -13,6 +13,7 @@ import android.widget.Toast
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.ModuleUserDataCleaner
 import com.forbidad4tieba.hook.config.SettingsSnapshot
+import com.forbidad4tieba.hook.config.backup.SettingsBackup
 import com.forbidad4tieba.hook.core.Constants
 import com.forbidad4tieba.hook.core.DetailedLogSession
 import com.forbidad4tieba.hook.core.TitanRuntimeState
@@ -40,6 +41,7 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
     @Volatile private var sTitanStartupLogged = false
     private var sResetChecked = false
     private var sPendingReset: ModuleUserDataCleaner.Result? = null
+    private var sPendingRestore: SettingsBackup.RestoreResult? = null
     private var processName: String = ""
 
     override fun onModuleLoaded(processName: String) {
@@ -155,6 +157,13 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
         if (!sResetChecked && HookProcess.isMain(processName) && context != null) {
             sResetChecked = true
             sPendingReset = ModuleUserDataCleaner.completePendingReset(context)
+            if (sPendingReset == null) {
+                sPendingRestore = SettingsBackup.applyPendingBeforeBootstrap(context)
+            } else {
+                runCatching { SettingsBackup.discardPending(context) }.onFailure { failure ->
+                    XposedCompat.logW("[SettingsBackup] restore request cleanup failed: ${failure.javaClass.simpleName}")
+                }
+            }
         }
         return attachHost()
     }
@@ -165,6 +174,16 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
     ) {
         val firstApplicationReady = sAppContext == null
         if (firstApplicationReady) {
+            sPendingRestore?.let { result ->
+                sPendingRestore = null
+                val message = when (result) {
+                    SettingsBackup.RestoreResult.APPLIED -> UiText.Settings.RESTORE_APPLIED
+                    SettingsBackup.RestoreResult.FAILED -> UiText.Settings.RESTORE_FAILED
+                    SettingsBackup.RestoreResult.ROLLBACK_FAILED -> UiText.Settings.RESTORE_ROLLBACK_FAILED
+                    SettingsBackup.RestoreResult.REQUEST_PENDING -> UiText.Settings.RESTORE_REQUEST_PENDING
+                }
+                Handler(Looper.getMainLooper()).post { Toast.makeText(app, message, Toast.LENGTH_LONG).show() }
+            }
             sPendingReset?.let { result ->
                 sPendingReset = null
                 Handler(Looper.getMainLooper()).post {
