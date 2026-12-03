@@ -1,12 +1,12 @@
 package com.forbidad4tieba.hook.symbol.scan
 
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
+import com.forbidad4tieba.hook.symbol.model.TiebaForumLevelIcons.PREFIX
 import org.json.JSONObject
 
 internal object CommentShortcutSymbolScanner {
     const val VIEW = "com.baidu.tieba.pb.pagebrowser.ui.inner.SwitchBarView"
     const val TITLE = "com.baidu.tieba.view.TextLineView"
-    const val ICON_PREFIX = "icon_forum_level_"
     const val PAGE = "com.baidu.tieba.pb.pagebrowser.viewmodel.PageBrowserViewModel"
     const val COMMENTS = "com.baidu.tieba.pb.pagebrowser.comment.viewmodel.CommentListViewModel"
     const val EXT = "com.baidu.tieba.pb.pagebrowser.utils.PageBrowserExtKt"
@@ -25,9 +25,9 @@ internal object CommentShortcutSymbolScanner {
         val host = one("hostTitle", checkNotNull(bridge.getClassData(binding.returnTypeName)).methods.filter {
             it.returnTypeName == TITLE && it.paramTypeNames.isEmpty() && "binding.hostTitle" in it.usingStrings
         })
-        val iconOwners = ScanDexQueries.classesUsingStrings(logger, ICON_PREFIX)
+        val iconOwners = ScanDexQueries.classesUsingStrings(logger, PREFIX)
         one("nativeLevelIcon", iconOwners.flatMap { owner -> checkNotNull(bridge.getClassData(owner)).methods.filter {
-            it.returnTypeName == "int" && it.paramTypeNames == listOf("int") && ICON_PREFIX in it.usingStrings &&
+            it.returnTypeName == "int" && it.paramTypeNames == listOf("int") && PREFIX in it.usingStrings &&
                 it.calls("android.content.res.Resources", "getIdentifier")
         } })
         val ownerClick = one("ownerClick", checkNotNull(bridge.getClassData(

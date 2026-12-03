@@ -358,19 +358,12 @@ data class PbLikeAutoReplySymbols(
 data class GlobalDirectProfileSymbols(
     val clickableHeaderSetDataMethod: Method,
     val clickableHeaderGetUserIdMethod: Method,
-    val customMessageConstructor: java.lang.reflect.Constructor<*>,
     val personInfoConfigClass: Class<*>,
     val personInfoGetContextMethod: Method,
     val personInfoGetIntentMethod: Method,
     val businessCardWebConfigClass: Class<*>?,
-    val personPolymericConfigConstructor: java.lang.reflect.Constructor<*>,
-    val personPolymericCreateNormalConfigMethod: Method,
-    val personPolymericGetIntentMethod: Method,
-    val personPolymericSetUriMethod: Method,
-    val currentAccountMethod: Method?,
     val applicationGetInstMethod: Method,
-    val messageManagerGetInstanceMethod: Method,
-    val messageManagerSendMethod: Method,
+    val navigation: TiebaProfileNavigation,
     val urlManagerDealOneLinkMethods: List<Method>,
 )
 data class MsgTabDefaultNotifySymbols(

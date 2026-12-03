@@ -77,10 +77,7 @@ class CommentShortcutTargets internal constructor(private val cl: ClassLoader, s
     fun refreshComments(comments: Any) { refresh.invoke(comments, intent.newInstance(true)) }
 
     /** Resolve the complete native resource family once during installation. */
-    fun icons(context: Context): List<Drawable.ConstantState> = (1..18).map { level ->
-        val name = CommentShortcutSymbolScanner.ICON_PREFIX + level
-        val id = context.resources.getIdentifier(name, "drawable", context.packageName)
-        check(id != 0 && context.resources.getResourceEntryName(id) == name) { "Missing native level icon $level" }
-        requireNotNull(context.getDrawable(id)?.constantState)
+    fun icons(context: Context): List<Drawable.ConstantState> = TiebaForumLevelIcons.levels.map { level ->
+        requireNotNull(TiebaForumLevelIcons.resolve(context, level)?.constantState) { "Missing native level icon $level" }
     }
 }

@@ -2,11 +2,11 @@ package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import android.content.Context
-import android.net.Uri
 import android.view.View
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.GlobalDirectProfileSymbols
+import com.forbidad4tieba.hook.symbol.model.TiebaProfileNavigation.Companion.PROFILE_MESSAGE_ID
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLDecoder
@@ -18,10 +18,8 @@ import java.net.URLDecoder
 object CommentAvatarDirectProfileHook {
     private const val TAG = "[CommentAvatarDirectProfileHook]"
     private const val PERSON_INFO_MSG_ID = 2002003
-    private const val PERSON_PROFILE_MSG_ID = 2002001
     private const val CUSTOM_BUSINESS_CARD_PATH = "hybrid-main-frs/customBusinessCard"
     private const val PORTAL_ROUTE_PREFIX = "tiebaapp://router/portal"
-    private const val USER_CENTER_ROUTE_PREFIX = "com.baidu.tieba://unidispatch/usercenter?portrait="
 
     @Volatile
     private var hooked = false
@@ -65,7 +63,7 @@ object CommentAvatarDirectProfileHook {
                     chain.proceed()
                 }
             }
-            RuntimeHooks.builder(mod, targets.customMessageConstructor, "CommentAvatarDirectProfileHook", "hook:targets.customMessageConstructor").intercept { chain ->
+            RuntimeHooks.builder(mod, targets.navigation.messageConstructor, "CommentAvatarDirectProfileHook", "hook:targets.customMessageConstructor").intercept { chain ->
                 if (!ConfigManager.snapshot().isCommentAvatarDirectProfileEnabled || runtimeDisabled) {
                     return@intercept chain.proceed()
                 }
@@ -99,12 +97,7 @@ object CommentAvatarDirectProfileHook {
         val userId = parsePositiveUserId(rawUserId) ?: return false
         val targetContext = context ?: return false
         return try {
-            val isSelf = targets.currentAccountMethod?.let { method ->
-                runCatching { method.invoke(null) as? String }.getOrNull() == userId.toString()
-            } ?: false
-            val config = targets.personPolymericConfigConstructor.newInstance(targetContext)
-            targets.personPolymericCreateNormalConfigMethod.invoke(config, userId, isSelf, false)
-            sendProfileMessage(targets, config)
+            targets.navigation.open(targets.navigation.userConfig(targetContext, userId))
             XposedCompat.logD { "$TAG direct profile jump: uid=$userId" }
             true
         } catch (t: Throwable) {
@@ -120,7 +113,7 @@ object CommentAvatarDirectProfileHook {
         targets: GlobalDirectProfileSymbols,
         args: List<Any?>,
     ): Array<Any?>? {
-        if ((args.firstOrNull() as? Int) != PERSON_PROFILE_MSG_ID) return null
+        if ((args.firstOrNull() as? Int) != PROFILE_MESSAGE_ID) return null
         val webClass = targets.businessCardWebConfigClass ?: return null
         val source = args.getOrNull(1)?.takeIf(webClass::isInstance) ?: return null
         val intent = targets.personInfoGetIntentMethod.invoke(source) as? android.content.Intent ?: return null
@@ -128,9 +121,9 @@ object CommentAvatarDirectProfileHook {
             intent.getStringExtra("tag_url"), intent.getSerializableExtra("pageData"),
         ) ?: return null
         val context = targets.personInfoGetContextMethod.invoke(source) as? Context ?: return null
-        val config = createPortraitConfig(targets, context, portrait)
+        val config = targets.navigation.portraitConfig(context, portrait)
         copySourceExtras(targets, intent, config)
-        return arrayOf(PERSON_PROFILE_MSG_ID, config)
+        return arrayOf(PROFILE_MESSAGE_ID, config)
     }
 
     private fun rewritePersonInfoMessage(
@@ -147,44 +140,22 @@ object CommentAvatarDirectProfileHook {
             targets.personInfoGetContextMethod.invoke(info) as? Context
         }.getOrNull() ?: return null
         val userIdLong = parsePositiveUserId(userId) ?: return null
-        val isSelf = targets.currentAccountMethod?.let { method ->
-            runCatching { method.invoke(null) as? String }.getOrNull() == userIdLong.toString()
-        } ?: false
-        val config = targets.personPolymericConfigConstructor.newInstance(context)
-        targets.personPolymericCreateNormalConfigMethod.invoke(config, userIdLong, isSelf, false)
+        val config = targets.navigation.userConfig(context, userIdLong)
         copySourceExtras(targets, intent, config)
         XposedCompat.logD { "$TAG replaced person card message: uid=$userIdLong" }
-        return arrayOf(PERSON_PROFILE_MSG_ID, config)
-    }
-
-    private fun sendProfileMessage(targets: GlobalDirectProfileSymbols, config: Any) {
-        val message = targets.customMessageConstructor.newInstance(PERSON_PROFILE_MSG_ID, config)
-        val manager = targets.messageManagerGetInstanceMethod.invoke(null)
-            ?: error("MessageManager.getInstance returned null")
-        targets.messageManagerSendMethod.invoke(manager, message)
+        return arrayOf(PROFILE_MESSAGE_ID, config)
     }
 
     private fun openPortrait(rawPortrait: String): Boolean {
         val targets = runtimeTargets ?: return false
         return try {
             val context = targets.applicationGetInstMethod.invoke(null) as? Context ?: return false
-            val config = createPortraitConfig(targets, context, rawPortrait)
-            sendProfileMessage(targets, config)
+            targets.navigation.open(targets.navigation.portraitConfig(context, rawPortrait))
             true
         } catch (t: Throwable) {
             XposedCompat.logW("$TAG portrait route failed: ${t.message}")
             false
         }
-    }
-
-    private fun createPortraitConfig(
-        targets: GlobalDirectProfileSymbols,
-        context: Context,
-        portrait: String,
-    ): Any = targets.personPolymericConfigConstructor.newInstance(context).also { config ->
-        targets.personPolymericSetUriMethod.invoke(
-            config, Uri.parse(USER_CENTER_ROUTE_PREFIX + Uri.encode(portrait)),
-        )
     }
 
     private fun copySourceExtras(
@@ -193,7 +164,7 @@ object CommentAvatarDirectProfileHook {
         config: Any,
     ) {
         val targetIntent = runCatching {
-            targets.personPolymericGetIntentMethod.invoke(config) as? android.content.Intent
+            targets.navigation.intent(config)
         }.getOrNull() ?: return
         listOf("thread_id", "nid", "video_person_from", "portrait").forEach { key ->
             source.getStringExtra(key)?.let { value -> targetIntent.putExtra(key, value) }

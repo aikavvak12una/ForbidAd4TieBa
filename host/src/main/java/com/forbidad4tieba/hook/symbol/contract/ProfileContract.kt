@@ -10,19 +10,63 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
+import com.forbidad4tieba.hook.symbol.model.TiebaProfileNavigation
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
 import java.lang.reflect.Modifier
 
 object ProfileContract : SymbolContract("Profile") {
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = Unit
+
+    fun restoreNavigation(cl: ClassLoader): TiebaProfileNavigation? = try {
+        navigation(cl)
+    } catch (failure: Exception) {
+        Diagnostics.log("[Profile] Navigation unavailable: ${failure.message}")
+        null
+    }
+
+    private fun navigation(cl: ClassLoader): TiebaProfileNavigation {
+        val manager = Class.forName(StableTiebaHookPoints.MESSAGE_MANAGER_CLASS, false, cl)
+        val message = Class.forName(StableTiebaHookPoints.MESSAGE_CLASS, false, cl)
+        val customMessage = Class.forName(StableTiebaHookPoints.CUSTOM_MESSAGE_CLASS, false, cl)
+        check(message.isAssignableFrom(customMessage))
+        val config = Class.forName(StableTiebaHookPoints.PERSON_POLYMERIC_ACTIVITY_CONFIG_CLASS, false, cl)
+        val application = Class.forName(StableTiebaHookPoints.TBADK_CORE_APPLICATION_CLASS, false, cl)
+        return TiebaProfileNavigation(
+            messageConstructor = customMessage.getDeclaredConstructor(Int::class.javaPrimitiveType, Any::class.java)
+                .apply { isAccessible = true },
+            configConstructor = config.getDeclaredConstructor(Context::class.java).apply { isAccessible = true },
+            createNormalConfig = config.methods.single { method ->
+                method.name == "createNormalConfig" && method.parameterTypes.contentEquals(
+                    arrayOf(Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType),
+                ) && config.isAssignableFrom(method.returnType)
+            }.apply { isAccessible = true },
+            getIntent = config.methods.single { method ->
+                method.name == "getIntent" && method.parameterTypes.isEmpty() &&
+                    android.content.Intent::class.java.isAssignableFrom(method.returnType)
+            }.apply { isAccessible = true },
+            setUri = config.methods.single { method ->
+                method.name == "setUri" && method.parameterTypes.contentEquals(arrayOf(android.net.Uri::class.java)) &&
+                    method.returnType == Void.TYPE
+            }.apply { isAccessible = true },
+            currentAccount = application.methods.singleOrNull {
+                Modifier.isStatic(it.modifiers) && it.name == StableTiebaHookPoints.METHOD_GET_CURRENT_ACCOUNT &&
+                    it.parameterTypes.isEmpty() && it.returnType == String::class.java
+            }?.apply { isAccessible = true },
+            getManager = manager.methods.single { method ->
+                Modifier.isStatic(method.modifiers) && method.name == StableTiebaHookPoints.METHOD_GET_INSTANCE &&
+                    method.parameterTypes.isEmpty() && manager.isAssignableFrom(method.returnType)
+            }.apply { isAccessible = true },
+            sendMessage = manager.methods.single { method ->
+                !Modifier.isStatic(method.modifiers) && method.name == StableTiebaHookPoints.METHOD_SEND_MESSAGE &&
+                    method.parameterTypes.contentEquals(arrayOf(message))
+            }.apply { isAccessible = true },
+        )
+    }
+
     fun resolveGlobalDirectProfileSymbols(cl: ClassLoader): GlobalDirectProfileSymbols? {
         return try {
             fun find(name: String): Class<*> = ScanReflection.safeFindClass(name, cl) ?: error("class not found: $name")
-            val messageManagerClass = find(StableTiebaHookPoints.MESSAGE_MANAGER_CLASS)
-            val messageClass = find(StableTiebaHookPoints.MESSAGE_CLASS)
-            val customMessageClass = find(StableTiebaHookPoints.CUSTOM_MESSAGE_CLASS)
-            if (!messageClass.isAssignableFrom(customMessageClass)) error("CustomMessage is not Message")
             val clickableHeaderClass = find(StableTiebaHookPoints.CLICKABLE_HEADER_IMAGE_VIEW_CLASS)
             val threadDataClass = find(StableTiebaHookPoints.THREAD_DATA_CLASS)
             val clickableHeaderSetDataMethod = clickableHeaderClass.getDeclaredMethod(
@@ -40,19 +84,6 @@ object ProfileContract : SymbolContract("Profile") {
                     method.parameterTypes.isEmpty() && method.returnType == String::class.java
             }?.apply { isAccessible = true }
                 ?: error("ClickableHeaderImageView.getUserId not found")
-            val messageManagerGetInstanceMethod = messageManagerClass.methods.singleOrNull { method ->
-                Modifier.isStatic(method.modifiers) &&
-                    method.name == StableTiebaHookPoints.METHOD_GET_INSTANCE &&
-                    method.parameterTypes.isEmpty() && messageManagerClass.isAssignableFrom(method.returnType)
-            }?.apply { isAccessible = true } ?: error("MessageManager.getInstance not found")
-            val sendMethod = messageManagerClass.methods.singleOrNull { method ->
-                !Modifier.isStatic(method.modifiers) &&
-                    method.name == StableTiebaHookPoints.METHOD_SEND_MESSAGE &&
-                    method.parameterTypes.contentEquals(arrayOf(messageClass))
-            }?.apply { isAccessible = true } ?: error("MessageManager.sendMessage(Message) not unique")
-            val customMessageConstructor = customMessageClass
-                .getDeclaredConstructor(Int::class.javaPrimitiveType, Any::class.java)
-                .apply { isAccessible = true }
             val personInfoClass = find(StableTiebaHookPoints.PERSON_INFO_ACTIVITY_CONFIG_CLASS)
             val personInfoGetContextMethod = personInfoClass.methods.singleOrNull { method ->
                 method.name == "getContext" && method.parameterTypes.isEmpty() &&
@@ -73,29 +104,7 @@ object ProfileContract : SymbolContract("Profile") {
                 Diagnostics.log("[CommentAvatarDirectProfileHook] web card target unavailable: ${t.message}")
                 null
             }
-            val personPolymericClass = find(StableTiebaHookPoints.PERSON_POLYMERIC_ACTIVITY_CONFIG_CLASS)
-            val polymericConstructor = personPolymericClass.getDeclaredConstructor(Context::class.java)
-                .apply { isAccessible = true }
-            val createNormalMethod = personPolymericClass.methods.singleOrNull { method ->
-                method.name == "createNormalConfig" &&
-                    method.parameterTypes.contentEquals(
-                        arrayOf(Long::class.javaPrimitiveType, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType),
-                    ) && personPolymericClass.isAssignableFrom(method.returnType)
-            }?.apply { isAccessible = true } ?: error("PersonPolymericActivityConfig.createNormalConfig not found")
-            val personPolymericGetIntentMethod = personPolymericClass.methods.singleOrNull { method ->
-                method.name == "getIntent" && method.parameterTypes.isEmpty() &&
-                    android.content.Intent::class.java.isAssignableFrom(method.returnType)
-            }?.apply { isAccessible = true } ?: error("PersonPolymericActivityConfig.getIntent not found")
-            val personPolymericSetUriMethod = personPolymericClass.methods.singleOrNull { method ->
-                method.name == "setUri" && method.parameterTypes.contentEquals(arrayOf(android.net.Uri::class.java)) &&
-                    method.returnType == Void.TYPE
-            }?.apply { isAccessible = true } ?: error("PersonPolymericActivityConfig.setUri not found")
             val applicationClass = find(StableTiebaHookPoints.TBADK_CORE_APPLICATION_CLASS)
-            val currentAccountMethod = applicationClass.methods.singleOrNull {
-                    Modifier.isStatic(it.modifiers) &&
-                        it.name == StableTiebaHookPoints.METHOD_GET_CURRENT_ACCOUNT &&
-                        it.parameterTypes.isEmpty() && it.returnType == String::class.java
-                }?.apply { isAccessible = true }
             val applicationGetInstMethod = applicationClass.methods.singleOrNull { method ->
                 Modifier.isStatic(method.modifiers) &&
                     method.name == StableTiebaHookPoints.METHOD_GET_INST &&
@@ -118,19 +127,12 @@ object ProfileContract : SymbolContract("Profile") {
             GlobalDirectProfileSymbols(
                 clickableHeaderSetDataMethod = clickableHeaderSetDataMethod,
                 clickableHeaderGetUserIdMethod = clickableHeaderGetUserIdMethod,
-                customMessageConstructor = customMessageConstructor,
                 personInfoConfigClass = personInfoClass,
                 personInfoGetContextMethod = personInfoGetContextMethod,
                 personInfoGetIntentMethod = personInfoGetIntentMethod,
                 businessCardWebConfigClass = businessCardWebConfigClass,
-                personPolymericConfigConstructor = polymericConstructor,
-                personPolymericCreateNormalConfigMethod = createNormalMethod,
-                personPolymericGetIntentMethod = personPolymericGetIntentMethod,
-                personPolymericSetUriMethod = personPolymericSetUriMethod,
-                currentAccountMethod = currentAccountMethod,
                 applicationGetInstMethod = applicationGetInstMethod,
-                messageManagerGetInstanceMethod = messageManagerGetInstanceMethod,
-                messageManagerSendMethod = sendMethod,
+                navigation = navigation(cl),
                 urlManagerDealOneLinkMethods = urlManagerDealOneLinkMethods,
             )
         } catch (t: Throwable) {
