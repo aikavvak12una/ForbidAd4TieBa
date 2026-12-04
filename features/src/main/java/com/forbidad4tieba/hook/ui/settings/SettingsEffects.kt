@@ -17,6 +17,7 @@ import com.forbidad4tieba.hook.config.backup.SettingsBackupDocument
 import com.forbidad4tieba.hook.core.Constants
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.feature.ad.BlockCountStats
 import com.forbidad4tieba.hook.feature.diagnostic.DetailedLogExportResult
 import com.forbidad4tieba.hook.feature.diagnostic.DetailedLogExportStartResult
 import com.forbidad4tieba.hook.feature.diagnostic.DetailedLogExporter
@@ -136,6 +137,7 @@ internal object SettingsEffects {
     private fun prepareSettingsRestart(context: Context): String? {
         try {
             check(ConfigManager.flushUserSettings()) { "user settings commit failed" }
+            BlockCountStats.flush()
         } catch (failure: Exception) {
             XposedCompat.logW("[SettingsMenuHook] restart save failed: ${failure.message}")
             return UiText.Settings.SETTINGS_RESTART_SAVE_FAILED

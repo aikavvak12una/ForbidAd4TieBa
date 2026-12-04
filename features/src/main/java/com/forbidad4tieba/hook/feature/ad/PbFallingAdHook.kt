@@ -35,9 +35,9 @@ object PbFallingAdHook {
                 return
             }
 
-            initMethod?.let { hookMember(mod, it, "hookInitMethod:method") }
-            showMethod?.let { hookMember(mod, it, "hookShowMethod:method") }
-            clearMethod?.let { hookMember(mod, it, "hookClearMethod:method") }
+            initMethod?.let { hookMember(mod, it, "hookInitMethod:method", countAd = false) }
+            showMethod?.let { hookMember(mod, it, "hookShowMethod:method", countAd = true) }
+            clearMethod?.let { hookMember(mod, it, "hookClearMethod:method", countAd = false) }
 
             XposedCompat.log(
                 "[PbFallingAdHook] hooks dispatched: class=${targetClass.name}, " +
@@ -52,10 +52,11 @@ object PbFallingAdHook {
         }
     }
 
-    private fun hookMember(mod: io.github.libxposed.api.XposedModule, method: Method, purpose: String) {
+    private fun hookMember(mod: io.github.libxposed.api.XposedModule, method: Method, purpose: String, countAd: Boolean) {
         RuntimeHooks.builder(mod, method, "PbFallingAdHook", purpose).intercept { chain ->
             if (!ConfigManager.snapshot().isPostPageAdBlockEnabled) return@intercept chain.proceed()
             squashSelf(chain.thisObject)
+            if (countAd) BlockCountStats.recordAdOnce(chain.args.firstOrNull())
             Unit
         }
         XposedCompat.log("[PbFallingAdHook] hook INSTALLED: ${ReflectionUtils.methodSignature(method)}")
@@ -63,10 +64,8 @@ object PbFallingAdHook {
 
     private fun squashSelf(target: Any?) {
         val view = target as? View ?: return
-        val shouldRecord = ViewExt.markAdBlockCounted(view)
         view.setTag(ViewExt.TAG_EMPTY_VIEW, true)
         ViewExt.squashViewRemembering(view)
-        if (shouldRecord) BlockCountStats.recordAd()
     }
 
     private fun tryBeginHook(): Boolean {

@@ -23,6 +23,7 @@ internal data class CloudDialogDecision(
     val block: Boolean,
     val reason: String,
     val matchedRule: String? = null,
+    val confirmedAd: Boolean = false,
 )
 
 internal object CloudDialogPolicy {
@@ -610,6 +611,7 @@ internal object CloudDialogPolicy {
             block = true,
             reason = "blacklist_match",
             matchedRule = rule,
+            confirmedAd = true,
         )
     }
 

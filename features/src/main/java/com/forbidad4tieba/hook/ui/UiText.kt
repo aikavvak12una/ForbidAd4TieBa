@@ -535,7 +535,7 @@ object UiText {
         const val RESTRICTED_FEATURE_UNSUPPORTED_ENVIRONMENT = "当前环境不支持"
 
         fun blockCountStatsSummary(adCount: Long, customPostCount: Long): String =
-            "已拦截 广告:${adCount}   帖子:${customPostCount}"
+            "累计拦截 广告:${adCount}   帖子:${customPostCount}"
 
 
         const val HOME_TOP_TAB_DIALOG_TITLE = SIMPLIFY_HOME_TAB_LABEL

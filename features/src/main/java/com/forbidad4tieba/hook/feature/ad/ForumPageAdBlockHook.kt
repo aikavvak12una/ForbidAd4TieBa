@@ -141,7 +141,7 @@ object ForumPageAdBlockHook {
         installedMethods.install(method) {
             RuntimeHooks.builder(mod, method, "ForumPageAdBlockHook", "installBusinessPromotDialogBlocker:method").intercept { chain ->
                 if (ConfigManager.snapshot().isForumPageAdBlockEnabled) {
-                    BlockCountStats.recordAd()
+                    BlockCountStats.recordAdOnce(chain.args.getOrNull(1))
                     false
                 } else {
                     chain.proceed()

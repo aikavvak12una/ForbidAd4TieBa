@@ -20,6 +20,7 @@ internal object BlockCountStats {
     private val flushScheduled = AtomicBoolean(false)
     private val fileLock = Any()
     private val persistence = StatsPersistenceState()
+    private val countedAds by lazy { RecentBlockedAds() }
 
     private val executor: ScheduledExecutorService by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -29,8 +30,8 @@ internal object BlockCountStats {
         }
     }
 
-    fun recordAd(count: Int = 1) {
-        record(count, pendingAdCount)
+    fun recordAdOnce(identity: Any?, count: Int = 1) {
+        if (identity != null && count > 0 && countedAds.add(identity)) record(count, pendingAdCount)
     }
 
     fun recordCustomPost(count: Int = 1) {
@@ -68,15 +69,15 @@ internal object BlockCountStats {
 
     private fun record(count: Int, pending: AtomicLong) {
         if (count <= 0) return
-        pending.addAndGet(count.toLong())
-        if (ConfigManager.getAppContext() != null && !isPersistenceDisabled()) scheduleFlush()
+        addPending(pending, count.toLong())
+        if (!flushScheduled.get() && ConfigManager.getAppContext() != null && !isPersistenceDisabled()) scheduleFlush()
     }
 
     private fun scheduleFlush() {
         if (!flushScheduled.compareAndSet(false, true)) return
         executor.schedule({
             try {
-                flushPending()
+                flush()
             } finally {
                 flushScheduled.set(false)
                 if (hasPending() && !isPersistenceDisabled()) scheduleFlush()
@@ -84,49 +85,56 @@ internal object BlockCountStats {
         }, FLUSH_DELAY_MS, TimeUnit.MILLISECONDS)
     }
 
-    private fun flushPending() {
-        val context = ConfigManager.getAppContext() ?: return
-        synchronized(fileLock) {
-            if (persistence.disabled) return
-            val adDelta = pendingAdCount.getAndSet(0L)
-            val customPostDelta = pendingCustomPostCount.getAndSet(0L)
-            if (adDelta <= 0L && customPostDelta <= 0L) return
-            val persisted = try {
-                val prefs = ConfigManager.getModuleStatePrefs(context)
-                val previous = persistedCounts(prefs)
-                val next = Snapshot(addCount(previous.adCount, adDelta), addCount(previous.customPostCount, customPostDelta))
-                val committed = editCounts(prefs, next).commit()
-                if (!committed) editCounts(prefs, previous).apply()
-                committed
-            } catch (failure: Exception) {
-                XposedCompat.logW("[BlockCountStats] flush exception: ${failure.message}")
-                false
-            }
-            if (persisted) {
-                persistence.succeeded()
-                return
-            }
-
-            persistence.failed()
-            if (persistence.failureCount >= persistence.failureLimit) {
-                restorePending(adDelta, customPostDelta)
-                XposedCompat.logW(
-                    "[BlockCountStats] persistence disabled after " +
-                        "${persistence.failureCount} consecutive failures"
-                )
-            } else {
-                restorePending(adDelta, customPostDelta)
-                XposedCompat.logW(
-                    "[BlockCountStats] flush failed " +
-                        "(${persistence.failureCount}/${persistence.failureLimit})"
-                )
-            }
+    /** Called on the existing settings-save worker before a deliberate process restart. */
+    fun flush(providedPrefs: SharedPreferences? = null): Boolean = synchronized(fileLock) {
+        if (!hasPending()) return@synchronized true
+        if (persistence.disabled) return@synchronized false
+        val adDelta = pendingAdCount.getAndSet(0L)
+        val customPostDelta = pendingCustomPostCount.getAndSet(0L)
+        val persisted = try {
+            val prefs = providedPrefs ?: ConfigManager.getModuleStatePrefs(
+                checkNotNull(ConfigManager.getAppContext()) { "Stats context unavailable" },
+            )
+            val previous = persistedCounts(prefs)
+            val next = Snapshot(addCount(previous.adCount, adDelta), addCount(previous.customPostCount, customPostDelta))
+            val committed = editCounts(prefs, next).commit()
+            if (!committed) editCounts(prefs, previous).apply()
+            committed
+        } catch (failure: Exception) {
+            XposedCompat.logW("[BlockCountStats] flush exception: ${failure.message}")
+            false
         }
+        if (persisted) {
+            persistence.succeeded()
+            return@synchronized true
+        }
+
+        persistence.failed()
+        restorePending(adDelta, customPostDelta)
+        if (persistence.failureCount >= persistence.failureLimit) {
+            XposedCompat.logW(
+                "[BlockCountStats] persistence disabled after " +
+                    "${persistence.failureCount} consecutive failures"
+            )
+        } else {
+            XposedCompat.logW(
+                "[BlockCountStats] flush failed " +
+                    "(${persistence.failureCount}/${persistence.failureLimit})"
+            )
+        }
+        false
     }
 
     private fun restorePending(adDelta: Long, customPostDelta: Long) {
-        if (adDelta > 0L) pendingAdCount.addAndGet(adDelta)
-        if (customPostDelta > 0L) pendingCustomPostCount.addAndGet(customPostDelta)
+        if (adDelta > 0L) addPending(pendingAdCount, adDelta)
+        if (customPostDelta > 0L) addPending(pendingCustomPostCount, customPostDelta)
+    }
+
+    private fun addPending(pending: AtomicLong, delta: Long) {
+        while (true) {
+            val current = pending.get()
+            if (pending.compareAndSet(current, addCount(current, delta))) return
+        }
     }
 
     private fun hasPending(): Boolean {

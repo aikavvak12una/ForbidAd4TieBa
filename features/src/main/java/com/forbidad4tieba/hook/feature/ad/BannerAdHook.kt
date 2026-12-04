@@ -36,7 +36,7 @@ internal object BannerAdHook {
                         false
                     }
                     if (blocked) {
-                        BlockCountStats.recordAd()
+                        BlockCountStats.recordAdOnce(chain.args.firstOrNull())
                         null
                     } else {
                         chain.proceed()

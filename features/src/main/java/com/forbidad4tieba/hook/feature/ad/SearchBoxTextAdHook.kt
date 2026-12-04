@@ -33,11 +33,12 @@ object SearchBoxTextAdHook {
 
                 if (!isHomeSearchBox(chain.thisObject)) return@intercept chain.proceed()
 
-                val originalSize = (chain.args.getOrNull(0) as? List<*>)?.size ?: 0
+                val original = chain.args.getOrNull(0) as? List<*>
+                val originalSize = original?.size ?: 0
                 val result = chain.proceed(arrayOf<Any?>(emptyList<String>(), false))
 
                 if (originalSize > 0) {
-                    BlockCountStats.recordAd()
+                    BlockCountStats.recordAdOnce(original, originalSize)
                     XposedCompat.logD {
                         "[SearchBoxTextAdHook] blocked home search hint list: $originalSize -> 0"
                     }

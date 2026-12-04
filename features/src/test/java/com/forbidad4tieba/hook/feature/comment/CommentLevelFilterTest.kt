@@ -3,6 +3,7 @@ package com.forbidad4tieba.hook.feature.comment
 import com.forbidad4tieba.hook.config.CommentLevelFilterSettings
 import com.forbidad4tieba.hook.symbol.model.CommentProtocol
 import java.util.Collections
+import java.util.LinkedList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -98,6 +99,19 @@ class CommentLevelFilterTest {
         assertEquals(expanded.post!!.id, expandedResult.post!!.id)
         assertEquals(40, expandedResult.subpost_num)
         assertSame(expanded.page, expandedResult.page)
+    }
+
+    @Test
+    fun sequentialListsKeepTheUnchangedPrefixWithoutIndexedReads() {
+        val prefix = List(256) { post(6, id = it.toLong() + 100) }
+        val source = object : LinkedList<Post>(prefix + post(2)) {
+            override fun get(index: Int): Post = error("Sequential list must be traversed by iterator")
+        }
+        val data = DataRes.Builder().apply { post_list = source }.build(false)
+
+        assertEquals(prefix, apply(data).post_list)
+        source.removeLast()
+        assertSame(data, apply(data))
     }
 
     private fun user(id: Long, level: Int?) = User.Builder().apply {

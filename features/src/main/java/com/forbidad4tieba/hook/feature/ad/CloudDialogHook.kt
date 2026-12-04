@@ -41,7 +41,12 @@ internal object CloudDialogHook {
                     }
                     if (!decision.block) return@intercept chain.proceed()
                     // The result consumer fills in the dialog name. Never share a mutable result.
-                    targets.resultConstructor.newInstance(false, "module_policy", decision.reason)
+                    val result = targets.resultConstructor.newInstance(false, "module_policy", decision.reason)
+                    // Unknown/invalid whitelist candidates are policy rejections, not confirmed ads.
+                    if (decision.confirmedAd) {
+                        BlockCountStats.recordAdOnce(chain.args.getOrNull(1))
+                    }
+                    result
                 }
             }
             InstallOutcome(if (alreadyInstalled) InstallState.ALREADY_INSTALLED else InstallState.INSTALLED, 1)

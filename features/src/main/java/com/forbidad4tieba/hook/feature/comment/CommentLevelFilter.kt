@@ -105,7 +105,8 @@ internal class CommentLevelFilter(private val p: CommentProtocol) {
             val replacement = if (value == null) null else transform(value)
             if (replacement !== value && output == null) {
                 output = ArrayList(original.size)
-                for (i in 0 until index) output.add(original[i])
+                val prefix = original.iterator()
+                repeat(index) { output.add(prefix.next()) }
             }
             if (output != null && (replacement != null || value == null)) output.add(replacement)
         }

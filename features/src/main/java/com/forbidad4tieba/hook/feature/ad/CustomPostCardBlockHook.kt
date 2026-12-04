@@ -43,12 +43,10 @@ object CustomPostCardBlockHook {
         recordModelScores: (Map<String, Double>) -> Unit,
     ): List<*> {
         val size = list.size
-        var out: ArrayList<Any?>? = null
         var decisionCache: IdentityHashMap<Any, CustomPostFilterMatcher.Decision>? = null
         val keyCache = TemplateKeyCache(targets.templateKeyMethod, size.coerceAtLeast(8))
         val templateKeyRuleEnabled = rules?.needsTemplateKeyCheck == true
         val outerKeyNeeded = templateKeyRuleEnabled || templateKeyBlockReason != null
-        var adBlockedCount = 0
         var customPostBlockedCount = 0
 
         fun getDecisionCached(target: Any?): CustomPostFilterMatcher.Decision {
@@ -70,8 +68,7 @@ object CustomPostCardBlockHook {
             return decision
         }
 
-        for (i in 0 until size) {
-            val item = list[i]
+        val filtered = filterBlockedItems(list) { i, item ->
             val key = if (outerKeyNeeded) keyCache.read(item) else null
             val directBlockReason = templateKeyBlockReason?.invoke(key)
             val templateKeyDecision = if (directBlockReason != null) {
@@ -79,7 +76,7 @@ object CustomPostCardBlockHook {
                     blocked = true,
                     reason = directBlockReason,
                 )
-            } else if (templateKeyRuleEnabled && rules != null) {
+            } else if (templateKeyRuleEnabled) {
                 CustomPostFilterMatcher.decideByTemplateKey(key, rules)
             } else {
                 CustomPostFilterMatcher.KEEP
@@ -95,24 +92,18 @@ object CustomPostCardBlockHook {
             decision.modelScores?.let(recordModelScores)
             if (decision.blocked) {
                 if (isAdBlockDecision(decision)) {
-                    adBlockedCount += 1
+                    BlockCountStats.recordAdOnce(item)
                 } else {
                     customPostBlockedCount += 1
                 }
                 XposedCompat.logD {
                     "[CustomPostCardBlockHook] > blocked[$i] reason=${decision.reason.orEmpty()}"
                 }
-                if (out == null) {
-                    out = ArrayList(size - 1)
-                    for (j in 0 until i) out.add(list[j])
-                }
-            } else {
-                out?.add(item)
             }
+            decision.blocked
         }
-        if (adBlockedCount > 0) BlockCountStats.recordAd(adBlockedCount)
         if (customPostBlockedCount > 0) BlockCountStats.recordCustomPost(customPostBlockedCount)
-        return out ?: list
+        return filtered
     }
 
     private fun isAdBlockDecision(decision: CustomPostFilterMatcher.Decision): Boolean {

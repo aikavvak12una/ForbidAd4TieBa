@@ -41,8 +41,12 @@ class CloudDialogHookTest {
         val unknown = args("futureActivity", "https://tieba.baidu.com/mo/q/new/promotion")
         assertSame(hostResult, callback.call(unknown) { starts++; hostResult })
         val gta = args("gta6", "https://tieba.baidu.com/mo/q/hybrid-usergrow-activity/reinvitationCard?dataUrl=simpleDialog&dialog_name=gta6")
+        val countContext = BlockCountTestContext.create()
+        val before = BlockCountStats.snapshot(countContext).adCount
         val blackResult = callback.call(gta) { starts++; hostResult } as Result
         assertFalse(blackResult.allowed)
+        assertFalse((callback.call(gta) { starts++; hostResult } as Result).allowed)
+        assertEquals(before + 1, BlockCountStats.snapshot(countContext).adCount)
 
         setMode(enabled = true, strict = true)
         CloudDialogHook.hook(targets)
@@ -52,6 +56,8 @@ class CloudDialogHookTest {
         assertNotSame(first, second)
         first.name = "first"
         assertEquals("", second.name)
+        assertEquals("Unknown strict rejections are not confirmed ads", before + 1,
+            BlockCountStats.snapshot(countContext).adCount)
         assertSame(hostResult, callback.call(args("frsCopyLinkGuide", "dialoginternal://frsCopyLinkGuide", "NA_FRS_COPY_LINK_GUIDE_STRATEGY")) { starts++; hostResult })
         assertEquals("Only the two admitted attempts enter host code", 2, starts)
     }

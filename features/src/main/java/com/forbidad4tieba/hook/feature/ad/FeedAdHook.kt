@@ -96,39 +96,14 @@ object FeedAdHook {
         templateKeyMethod: Method,
         blockFeedAds: Boolean,
         blockRecommendBanner: Boolean,
-    ): List<*> {
-        val size = list.size
-        var out: ArrayList<Any?>? = null
-        var blockedCount = 0
-
-        for (i in 0 until size) {
-            val item = list[i]
-            var block = false
-            var blockReason: String? = null
-
-            if (item != null) {
-                val key = getTemplateKey(item, templateKeyMethod)
-                if (key != null && shouldBlock(key, blockFeedAds, blockRecommendBanner)) {
-                    block = true
-                    blockReason = "template_key:$key"
-                }
-            }
-
-            if (block) {
-                blockedCount += 1
-                if (blockReason != null) {
-                    XposedCompat.logD { "[FeedAdHook] > blocked[$i] reason=$blockReason" }
-                }
-                if (out == null) {
-                    out = ArrayList(size - 1)
-                    for (j in 0 until i) out.add(list[j])
-                }
-            } else {
-                out?.add(item)
-            }
+    ): List<*> = filterBlockedItems(list) { index, item ->
+        val key = item?.let { getTemplateKey(it, templateKeyMethod) }
+        val block = key != null && shouldBlock(key, blockFeedAds, blockRecommendBanner)
+        if (block) {
+            BlockCountStats.recordAdOnce(item)
+            XposedCompat.logD { "[FeedAdHook] > blocked[$index] reason=template_key:$key" }
         }
-        if (blockedCount > 0) BlockCountStats.recordAd(blockedCount)
-        return out ?: list
+        block
     }
 
     private fun shouldBlock(key: String, blockFeedAds: Boolean, blockRecommendBanner: Boolean): Boolean {

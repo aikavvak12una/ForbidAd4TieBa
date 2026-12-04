@@ -6,8 +6,44 @@ import com.forbidad4tieba.hook.symbol.model.CustomPostCardFilterSymbols
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
+import java.util.LinkedList
 
 class FeedAdHookTest {
+    @Test
+    fun sequentialListsPreserveNullsOrderAndIdentityWithoutIndexedReads() {
+        val post = Card("feed_card")
+        val ad = Card("ad_card_video")
+        val input = SequentialList<Any?>(listOf(null, post, ad, null, post))
+        val kept = SequentialList<Any?>(listOf(null, post, post))
+        val settings = SettingsSnapshot.bootstrap().copy(isFeedAdBlockEnabled = true)
+        withSettings(settings) {
+            assertEquals(listOf(null, post, null, post), filter(input, null))
+            assertSame(kept, filter(kept, null))
+        }
+        withSettings(settings.copy(isCustomPostFilterEnabled = true, isPostHelpFilterEnabled = true)) {
+            assertEquals(listOf(null, post, null, post), filter(input, customFilter))
+            assertSame(kept, filter(kept, customFilter))
+        }
+        assertEquals(listOf(null, post, ad, null, post), input)
+    }
+
+    @Test
+    fun repeatedAdObjectsAreRemovedEveryTimeButCountedOnceAcrossFilterModes() {
+        val context = BlockCountTestContext.create()
+        val ad = Card("ad_card_video")
+        val post = Card("feed_card")
+        val before = BlockCountStats.snapshot(context).adCount
+        val settings = SettingsSnapshot.bootstrap().copy(isFeedAdBlockEnabled = true)
+        withSettings(settings) {
+            assertEquals(listOf(post), filter(listOf(post, ad, ad), null))
+            assertEquals(listOf(post), filter(listOf(post, ad), null))
+        }
+        withSettings(settings.copy(isCustomPostFilterEnabled = true, isPostHelpFilterEnabled = true)) {
+            assertEquals(listOf(post), filter(listOf(post, ad), customFilter))
+        }
+        assertEquals(before + 1, BlockCountStats.snapshot(context).adCount)
+    }
+
     @Test
     fun missingCustomTargetsDoNotDisableTheIndependentAdFilter() {
         withSettings(SettingsSnapshot.bootstrap().copy(
@@ -111,6 +147,10 @@ class FeedAdHookTest {
     }
 
     class CardData(@JvmField val dataList: List<Component>)
+    private class SequentialList<T>(items: Collection<T>) : LinkedList<T>(items) {
+        override fun get(index: Int): T = error("Sequential lists must be traversed by iterator")
+    }
+
     class Component(
         private val key: String,
         @JvmField val params: Map<String, String>,
