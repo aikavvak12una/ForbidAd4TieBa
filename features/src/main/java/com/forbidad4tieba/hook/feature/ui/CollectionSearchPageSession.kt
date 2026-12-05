@@ -64,7 +64,7 @@ internal class CollectionSearchPageSession(val sourceAccount: String?) {
     fun finishFirstPage(request: CollectionSearchRequest, currentAccount: String?): Boolean {
         if (request.kind != CollectionSearchRequest.Kind.FIRST_PAGE || !owns(request)) return false
         firstPageRequests.remove(request.token)
-        syncingFirstPage = false
+        syncingFirstPage = firstPageRequests.isNotEmpty()
         return sourceAccount == currentAccount
     }
 

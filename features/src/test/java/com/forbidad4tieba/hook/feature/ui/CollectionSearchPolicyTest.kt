@@ -76,6 +76,20 @@ class CollectionSearchPolicyTest {
         assertNull(other.finishDiskRestore(stale, "a"))
     }
 
+    @Test fun queuedFirstPageRequestsStayBusyUntilTheirLastCompletion() {
+        val page = CollectionSearchPageSession("a")
+        val first = checkNotNull(page.beginFirstPage("a", force = true))
+        val second = checkNotNull(page.beginFirstPage("a", force = true))
+        assertTrue(page.finishFirstPage(first, "a"))
+        assertTrue(page.syncingFirstPage)
+        assertNull(page.beginFirstPage("a", force = false))
+        assertFalse(page.finishFirstPage(first, "a"))
+        assertTrue(page.owns(second))
+        assertFalse(page.finishFirstPage(second, "other-account"))
+        assertFalse(page.syncingFirstPage)
+        assertNotNull(page.beginFirstPage("a", force = false))
+    }
+
     @Test fun pageOrAccountReplacementCannotBorrowOldRequestIdentity() {
         val sessions = CollectionSearchSessions()
         val a = Any(); val b = Any()

@@ -23,6 +23,7 @@ import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.ArrayList
 import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.Locale
 import java.util.WeakHashMap
 
@@ -40,10 +41,10 @@ object HistorySearchHook {
         var query: String = "",
         var active: Boolean = false,
         var applying: Boolean = false,
+        val searchText: IdentityHashMap<Any, String> = IdentityHashMap(),
     )
 
     private val sStates = Collections.synchronizedMap(WeakHashMap<Activity, ActivityState>())
-    private val sItemSearchTextCache = Collections.synchronizedMap(WeakHashMap<Any, String>())
     @Volatile
     private var sRuntimeTargets: HistorySearchSymbols? = null
 
@@ -147,6 +148,8 @@ object HistorySearchHook {
     private fun updateAllItems(activity: Activity, incoming: List<Any>) {
         val state = ensureState(activity)
         state.allItems = ArrayList(incoming)
+        // Host items are mutable; their text belongs to this published page snapshot.
+        state.searchText.clear()
         dbg { "updateAllItems size=${state.allItems.size} active=${state.active} query='${state.query}'" }
         if (state.active && state.query.isNotBlank()) {
             applyFilter(activity, state.query, fromUser = false)
@@ -345,7 +348,7 @@ object HistorySearchHook {
             val matched = if (tokens.isEmpty()) {
                 true
             } else {
-                val text = buildHistorySearchText(item)
+                val text = buildHistorySearchText(item, state)
                 tokens.all { token -> text.contains(token) }
             }
             if (matched) filtered.add(item)
@@ -404,8 +407,8 @@ object HistorySearchHook {
         return emptyList()
     }
 
-    private fun buildHistorySearchText(item: Any): String {
-        sItemSearchTextCache[item]?.let { return it }
+    private fun buildHistorySearchText(item: Any, state: ActivityState): String {
+        state.searchText[item]?.let { return it }
         val accessor = sRuntimeTargets ?: return ""
         val parts = ArrayList<String>(7)
         readString(item, accessor.threadNameMethod)?.let(parts::add)
@@ -415,7 +418,7 @@ object HistorySearchHook {
         readString(item, accessor.threadIdMethod)?.let(parts::add)
         readString(item, accessor.postIdMethod)?.let(parts::add)
         readString(item, accessor.liveIdMethod)?.let(parts::add)
-        return normalizeQuery(parts.joinToString(" ")).also { sItemSearchTextCache[item] = it }
+        return normalizeQuery(parts.joinToString(" ")).also { state.searchText[item] = it }
     }
 
     private fun readString(target: Any, method: Method?): String? {
