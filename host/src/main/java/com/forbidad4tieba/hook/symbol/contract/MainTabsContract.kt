@@ -34,27 +34,13 @@ object MainTabsContract : SymbolContract("MainTabs") {
             MainTabBottomSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
         }
 
-        val mainTabDataClass: String? = mainTabBottomScan.dataClass
-
-        val mainTabAddMethod: String? = mainTabBottomScan.addMethod
-
-        val mainTabGetListMethod: String? = mainTabBottomScan.getListMethod
-
-        val mainTabDelegateGetStructureMethod: String? = mainTabBottomScan.delegateGetStructureMethod
-
-        val mainTabStructureTypeField: String? = mainTabBottomScan.structureTypeField
-
-        val mainTabStructureDynamicIconField: String? = mainTabBottomScan.structureDynamicIconField
-
-        val mainTabStructureFragmentField: String? = mainTabBottomScan.structureFragmentField
-
-        output[MainTabsContract.mainTabDataClass] = mainTabDataClass
-        output[MainTabsContract.mainTabAddMethod] = mainTabAddMethod
-        output[MainTabsContract.mainTabGetListMethod] = mainTabGetListMethod
-        output[MainTabsContract.mainTabDelegateGetStructureMethod] = mainTabDelegateGetStructureMethod
-        output[MainTabsContract.mainTabStructureTypeField] = mainTabStructureTypeField
-        output[MainTabsContract.mainTabStructureDynamicIconField] = mainTabStructureDynamicIconField
-        output[MainTabsContract.mainTabStructureFragmentField] = mainTabStructureFragmentField
+        output[MainTabsContract.mainTabDataClass] = mainTabBottomScan.dataClass
+        output[MainTabsContract.mainTabAddMethod] = mainTabBottomScan.addMethod
+        output[MainTabsContract.mainTabGetListMethod] = mainTabBottomScan.getListMethod
+        output[MainTabsContract.mainTabDelegateGetStructureMethod] = mainTabBottomScan.delegateGetStructureMethod
+        output[MainTabsContract.mainTabStructureTypeField] = mainTabBottomScan.structureTypeField
+        output[MainTabsContract.mainTabStructureDynamicIconField] = mainTabBottomScan.structureDynamicIconField
+        output[MainTabsContract.mainTabStructureFragmentField] = mainTabBottomScan.structureFragmentField
     }
 
     fun resolveMainTabBottomSymbols(

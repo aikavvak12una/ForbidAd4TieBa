@@ -30,12 +30,8 @@ object PbFirstFloorRecommendContract : SymbolContract("PbFirstFloorRecommend") {
             PbFirstFloorRecommendInsertSymbolScanner.scan(context, cl, logger)
         }
 
-        val pbFirstFloorRecommendInsertClass: String? = pbFirstFloorRecommendInsertScan.className
-
-        val pbFirstFloorRecommendInsertMethod: String? = pbFirstFloorRecommendInsertScan.methodName
-
-        output[PbFirstFloorRecommendContract.pbFirstFloorRecommendInsertClass] = pbFirstFloorRecommendInsertClass
-        output[PbFirstFloorRecommendContract.pbFirstFloorRecommendInsertMethod] = pbFirstFloorRecommendInsertMethod
+        output[PbFirstFloorRecommendContract.pbFirstFloorRecommendInsertClass] = pbFirstFloorRecommendInsertScan.className
+        output[PbFirstFloorRecommendContract.pbFirstFloorRecommendInsertMethod] = pbFirstFloorRecommendInsertScan.methodName
     }
 
     fun resolvePbFirstFloorRecommendInsertSymbols(

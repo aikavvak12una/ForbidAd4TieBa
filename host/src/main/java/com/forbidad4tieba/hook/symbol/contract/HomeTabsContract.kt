@@ -63,31 +63,17 @@ object HomeTabsContract : SymbolContract("HomeTabs") {
             }
         }
 
-        val homeTabItemTypeField: String? = homeItemScan.typeField
-
-        val homeTabItemCodeField: String? = homeItemScan.codeField
-
-        val homeTabItemNameField: String? = homeItemScan.nameField
-
-        val homeTabItemUrlField: String? = homeItemScan.urlField
-
-        val homeTabItemMainSetterMethod: String? = homeItemScan.mainSetterMethod
-
-        val homeTabItemMainIntField: String? = homeItemScan.mainIntField
-
-        val homeTabItemMainBooleanField: String? = homeItemScan.mainBooleanField
-
         output[HomeTabsContract.homeTabClass] = homeTabScan.tabClass
         output[HomeTabsContract.homeTabRebuildMethod] = homeTabScan.rebuildMethod
         output[HomeTabsContract.homeTabParseMethod] = homeTabScan.parseMethod
         output[HomeTabsContract.homeTabListField] = homeTabScan.listField
-        output[HomeTabsContract.homeTabItemTypeField] = homeTabItemTypeField
-        output[HomeTabsContract.homeTabItemCodeField] = homeTabItemCodeField
-        output[HomeTabsContract.homeTabItemNameField] = homeTabItemNameField
-        output[HomeTabsContract.homeTabItemUrlField] = homeTabItemUrlField
-        output[HomeTabsContract.homeTabItemMainSetterMethod] = homeTabItemMainSetterMethod
-        output[HomeTabsContract.homeTabItemMainIntField] = homeTabItemMainIntField
-        output[HomeTabsContract.homeTabItemMainBooleanField] = homeTabItemMainBooleanField
+        output[HomeTabsContract.homeTabItemTypeField] = homeItemScan.typeField
+        output[HomeTabsContract.homeTabItemCodeField] = homeItemScan.codeField
+        output[HomeTabsContract.homeTabItemNameField] = homeItemScan.nameField
+        output[HomeTabsContract.homeTabItemUrlField] = homeItemScan.urlField
+        output[HomeTabsContract.homeTabItemMainSetterMethod] = homeItemScan.mainSetterMethod
+        output[HomeTabsContract.homeTabItemMainIntField] = homeItemScan.mainIntField
+        output[HomeTabsContract.homeTabItemMainBooleanField] = homeItemScan.mainBooleanField
     }
 
     fun resolveHomeTabSymbols(

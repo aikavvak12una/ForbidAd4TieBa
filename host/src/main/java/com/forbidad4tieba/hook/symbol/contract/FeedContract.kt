@@ -64,12 +64,6 @@ object FeedContract : SymbolContract("Feed") {
             FeedTemplateSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
         }
 
-        val feedKeyMethod: String? = feedTemplateScan.keyMethod
-
-        val feedPayloadMethod: String? = feedTemplateScan.payloadMethod
-
-        val feedLoadMoreMethod: String? = feedTemplateScan.loadMoreMethod
-
         val feedCardScan = runScanStep(
             "FeedInfoLogHook.Bind",
             logger,
@@ -79,11 +73,7 @@ object FeedContract : SymbolContract("Feed") {
             FeedCardSymbolScanner.scanBind(candidatesWithWhitelist, cl, logger)
         }
 
-        val feedCardBindMethod: String? = feedCardScan.bindMethod
-
         val feedCardBindMethodSpec: String? = feedCardScan.bindMethodSpec
-
-        val feedCardDataListField: String? = feedCardScan.dataListField
 
         val feedCardSchemaGetterSpec: String? = runScanStep("CustomPostCardBlockHook.TopicSchema", logger, scanErrors, null) {
             FeedCardSchemaSymbolScanner.scan(context, cl, feedCardBindMethodSpec, logger)
@@ -98,8 +88,6 @@ object FeedContract : SymbolContract("Feed") {
             FeedCardSymbolScanner.scanHeadParams(candidatesWithWhitelist, cl, logger)
         }
 
-        val feedHeadParamsField: String? = feedHeadParamsScan.feedHeadParamsField
-
         val recommendCardNestedDataScan = runScanStep(
             "CustomPostCardBlockHook.RecommendCard",
             logger,
@@ -109,20 +97,16 @@ object FeedContract : SymbolContract("Feed") {
             RecommendCardSymbolScanner.scanNestedData(cl, logger)
         }
 
-        val feedRecommendCardNestedDataMethod: String? = recommendCardNestedDataScan.nestedDataMethod
-
-        val feedRecommendCardNestedDataListField: String? = recommendCardNestedDataScan.nestedDataListField
-
-        output[FeedContract.feedTemplateKeyMethod] = feedKeyMethod
-        output[FeedContract.feedTemplatePayloadMethod] = feedPayloadMethod
-        output[FeedContract.feedTemplateLoadMoreMethod] = feedLoadMoreMethod
-        output[FeedContract.feedCardBindMethod] = feedCardBindMethod
+        output[FeedContract.feedTemplateKeyMethod] = feedTemplateScan.keyMethod
+        output[FeedContract.feedTemplatePayloadMethod] = feedTemplateScan.payloadMethod
+        output[FeedContract.feedTemplateLoadMoreMethod] = feedTemplateScan.loadMoreMethod
+        output[FeedContract.feedCardBindMethod] = feedCardScan.bindMethod
         output[FeedContract.feedCardBindMethodSpec] = feedCardBindMethodSpec
-        output[FeedContract.feedCardDataListField] = feedCardDataListField
+        output[FeedContract.feedCardDataListField] = feedCardScan.dataListField
         output[FeedContract.feedCardSchemaGetterSpec] = feedCardSchemaGetterSpec
-        output[FeedContract.feedHeadParamsField] = feedHeadParamsField
-        output[FeedContract.feedRecommendCardNestedDataMethod] = feedRecommendCardNestedDataMethod
-        output[FeedContract.feedRecommendCardNestedDataListField] = feedRecommendCardNestedDataListField
+        output[FeedContract.feedHeadParamsField] = feedHeadParamsScan.feedHeadParamsField
+        output[FeedContract.feedRecommendCardNestedDataMethod] = recommendCardNestedDataScan.nestedDataMethod
+        output[FeedContract.feedRecommendCardNestedDataListField] = recommendCardNestedDataScan.nestedDataListField
     }
 
     fun resolveFeedAdSymbols(

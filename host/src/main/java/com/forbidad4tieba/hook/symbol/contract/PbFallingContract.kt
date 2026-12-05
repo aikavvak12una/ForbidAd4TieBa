@@ -38,18 +38,10 @@ object PbFallingContract : SymbolContract("PbFalling") {
             PbFallingSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
         }
 
-        val pbFallingViewClass: String? = pbFallingScan.viewClass
-
-        val pbFallingInitMethod: String? = pbFallingScan.initMethod
-
-        val pbFallingShowMethod: String? = pbFallingScan.showMethod
-
-        val pbFallingClearMethod: String? = pbFallingScan.clearMethod
-
-        output[PbFallingContract.pbFallingViewClass] = pbFallingViewClass
-        output[PbFallingContract.pbFallingInitMethod] = pbFallingInitMethod
-        output[PbFallingContract.pbFallingShowMethod] = pbFallingShowMethod
-        output[PbFallingContract.pbFallingClearMethod] = pbFallingClearMethod
+        output[PbFallingContract.pbFallingViewClass] = pbFallingScan.viewClass
+        output[PbFallingContract.pbFallingInitMethod] = pbFallingScan.initMethod
+        output[PbFallingContract.pbFallingShowMethod] = pbFallingScan.showMethod
+        output[PbFallingContract.pbFallingClearMethod] = pbFallingScan.clearMethod
     }
 
     fun resolvePbFallingAdSymbols(

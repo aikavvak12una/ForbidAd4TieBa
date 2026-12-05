@@ -61,57 +61,23 @@ object CollectionContract : SymbolContract("Collection") {
             CollectionSearchSymbolScanner.scan(context, cl, logger)
         }
 
-        val collectionPresenterField: String? = collectionScan.presenterField
-
-        val collectionPresenterListSetterMethod: String? = collectionScan.presenterListSetterMethod
-
-        val collectionPresenterListSetterMethodSpec: String? = collectionScan.presenterListSetterMethodSpec
-
-        val collectionPresenterAdapterField: String? = collectionScan.presenterAdapterField
-
-        val collectionModelField: String? = collectionScan.modelField
-
-        val collectionModelListGetterMethod: String? = collectionScan.modelListGetterMethod
-
-        val collectionModelListGetterMethodSpec: String? = collectionScan.modelListGetterMethodSpec
-
-        val collectionModelParseMethod: String? = collectionScan.modelParseMethod
-
-        val collectionModelParseMethodSpec: String? = collectionScan.modelParseMethodSpec
-
-        val collectionModelListField: String? = collectionScan.modelListField
-
-        val collectionFragmentDisplayListField: String? = collectionScan.fragmentDisplayListField
-
-        val collectionActivityNavControllerField: String? = collectionScan.activityNavControllerField
-
-        val collectionNavBarField: String? = collectionScan.navBarField
-
-        val collectionAdapterShowFooterMethod: String? = collectionScan.adapterShowFooterMethod
-
-        val collectionAdapterLoadingMethod: String? = collectionScan.adapterLoadingMethod
-
-        val collectionAdapterHasMoreMethod: String? = collectionScan.adapterHasMoreMethod
-
-        val collectionEditModeMethod: String? = collectionScan.editModeMethod
-
-        output[CollectionContract.collectionPresenterField] = collectionPresenterField
-        output[CollectionContract.collectionPresenterListSetterMethod] = collectionPresenterListSetterMethod
-        output[CollectionContract.collectionPresenterListSetterMethodSpec] = collectionPresenterListSetterMethodSpec
-        output[CollectionContract.collectionPresenterAdapterField] = collectionPresenterAdapterField
-        output[CollectionContract.collectionModelField] = collectionModelField
-        output[CollectionContract.collectionModelListGetterMethod] = collectionModelListGetterMethod
-        output[CollectionContract.collectionModelListGetterMethodSpec] = collectionModelListGetterMethodSpec
-        output[CollectionContract.collectionModelParseMethod] = collectionModelParseMethod
-        output[CollectionContract.collectionModelParseMethodSpec] = collectionModelParseMethodSpec
-        output[CollectionContract.collectionModelListField] = collectionModelListField
-        output[CollectionContract.collectionFragmentDisplayListField] = collectionFragmentDisplayListField
-        output[CollectionContract.collectionActivityNavControllerField] = collectionActivityNavControllerField
-        output[CollectionContract.collectionNavBarField] = collectionNavBarField
-        output[CollectionContract.collectionAdapterShowFooterMethod] = collectionAdapterShowFooterMethod
-        output[CollectionContract.collectionAdapterLoadingMethod] = collectionAdapterLoadingMethod
-        output[CollectionContract.collectionAdapterHasMoreMethod] = collectionAdapterHasMoreMethod
-        output[CollectionContract.collectionEditModeMethod] = collectionEditModeMethod
+        output[CollectionContract.collectionPresenterField] = collectionScan.presenterField
+        output[CollectionContract.collectionPresenterListSetterMethod] = collectionScan.presenterListSetterMethod
+        output[CollectionContract.collectionPresenterListSetterMethodSpec] = collectionScan.presenterListSetterMethodSpec
+        output[CollectionContract.collectionPresenterAdapterField] = collectionScan.presenterAdapterField
+        output[CollectionContract.collectionModelField] = collectionScan.modelField
+        output[CollectionContract.collectionModelListGetterMethod] = collectionScan.modelListGetterMethod
+        output[CollectionContract.collectionModelListGetterMethodSpec] = collectionScan.modelListGetterMethodSpec
+        output[CollectionContract.collectionModelParseMethod] = collectionScan.modelParseMethod
+        output[CollectionContract.collectionModelParseMethodSpec] = collectionScan.modelParseMethodSpec
+        output[CollectionContract.collectionModelListField] = collectionScan.modelListField
+        output[CollectionContract.collectionFragmentDisplayListField] = collectionScan.fragmentDisplayListField
+        output[CollectionContract.collectionActivityNavControllerField] = collectionScan.activityNavControllerField
+        output[CollectionContract.collectionNavBarField] = collectionScan.navBarField
+        output[CollectionContract.collectionAdapterShowFooterMethod] = collectionScan.adapterShowFooterMethod
+        output[CollectionContract.collectionAdapterLoadingMethod] = collectionScan.adapterLoadingMethod
+        output[CollectionContract.collectionAdapterHasMoreMethod] = collectionScan.adapterHasMoreMethod
+        output[CollectionContract.collectionEditModeMethod] = collectionScan.editModeMethod
     }
 
     fun resolveCollectionSearchSymbols(

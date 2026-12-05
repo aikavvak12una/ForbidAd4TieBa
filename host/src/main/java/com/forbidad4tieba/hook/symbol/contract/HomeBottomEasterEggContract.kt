@@ -34,12 +34,8 @@ object HomeBottomEasterEggContract : SymbolContract("HomeBottomEasterEgg") {
             HomeBottomEasterEggAdSymbolScanner.scan(context, cl, logger)
         }
 
-        val homeBottomEasterEggParserClass: String? = homeBottomEasterEggScan.parserClass
-
-        val homeBottomEasterEggParserMethod: String? = homeBottomEasterEggScan.parserMethod
-
-        output[HomeBottomEasterEggContract.homeBottomEasterEggParserClass] = homeBottomEasterEggParserClass
-        output[HomeBottomEasterEggContract.homeBottomEasterEggParserMethod] = homeBottomEasterEggParserMethod
+        output[HomeBottomEasterEggContract.homeBottomEasterEggParserClass] = homeBottomEasterEggScan.parserClass
+        output[HomeBottomEasterEggContract.homeBottomEasterEggParserMethod] = homeBottomEasterEggScan.parserMethod
     }
 
     fun resolveHomeBottomEasterEggAdSymbols(

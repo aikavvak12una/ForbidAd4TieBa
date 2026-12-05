@@ -42,8 +42,6 @@ object PrivateReadReceiptContract : SymbolContract("PrivateReadReceipt") {
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
 
-        var privateReadReceiptMessageManagerGetSocketClientMethod: String? = null
-
         val privateReadReceiptScan = runScanStep(
             "PrivateReadReceiptBlockHook",
             logger,
@@ -53,79 +51,30 @@ object PrivateReadReceiptContract : SymbolContract("PrivateReadReceipt") {
             PrivateReadReceiptSymbolScanner.scan(context, cl, logger)
         }
 
-        val privateReadReceiptModelClass: String? = privateReadReceiptScan.modelClass
-
-        val privateReadReceiptModelReadDispatchMethod: String? = privateReadReceiptScan.modelReadDispatchMethod
-
-        val privateReadReceiptMessageManagerClass: String? = privateReadReceiptScan.messageManagerClass
-
-        val privateReadReceiptMessageManagerGetInstanceMethod: String? = privateReadReceiptScan.messageManagerGetInstanceMethod
-
-        privateReadReceiptMessageManagerGetSocketClientMethod =
-            privateReadReceiptScan.messageManagerGetSocketClientMethod
-
-        val privateReadReceiptMessageSendMethod: String? = privateReadReceiptScan.messageSendMethod
-
-        val privateReadReceiptMessageBaseClass: String? = privateReadReceiptScan.messageBaseClass
-
-        val privateReadReceiptSocketClientClass: String? = privateReadReceiptScan.socketClientClass
-
-        val privateReadReceiptSocketDuplicateCheckMethod: String? = privateReadReceiptScan.socketDuplicateCheckMethod
-
-        val privateReadReceiptRequestClass: String? = privateReadReceiptScan.requestClass
-
-        val privateReadReceiptModelBaseClass: String? = privateReadReceiptScan.modelBaseClass
-
-        val privateReadReceiptCommitResponseClass: String? = privateReadReceiptScan.commitResponseClass
-
-        val privateReadReceiptProcessAckMethod: String? = privateReadReceiptScan.processAckMethod
-
-        val privateReadReceiptResponseErrorMethod: String? = privateReadReceiptScan.responseErrorMethod
-
-        val privateReadReceiptRequestMsgIdField: String? = privateReadReceiptScan.requestMsgIdField
-
-        val privateReadReceiptRequestToUidField: String? = privateReadReceiptScan.requestToUidField
-
-        val privateReadReceiptModelDataField: String? = privateReadReceiptScan.modelDataField
-
-        val privateReadReceiptPageDataClass: String? = privateReadReceiptScan.pageDataClass
-
-        val privateReadReceiptPageDataChatListMethod: String? = privateReadReceiptScan.pageDataChatListMethod
-
-        val privateReadReceiptChatMessageClass: String? = privateReadReceiptScan.chatMessageClass
-
-        val privateReadReceiptChatMessageMsgIdMethod: String? = privateReadReceiptScan.chatMessageMsgIdMethod
-
-        val privateReadReceiptChatMessageUserIdMethod: String? = privateReadReceiptScan.chatMessageUserIdMethod
-
-        val privateReadReceiptAccountClass: String? = privateReadReceiptScan.accountClass
-
-        val privateReadReceiptCurrentAccountMethod: String? = privateReadReceiptScan.currentAccountMethod
-
-        output[PrivateReadReceiptContract.privateReadReceiptModelClass] = privateReadReceiptModelClass
-        output[PrivateReadReceiptContract.privateReadReceiptModelReadDispatchMethod] = privateReadReceiptModelReadDispatchMethod
-        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerClass] = privateReadReceiptMessageManagerClass
-        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerGetInstanceMethod] = privateReadReceiptMessageManagerGetInstanceMethod
-        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerGetSocketClientMethod] = privateReadReceiptMessageManagerGetSocketClientMethod
-        output[PrivateReadReceiptContract.privateReadReceiptMessageSendMethod] = privateReadReceiptMessageSendMethod
-        output[PrivateReadReceiptContract.privateReadReceiptMessageBaseClass] = privateReadReceiptMessageBaseClass
-        output[PrivateReadReceiptContract.privateReadReceiptSocketClientClass] = privateReadReceiptSocketClientClass
-        output[PrivateReadReceiptContract.privateReadReceiptSocketDuplicateCheckMethod] = privateReadReceiptSocketDuplicateCheckMethod
-        output[PrivateReadReceiptContract.privateReadReceiptRequestClass] = privateReadReceiptRequestClass
-        output[PrivateReadReceiptContract.privateReadReceiptModelBaseClass] = privateReadReceiptModelBaseClass
-        output[PrivateReadReceiptContract.privateReadReceiptCommitResponseClass] = privateReadReceiptCommitResponseClass
-        output[PrivateReadReceiptContract.privateReadReceiptProcessAckMethod] = privateReadReceiptProcessAckMethod
-        output[PrivateReadReceiptContract.privateReadReceiptResponseErrorMethod] = privateReadReceiptResponseErrorMethod
-        output[PrivateReadReceiptContract.privateReadReceiptRequestMsgIdField] = privateReadReceiptRequestMsgIdField
-        output[PrivateReadReceiptContract.privateReadReceiptRequestToUidField] = privateReadReceiptRequestToUidField
-        output[PrivateReadReceiptContract.privateReadReceiptModelDataField] = privateReadReceiptModelDataField
-        output[PrivateReadReceiptContract.privateReadReceiptPageDataClass] = privateReadReceiptPageDataClass
-        output[PrivateReadReceiptContract.privateReadReceiptPageDataChatListMethod] = privateReadReceiptPageDataChatListMethod
-        output[PrivateReadReceiptContract.privateReadReceiptChatMessageClass] = privateReadReceiptChatMessageClass
-        output[PrivateReadReceiptContract.privateReadReceiptChatMessageMsgIdMethod] = privateReadReceiptChatMessageMsgIdMethod
-        output[PrivateReadReceiptContract.privateReadReceiptChatMessageUserIdMethod] = privateReadReceiptChatMessageUserIdMethod
-        output[PrivateReadReceiptContract.privateReadReceiptAccountClass] = privateReadReceiptAccountClass
-        output[PrivateReadReceiptContract.privateReadReceiptCurrentAccountMethod] = privateReadReceiptCurrentAccountMethod
+        output[PrivateReadReceiptContract.privateReadReceiptModelClass] = privateReadReceiptScan.modelClass
+        output[PrivateReadReceiptContract.privateReadReceiptModelReadDispatchMethod] = privateReadReceiptScan.modelReadDispatchMethod
+        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerClass] = privateReadReceiptScan.messageManagerClass
+        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerGetInstanceMethod] = privateReadReceiptScan.messageManagerGetInstanceMethod
+        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerGetSocketClientMethod] = privateReadReceiptScan.messageManagerGetSocketClientMethod
+        output[PrivateReadReceiptContract.privateReadReceiptMessageSendMethod] = privateReadReceiptScan.messageSendMethod
+        output[PrivateReadReceiptContract.privateReadReceiptMessageBaseClass] = privateReadReceiptScan.messageBaseClass
+        output[PrivateReadReceiptContract.privateReadReceiptSocketClientClass] = privateReadReceiptScan.socketClientClass
+        output[PrivateReadReceiptContract.privateReadReceiptSocketDuplicateCheckMethod] = privateReadReceiptScan.socketDuplicateCheckMethod
+        output[PrivateReadReceiptContract.privateReadReceiptRequestClass] = privateReadReceiptScan.requestClass
+        output[PrivateReadReceiptContract.privateReadReceiptModelBaseClass] = privateReadReceiptScan.modelBaseClass
+        output[PrivateReadReceiptContract.privateReadReceiptCommitResponseClass] = privateReadReceiptScan.commitResponseClass
+        output[PrivateReadReceiptContract.privateReadReceiptProcessAckMethod] = privateReadReceiptScan.processAckMethod
+        output[PrivateReadReceiptContract.privateReadReceiptResponseErrorMethod] = privateReadReceiptScan.responseErrorMethod
+        output[PrivateReadReceiptContract.privateReadReceiptRequestMsgIdField] = privateReadReceiptScan.requestMsgIdField
+        output[PrivateReadReceiptContract.privateReadReceiptRequestToUidField] = privateReadReceiptScan.requestToUidField
+        output[PrivateReadReceiptContract.privateReadReceiptModelDataField] = privateReadReceiptScan.modelDataField
+        output[PrivateReadReceiptContract.privateReadReceiptPageDataClass] = privateReadReceiptScan.pageDataClass
+        output[PrivateReadReceiptContract.privateReadReceiptPageDataChatListMethod] = privateReadReceiptScan.pageDataChatListMethod
+        output[PrivateReadReceiptContract.privateReadReceiptChatMessageClass] = privateReadReceiptScan.chatMessageClass
+        output[PrivateReadReceiptContract.privateReadReceiptChatMessageMsgIdMethod] = privateReadReceiptScan.chatMessageMsgIdMethod
+        output[PrivateReadReceiptContract.privateReadReceiptChatMessageUserIdMethod] = privateReadReceiptScan.chatMessageUserIdMethod
+        output[PrivateReadReceiptContract.privateReadReceiptAccountClass] = privateReadReceiptScan.accountClass
+        output[PrivateReadReceiptContract.privateReadReceiptCurrentAccountMethod] = privateReadReceiptScan.currentAccountMethod
     }
 
     fun resolvePrivateReadReceiptSymbols(

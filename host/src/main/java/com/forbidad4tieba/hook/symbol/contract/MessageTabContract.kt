@@ -28,9 +28,7 @@ object MessageTabContract : SymbolContract("MessageTab") {
             MsgTabSymbolScanner.scan(context, cl, logger)
         }
 
-        val msgTabLocateToTabMethod: String? = msgTabScan.locateToTabMethod
-
-        output[MessageTabContract.msgTabLocateToTabMethod] = msgTabLocateToTabMethod
+        output[MessageTabContract.msgTabLocateToTabMethod] = msgTabScan.locateToTabMethod
     }
 
     fun resolveMsgTabDefaultNotifySymbols(

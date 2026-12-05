@@ -40,27 +40,13 @@ object EnterForumContract : SymbolContract("EnterForum") {
             EnterForumWebSymbolScanner.scan(context, cl, logger)
         }
 
-        val enterForumWebControllerClass: String? = enterForumWebScan.controllerClass
-
-        val enterForumWebLoadMethod: String? = enterForumWebScan.webLoadMethod
-
-        val enterForumInitInfoDataClass: String? = enterForumWebScan.initInfoDataClass
-
-        val enterForumInitInfoGetUrlMethod: String? = enterForumWebScan.initInfoGetUrlMethod
-
-        val enterForumWebViewFieldOwnerClass: String? = enterForumWebScan.webViewFieldOwnerClass
-
-        val enterForumWebViewField: String? = enterForumWebScan.webViewField
-
-        val enterForumWebSetForceCommonMethod: String? = enterForumWebScan.setForceCommonMethod
-
-        output[EnterForumContract.enterForumWebControllerClass] = enterForumWebControllerClass
-        output[EnterForumContract.enterForumWebLoadMethod] = enterForumWebLoadMethod
-        output[EnterForumContract.enterForumInitInfoDataClass] = enterForumInitInfoDataClass
-        output[EnterForumContract.enterForumInitInfoGetUrlMethod] = enterForumInitInfoGetUrlMethod
-        output[EnterForumContract.enterForumWebViewFieldOwnerClass] = enterForumWebViewFieldOwnerClass
-        output[EnterForumContract.enterForumWebViewField] = enterForumWebViewField
-        output[EnterForumContract.enterForumWebSetForceCommonMethod] = enterForumWebSetForceCommonMethod
+        output[EnterForumContract.enterForumWebControllerClass] = enterForumWebScan.controllerClass
+        output[EnterForumContract.enterForumWebLoadMethod] = enterForumWebScan.webLoadMethod
+        output[EnterForumContract.enterForumInitInfoDataClass] = enterForumWebScan.initInfoDataClass
+        output[EnterForumContract.enterForumInitInfoGetUrlMethod] = enterForumWebScan.initInfoGetUrlMethod
+        output[EnterForumContract.enterForumWebViewFieldOwnerClass] = enterForumWebScan.webViewFieldOwnerClass
+        output[EnterForumContract.enterForumWebViewField] = enterForumWebScan.webViewField
+        output[EnterForumContract.enterForumWebSetForceCommonMethod] = enterForumWebScan.setForceCommonMethod
     }
 
     fun resolveEnterForumWebSymbols(

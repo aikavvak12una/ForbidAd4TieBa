@@ -43,27 +43,13 @@ object StrategyAdContract : SymbolContract("StrategyAd") {
             StrategyAdSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
         }
 
-        val splashAdHelperClass: String? = strategyAdScan.splashAdHelperClass
-
-        val splashAdHelperMethod: String? = strategyAdScan.splashAdHelperMethod
-
-        val closeAdDataClass: String? = strategyAdScan.closeAdDataClass
-
-        val closeAdDataMethodG1: String? = strategyAdScan.closeAdDataMethodG1
-
-        val closeAdDataMethodJ1: String? = strategyAdScan.closeAdDataMethodJ1
-
-        val zgaClass: String? = strategyAdScan.zgaClass
-
-        val zgaMethodsList: List<String>? = strategyAdScan.zgaMethods
-
-        output[StrategyAdContract.splashAdHelperClass] = splashAdHelperClass
-        output[StrategyAdContract.splashAdHelperMethod] = splashAdHelperMethod
-        output[StrategyAdContract.closeAdDataClass] = closeAdDataClass
-        output[StrategyAdContract.closeAdDataMethodG1] = closeAdDataMethodG1
-        output[StrategyAdContract.closeAdDataMethodJ1] = closeAdDataMethodJ1
-        output[StrategyAdContract.zgaClass] = zgaClass
-        output[StrategyAdContract.zgaMethods] = zgaMethodsList
+        output[StrategyAdContract.splashAdHelperClass] = strategyAdScan.splashAdHelperClass
+        output[StrategyAdContract.splashAdHelperMethod] = strategyAdScan.splashAdHelperMethod
+        output[StrategyAdContract.closeAdDataClass] = strategyAdScan.closeAdDataClass
+        output[StrategyAdContract.closeAdDataMethodG1] = strategyAdScan.closeAdDataMethodG1
+        output[StrategyAdContract.closeAdDataMethodJ1] = strategyAdScan.closeAdDataMethodJ1
+        output[StrategyAdContract.zgaClass] = strategyAdScan.zgaClass
+        output[StrategyAdContract.zgaMethods] = strategyAdScan.zgaMethods
     }
 
     fun resolveStrategyAdSymbols(

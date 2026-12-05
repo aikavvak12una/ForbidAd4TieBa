@@ -39,16 +39,12 @@ object AutoLoadMoreContract : SymbolContract("AutoLoadMore") {
             AutoRefreshSymbolScanner.scanLoadMoreConfig(cl, logger)
         }
 
-        val autoLoadMoreConfigClass: String? = autoLoadMoreScan.configClass
-
-        val autoLoadMoreConfigMethod: String? = autoLoadMoreScan.configMethod
-
         val commentConfig = PbCommentPreloadSymbolScanner.scan(cl, logger)
         output[pbCommentPreloadConfigMethodSpec] = commentConfig
         output[pbCommentBatchSpec] = PbCommentBatchSymbolScanner.scan(cl, commentConfig, logger)
 
-        output[AutoLoadMoreContract.autoLoadMoreConfigClass] = autoLoadMoreConfigClass
-        output[AutoLoadMoreContract.autoLoadMoreConfigMethod] = autoLoadMoreConfigMethod
+        output[AutoLoadMoreContract.autoLoadMoreConfigClass] = autoLoadMoreScan.configClass
+        output[AutoLoadMoreContract.autoLoadMoreConfigMethod] = autoLoadMoreScan.configMethod
     }
 
     fun resolveAutoLoadMoreSymbols(

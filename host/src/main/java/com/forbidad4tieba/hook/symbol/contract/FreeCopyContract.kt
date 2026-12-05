@@ -55,16 +55,6 @@ object FreeCopyContract : SymbolContract("FreeCopy") {
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
 
-        var freeCopyPostLongPressMethodSpecs: List<String>? = null
-
-        var freeCopyTitleBindMethodSpecs: List<String>? = null
-
-        var freeCopyInnerWebViewGetterMethodSpec: String? = null
-
-        var freeCopyWebViewPageDataGetterMethodSpec: String? = null
-
-        var freeCopyWebViewFirstFloorPostGetterMethodSpec: String? = null
-
         val freeCopyPopupScan = runScanStep(
             "FreeCopyHook.Popup",
             logger,
@@ -73,12 +63,6 @@ object FreeCopyContract : SymbolContract("FreeCopy") {
         ) {
             FreeCopyPopupSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
         }
-
-        val freeCopyPopupMenuClass: String? = freeCopyPopupScan.menuClass
-
-        val freeCopyPopupContentViewMethod: String? = freeCopyPopupScan.contentViewMethod
-
-        val freeCopyPopupTextField: String? = freeCopyPopupScan.textField
 
         val freeCopyNativeScan = runScanStep(
             "FreeCopyHook.Native",
@@ -89,14 +73,6 @@ object FreeCopyContract : SymbolContract("FreeCopy") {
             FreeCopyNativeSymbolScanner.scanNative(context, cl, logger)
         }
 
-        val freeCopyPostDataClass: String? = freeCopyNativeScan.postDataClass
-
-        val freeCopyPostCopyMethodSpec: String? = freeCopyNativeScan.copyMethodSpec
-
-        val freeCopyPostParseMethodSpec: String? = freeCopyNativeScan.postParseMethodSpec
-
-        val freeCopySubPostParseMethodSpec: String? = freeCopyNativeScan.subPostParseMethodSpec
-
         val freeCopyLongPressScan = runScanStep(
             "FreeCopyHook.LongPress",
             logger,
@@ -105,11 +81,6 @@ object FreeCopyContract : SymbolContract("FreeCopy") {
         ) {
             FreeCopyNativeSymbolScanner.scanLongPress(context, cl, logger)
         }
-
-        val freeCopyRichTextViewClass: String? = freeCopyLongPressScan.richTextViewClass
-
-        freeCopyPostLongPressMethodSpecs =
-            freeCopyLongPressScan.methodSpecs.takeIf { it.isNotEmpty() }
 
         val freeCopyPostFloorMethodSpec: String? = freeCopyLongPressScan.postFloorMethodSpec
 
@@ -127,15 +98,6 @@ object FreeCopyContract : SymbolContract("FreeCopy") {
             )
         }
 
-        freeCopyTitleBindMethodSpecs =
-            freeCopyTitleLongPressScan.bindMethodSpecs.takeIf { it.isNotEmpty() }
-
-        val freeCopyTitleContainerField: String? = freeCopyTitleLongPressScan.containerField
-
-        val freeCopyTitleTextField: String? = freeCopyTitleLongPressScan.textField
-
-        val freeCopyTitlePostDataMethodSpec: String? = freeCopyTitleLongPressScan.postDataMethodSpec
-
         val freeCopyWebViewLongPressScan = runScanStep(
             "FreeCopyHook.WebViewLongPress",
             logger,
@@ -150,38 +112,25 @@ object FreeCopyContract : SymbolContract("FreeCopy") {
             )
         }
 
-        val freeCopyWebViewBindMethodSpec: String? = freeCopyWebViewLongPressScan.bindMethodSpec
-
-        val freeCopyWebViewGetterMethodSpec: String? = freeCopyWebViewLongPressScan.webViewGetterMethodSpec
-
-        freeCopyInnerWebViewGetterMethodSpec =
-            freeCopyWebViewLongPressScan.innerWebViewGetterMethodSpec
-
-        freeCopyWebViewPageDataGetterMethodSpec =
-            freeCopyWebViewLongPressScan.pageDataGetterMethodSpec
-
-        freeCopyWebViewFirstFloorPostGetterMethodSpec =
-            freeCopyWebViewLongPressScan.firstFloorPostGetterMethodSpec
-
-        output[FreeCopyContract.freeCopyPopupMenuClass] = freeCopyPopupMenuClass
-        output[FreeCopyContract.freeCopyPopupContentViewMethod] = freeCopyPopupContentViewMethod
-        output[FreeCopyContract.freeCopyPopupTextField] = freeCopyPopupTextField
-        output[FreeCopyContract.freeCopyPostDataClass] = freeCopyPostDataClass
-        output[FreeCopyContract.freeCopyPostCopyMethodSpec] = freeCopyPostCopyMethodSpec
-        output[FreeCopyContract.freeCopyPostParseMethodSpec] = freeCopyPostParseMethodSpec
-        output[FreeCopyContract.freeCopySubPostParseMethodSpec] = freeCopySubPostParseMethodSpec
+        output[FreeCopyContract.freeCopyPopupMenuClass] = freeCopyPopupScan.menuClass
+        output[FreeCopyContract.freeCopyPopupContentViewMethod] = freeCopyPopupScan.contentViewMethod
+        output[FreeCopyContract.freeCopyPopupTextField] = freeCopyPopupScan.textField
+        output[FreeCopyContract.freeCopyPostDataClass] = freeCopyNativeScan.postDataClass
+        output[FreeCopyContract.freeCopyPostCopyMethodSpec] = freeCopyNativeScan.copyMethodSpec
+        output[FreeCopyContract.freeCopyPostParseMethodSpec] = freeCopyNativeScan.postParseMethodSpec
+        output[FreeCopyContract.freeCopySubPostParseMethodSpec] = freeCopyNativeScan.subPostParseMethodSpec
         output[FreeCopyContract.freeCopyPostFloorMethodSpec] = freeCopyPostFloorMethodSpec
-        output[FreeCopyContract.freeCopyRichTextViewClass] = freeCopyRichTextViewClass
-        output[FreeCopyContract.freeCopyPostLongPressMethodSpecs] = freeCopyPostLongPressMethodSpecs
-        output[FreeCopyContract.freeCopyTitleBindMethodSpecs] = freeCopyTitleBindMethodSpecs
-        output[FreeCopyContract.freeCopyTitleContainerField] = freeCopyTitleContainerField
-        output[FreeCopyContract.freeCopyTitleTextField] = freeCopyTitleTextField
-        output[FreeCopyContract.freeCopyTitlePostDataMethodSpec] = freeCopyTitlePostDataMethodSpec
-        output[FreeCopyContract.freeCopyWebViewBindMethodSpec] = freeCopyWebViewBindMethodSpec
-        output[FreeCopyContract.freeCopyWebViewGetterMethodSpec] = freeCopyWebViewGetterMethodSpec
-        output[FreeCopyContract.freeCopyInnerWebViewGetterMethodSpec] = freeCopyInnerWebViewGetterMethodSpec
-        output[FreeCopyContract.freeCopyWebViewPageDataGetterMethodSpec] = freeCopyWebViewPageDataGetterMethodSpec
-        output[FreeCopyContract.freeCopyWebViewFirstFloorPostGetterMethodSpec] = freeCopyWebViewFirstFloorPostGetterMethodSpec
+        output[FreeCopyContract.freeCopyRichTextViewClass] = freeCopyLongPressScan.richTextViewClass
+        output[FreeCopyContract.freeCopyPostLongPressMethodSpecs] = freeCopyLongPressScan.methodSpecs.takeIf { it.isNotEmpty() }
+        output[FreeCopyContract.freeCopyTitleBindMethodSpecs] = freeCopyTitleLongPressScan.bindMethodSpecs.takeIf { it.isNotEmpty() }
+        output[FreeCopyContract.freeCopyTitleContainerField] = freeCopyTitleLongPressScan.containerField
+        output[FreeCopyContract.freeCopyTitleTextField] = freeCopyTitleLongPressScan.textField
+        output[FreeCopyContract.freeCopyTitlePostDataMethodSpec] = freeCopyTitleLongPressScan.postDataMethodSpec
+        output[FreeCopyContract.freeCopyWebViewBindMethodSpec] = freeCopyWebViewLongPressScan.bindMethodSpec
+        output[FreeCopyContract.freeCopyWebViewGetterMethodSpec] = freeCopyWebViewLongPressScan.webViewGetterMethodSpec
+        output[FreeCopyContract.freeCopyInnerWebViewGetterMethodSpec] = freeCopyWebViewLongPressScan.innerWebViewGetterMethodSpec
+        output[FreeCopyContract.freeCopyWebViewPageDataGetterMethodSpec] = freeCopyWebViewLongPressScan.pageDataGetterMethodSpec
+        output[FreeCopyContract.freeCopyWebViewFirstFloorPostGetterMethodSpec] = freeCopyWebViewLongPressScan.firstFloorPostGetterMethodSpec
     }
 
     private data class FreeCopyTitleResolvedSymbols(

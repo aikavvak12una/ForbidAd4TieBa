@@ -31,21 +31,11 @@ object MountCardContract : SymbolContract("MountCard") {
             MountCardLinkSymbolScanner.scan(cl, logger)
         }
 
-        val mountCardLinkLayoutClass: String? = mountCardLinkScan.layoutClass
-
-        val mountCardLinkLayoutOnClickMethod: String? = mountCardLinkScan.onClickMethod
-
-        val mountCardLinkLayoutDataField: String? = mountCardLinkScan.dataField
-
-        val mountCardLinkInfoDataClass: String? = mountCardLinkScan.dataClass
-
-        val mountCardLinkInfoGetUrlMethod: String? = mountCardLinkScan.getUrlMethod
-
-        output[MountCardContract.mountCardLinkLayoutClass] = mountCardLinkLayoutClass
-        output[MountCardContract.mountCardLinkLayoutOnClickMethod] = mountCardLinkLayoutOnClickMethod
-        output[MountCardContract.mountCardLinkLayoutDataField] = mountCardLinkLayoutDataField
-        output[MountCardContract.mountCardLinkInfoDataClass] = mountCardLinkInfoDataClass
-        output[MountCardContract.mountCardLinkInfoGetUrlMethod] = mountCardLinkInfoGetUrlMethod
+        output[MountCardContract.mountCardLinkLayoutClass] = mountCardLinkScan.layoutClass
+        output[MountCardContract.mountCardLinkLayoutOnClickMethod] = mountCardLinkScan.onClickMethod
+        output[MountCardContract.mountCardLinkLayoutDataField] = mountCardLinkScan.dataField
+        output[MountCardContract.mountCardLinkInfoDataClass] = mountCardLinkScan.dataClass
+        output[MountCardContract.mountCardLinkInfoGetUrlMethod] = mountCardLinkScan.getUrlMethod
     }
 
     fun resolveMountCardLinkLayoutSymbols(

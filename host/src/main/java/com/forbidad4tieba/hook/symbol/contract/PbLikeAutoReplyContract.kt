@@ -53,36 +53,16 @@ object PbLikeAutoReplyContract : SymbolContract("PbLikeAutoReply") {
             PbLikeAutoReplySymbolScanner.scan(context, cl, logger)
         }
 
-        val pbLikeAutoReplyAgreeViewClass: String? = pbLikeAutoReplyScan.agreeViewClass
-
-        val pbLikeAutoReplyAgreeClickMethod: String? = pbLikeAutoReplyScan.agreeClickMethod
-
-        val pbLikeAutoReplyAgreeViewGetDataMethod: String? = pbLikeAutoReplyScan.agreeViewGetDataMethod
-
-        val pbLikeAutoReplyAgreeDataClass: String? = pbLikeAutoReplyScan.agreeDataClass
-
-        val pbLikeAutoReplyAgreeDataHasAgreeField: String? = pbLikeAutoReplyScan.agreeDataHasAgreeField
-
-        val pbLikeAutoReplyAgreeDataAgreeTypeField: String? = pbLikeAutoReplyScan.agreeDataAgreeTypeField
-
-        val pbLikeAutoReplyAgreeDataIsInThreadField: String? = pbLikeAutoReplyScan.agreeDataIsInThreadField
-
-        val pbLikeAutoReplyInputContainerClass: String? = pbLikeAutoReplyScan.inputContainerClass
-
-        val pbLikeAutoReplyInputContainerGetInputViewMethod: String? = pbLikeAutoReplyScan.inputContainerGetInputViewMethod
-
-        val pbLikeAutoReplyInputContainerGetSendViewMethod: String? = pbLikeAutoReplyScan.inputContainerGetSendViewMethod
-
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeViewClass] = pbLikeAutoReplyAgreeViewClass
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeClickMethod] = pbLikeAutoReplyAgreeClickMethod
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeViewGetDataMethod] = pbLikeAutoReplyAgreeViewGetDataMethod
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataClass] = pbLikeAutoReplyAgreeDataClass
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataHasAgreeField] = pbLikeAutoReplyAgreeDataHasAgreeField
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataAgreeTypeField] = pbLikeAutoReplyAgreeDataAgreeTypeField
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataIsInThreadField] = pbLikeAutoReplyAgreeDataIsInThreadField
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerClass] = pbLikeAutoReplyInputContainerClass
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerGetInputViewMethod] = pbLikeAutoReplyInputContainerGetInputViewMethod
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerGetSendViewMethod] = pbLikeAutoReplyInputContainerGetSendViewMethod
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeViewClass] = pbLikeAutoReplyScan.agreeViewClass
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeClickMethod] = pbLikeAutoReplyScan.agreeClickMethod
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeViewGetDataMethod] = pbLikeAutoReplyScan.agreeViewGetDataMethod
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataClass] = pbLikeAutoReplyScan.agreeDataClass
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataHasAgreeField] = pbLikeAutoReplyScan.agreeDataHasAgreeField
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataAgreeTypeField] = pbLikeAutoReplyScan.agreeDataAgreeTypeField
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataIsInThreadField] = pbLikeAutoReplyScan.agreeDataIsInThreadField
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerClass] = pbLikeAutoReplyScan.inputContainerClass
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerGetInputViewMethod] = pbLikeAutoReplyScan.inputContainerGetInputViewMethod
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerGetSendViewMethod] = pbLikeAutoReplyScan.inputContainerGetSendViewMethod
         output[PbLikeAutoReplyContract.pbAutoReplyFlow] = pbLikeAutoReplyScan.flow
     }
 

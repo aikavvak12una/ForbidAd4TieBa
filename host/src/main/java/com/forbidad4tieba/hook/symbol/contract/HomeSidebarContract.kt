@@ -36,24 +36,12 @@ object HomeSidebarContract : SymbolContract("HomeSidebar") {
             WebAdBlockSymbolScanner.scanHomeSideBar(cl, logger)
         }
 
-        val homeSideBarWebViewClass: String? = homeSideBarWebBlockScan.sideBarWebViewClass
-
-        val homeSideBarTbWebViewClass: String? = homeSideBarWebBlockScan.tbWebViewClass
-
-        val homeSideBarWebGetWebViewMethod: String? = homeSideBarWebBlockScan.getWebViewMethod
-
-        val homeSideBarWebGetUrlMethod: String? = homeSideBarWebBlockScan.getUrlMethod
-
-        val homeSideBarWebGetInnerWebViewMethod: String? = homeSideBarWebBlockScan.getInnerWebViewMethod
-
-        val homeSideBarWebLoadUrlMethods: List<String>? = homeSideBarWebBlockScan.loadUrlMethods.takeIf { it.isNotEmpty() }
-
-        output[HomeSidebarContract.homeSideBarWebViewClass] = homeSideBarWebViewClass
-        output[HomeSidebarContract.homeSideBarTbWebViewClass] = homeSideBarTbWebViewClass
-        output[HomeSidebarContract.homeSideBarWebGetWebViewMethod] = homeSideBarWebGetWebViewMethod
-        output[HomeSidebarContract.homeSideBarWebGetUrlMethod] = homeSideBarWebGetUrlMethod
-        output[HomeSidebarContract.homeSideBarWebGetInnerWebViewMethod] = homeSideBarWebGetInnerWebViewMethod
-        output[HomeSidebarContract.homeSideBarWebLoadUrlMethods] = homeSideBarWebLoadUrlMethods
+        output[HomeSidebarContract.homeSideBarWebViewClass] = homeSideBarWebBlockScan.sideBarWebViewClass
+        output[HomeSidebarContract.homeSideBarTbWebViewClass] = homeSideBarWebBlockScan.tbWebViewClass
+        output[HomeSidebarContract.homeSideBarWebGetWebViewMethod] = homeSideBarWebBlockScan.getWebViewMethod
+        output[HomeSidebarContract.homeSideBarWebGetUrlMethod] = homeSideBarWebBlockScan.getUrlMethod
+        output[HomeSidebarContract.homeSideBarWebGetInnerWebViewMethod] = homeSideBarWebBlockScan.getInnerWebViewMethod
+        output[HomeSidebarContract.homeSideBarWebLoadUrlMethods] = homeSideBarWebBlockScan.loadUrlMethods.takeIf { it.isNotEmpty() }
     }
 
     internal override fun capabilities(symbols: HookSymbols): Map<String, HookFeatureStatus> {

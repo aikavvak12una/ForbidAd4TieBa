@@ -26,8 +26,6 @@ object PostAdDataContract : SymbolContract("PostAdData") {
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
 
-        var recyclerViewTypeAdapterSetDataMethod: String? = null
-
         val typeAdapterDataFilterScan = runScanStep(
             "PostAdHook.DataFilter",
             logger,
@@ -37,19 +35,10 @@ object PostAdDataContract : SymbolContract("PostAdData") {
             PostAdDataFilterSymbolScanner.scan(cl, logger)
         }
 
-        val typeAdapterSetDataMethod: String? = typeAdapterDataFilterScan.typeAdapterSetDataMethod
-
-        recyclerViewTypeAdapterSetDataMethod =
-            typeAdapterDataFilterScan.recyclerViewTypeAdapterSetDataMethod
-
-        val typeAdapterDataItemClass: String? = typeAdapterDataFilterScan.dataItemClass
-
-        val typeAdapterDataGetTypeMethod: String? = typeAdapterDataFilterScan.dataGetTypeMethod
-
-        output[PostAdDataContract.typeAdapterSetDataMethod] = typeAdapterSetDataMethod
-        output[PostAdDataContract.recyclerViewTypeAdapterSetDataMethod] = recyclerViewTypeAdapterSetDataMethod
-        output[PostAdDataContract.typeAdapterDataItemClass] = typeAdapterDataItemClass
-        output[PostAdDataContract.typeAdapterDataGetTypeMethod] = typeAdapterDataGetTypeMethod
+        output[PostAdDataContract.typeAdapterSetDataMethod] = typeAdapterDataFilterScan.typeAdapterSetDataMethod
+        output[PostAdDataContract.recyclerViewTypeAdapterSetDataMethod] = typeAdapterDataFilterScan.recyclerViewTypeAdapterSetDataMethod
+        output[PostAdDataContract.typeAdapterDataItemClass] = typeAdapterDataFilterScan.dataItemClass
+        output[PostAdDataContract.typeAdapterDataGetTypeMethod] = typeAdapterDataFilterScan.dataGetTypeMethod
     }
 
     fun resolvePostAdDataFilterSymbols(

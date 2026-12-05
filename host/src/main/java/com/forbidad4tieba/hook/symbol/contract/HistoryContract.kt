@@ -64,48 +64,20 @@ object HistoryContract : SymbolContract("History") {
             HistorySearchSymbolScanner.scan(context, cl, logger)
         }
 
-        val historyAdapterField: String? = historyScan.adapterField
-
-        val historyAdapterSetListMethod: String? = historyScan.adapterSetListMethod
-
-        val historyAdapterSetListMethodSpec: String? = historyScan.adapterSetListMethodSpec
-
-        val historyListField: String? = historyScan.listField
-
-        val historyActivityListUpdateMethod: String? = historyScan.activityListUpdateMethod
-
-        val historyActivityListUpdateMethodSpec: String? = historyScan.activityListUpdateMethodSpec
-
-        val historyActivityNavBarField: String? = historyScan.activityNavBarField
-
-        val historyThreadNameMethod: String? = historyScan.threadNameMethod
-
-        val historyForumNameMethod: String? = historyScan.forumNameMethod
-
-        val historyUserNameMethod: String? = historyScan.userNameMethod
-
-        val historyDescriptionMethod: String? = historyScan.descriptionMethod
-
-        val historyThreadIdMethod: String? = historyScan.threadIdMethod
-
-        val historyPostIdMethod: String? = historyScan.postIdMethod
-
-        val historyLiveIdMethod: String? = historyScan.liveIdMethod
-
-        output[HistoryContract.historyAdapterField] = historyAdapterField
-        output[HistoryContract.historyAdapterSetListMethod] = historyAdapterSetListMethod
-        output[HistoryContract.historyAdapterSetListMethodSpec] = historyAdapterSetListMethodSpec
-        output[HistoryContract.historyListField] = historyListField
-        output[HistoryContract.historyActivityListUpdateMethod] = historyActivityListUpdateMethod
-        output[HistoryContract.historyActivityListUpdateMethodSpec] = historyActivityListUpdateMethodSpec
-        output[HistoryContract.historyActivityNavBarField] = historyActivityNavBarField
-        output[HistoryContract.historyThreadNameMethod] = historyThreadNameMethod
-        output[HistoryContract.historyForumNameMethod] = historyForumNameMethod
-        output[HistoryContract.historyUserNameMethod] = historyUserNameMethod
-        output[HistoryContract.historyDescriptionMethod] = historyDescriptionMethod
-        output[HistoryContract.historyThreadIdMethod] = historyThreadIdMethod
-        output[HistoryContract.historyPostIdMethod] = historyPostIdMethod
-        output[HistoryContract.historyLiveIdMethod] = historyLiveIdMethod
+        output[HistoryContract.historyAdapterField] = historyScan.adapterField
+        output[HistoryContract.historyAdapterSetListMethod] = historyScan.adapterSetListMethod
+        output[HistoryContract.historyAdapterSetListMethodSpec] = historyScan.adapterSetListMethodSpec
+        output[HistoryContract.historyListField] = historyScan.listField
+        output[HistoryContract.historyActivityListUpdateMethod] = historyScan.activityListUpdateMethod
+        output[HistoryContract.historyActivityListUpdateMethodSpec] = historyScan.activityListUpdateMethodSpec
+        output[HistoryContract.historyActivityNavBarField] = historyScan.activityNavBarField
+        output[HistoryContract.historyThreadNameMethod] = historyScan.threadNameMethod
+        output[HistoryContract.historyForumNameMethod] = historyScan.forumNameMethod
+        output[HistoryContract.historyUserNameMethod] = historyScan.userNameMethod
+        output[HistoryContract.historyDescriptionMethod] = historyScan.descriptionMethod
+        output[HistoryContract.historyThreadIdMethod] = historyScan.threadIdMethod
+        output[HistoryContract.historyPostIdMethod] = historyScan.postIdMethod
+        output[HistoryContract.historyLiveIdMethod] = historyScan.liveIdMethod
     }
 
     fun resolveHistorySearchSymbols(

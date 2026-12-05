@@ -34,21 +34,11 @@ object PbAdRequestContract : SymbolContract("PbAdRequest") {
             PbAdBidSymbolScanner.scan(context, cl, logger)
         }
 
-        val pbAdBidCommonRequestModelClass: String? = pbAdBidScan.commonRequestModelClass
-
-        val pbAdBidCommonRequestStartMethods: List<String>? = pbAdBidScan.commonRequestStartMethods.takeIf { it.isNotEmpty() }
-
-        val pbAdBidCommonRequestNotifyMethod: String? = pbAdBidScan.commonRequestNotifyMethod
-
-        val pbAdBidPageBrowserRequestModelClass: String? = pbAdBidScan.pageBrowserRequestModelClass
-
-        val pbAdBidPageBrowserRequestDataMethod: String? = pbAdBidScan.pageBrowserRequestDataMethod
-
-        output[PbAdRequestContract.pbAdBidCommonRequestModelClass] = pbAdBidCommonRequestModelClass
-        output[PbAdRequestContract.pbAdBidCommonRequestStartMethods] = pbAdBidCommonRequestStartMethods
-        output[PbAdRequestContract.pbAdBidCommonRequestNotifyMethod] = pbAdBidCommonRequestNotifyMethod
-        output[PbAdRequestContract.pbAdBidPageBrowserRequestModelClass] = pbAdBidPageBrowserRequestModelClass
-        output[PbAdRequestContract.pbAdBidPageBrowserRequestDataMethod] = pbAdBidPageBrowserRequestDataMethod
+        output[PbAdRequestContract.pbAdBidCommonRequestModelClass] = pbAdBidScan.commonRequestModelClass
+        output[PbAdRequestContract.pbAdBidCommonRequestStartMethods] = pbAdBidScan.commonRequestStartMethods.takeIf { it.isNotEmpty() }
+        output[PbAdRequestContract.pbAdBidCommonRequestNotifyMethod] = pbAdBidScan.commonRequestNotifyMethod
+        output[PbAdRequestContract.pbAdBidPageBrowserRequestModelClass] = pbAdBidScan.pageBrowserRequestModelClass
+        output[PbAdRequestContract.pbAdBidPageBrowserRequestDataMethod] = pbAdBidScan.pageBrowserRequestDataMethod
     }
 
     fun resolvePbAdRequestBlockSymbols(

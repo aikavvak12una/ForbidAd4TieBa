@@ -32,18 +32,10 @@ object MineTabWebContract : SymbolContract("MineTabWeb") {
             WebAdBlockSymbolScanner.scanMineTab(cl, logger)
         }
 
-        val mineTabWebViewClass: String? = mineTabWebBlockScan.webViewClass
-
-        val mineTabWebLoadUrlMethod: String? = mineTabWebBlockScan.loadUrlMethod
-
-        val mineTabWebGetUrlMethod: String? = mineTabWebBlockScan.getUrlMethod
-
-        val mineTabWebGetInnerWebViewMethod: String? = mineTabWebBlockScan.getInnerWebViewMethod
-
-        output[MineTabWebContract.mineTabWebViewClass] = mineTabWebViewClass
-        output[MineTabWebContract.mineTabWebLoadUrlMethod] = mineTabWebLoadUrlMethod
-        output[MineTabWebContract.mineTabWebGetUrlMethod] = mineTabWebGetUrlMethod
-        output[MineTabWebContract.mineTabWebGetInnerWebViewMethod] = mineTabWebGetInnerWebViewMethod
+        output[MineTabWebContract.mineTabWebViewClass] = mineTabWebBlockScan.webViewClass
+        output[MineTabWebContract.mineTabWebLoadUrlMethod] = mineTabWebBlockScan.loadUrlMethod
+        output[MineTabWebContract.mineTabWebGetUrlMethod] = mineTabWebBlockScan.getUrlMethod
+        output[MineTabWebContract.mineTabWebGetInnerWebViewMethod] = mineTabWebBlockScan.getInnerWebViewMethod
     }
 
     internal override fun capabilities(symbols: HookSymbols): Map<String, HookFeatureStatus> {

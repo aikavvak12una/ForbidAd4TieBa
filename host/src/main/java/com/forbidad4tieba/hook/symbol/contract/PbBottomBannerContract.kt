@@ -34,12 +34,6 @@ object PbBottomBannerContract : SymbolContract("PbBottomBanner") {
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
 
-        var pbBottomEnterBarRefreshMethodSpecs: List<String>? = null
-
-        var pbEnterFrsAnimationTipCallerClasses: List<String>? = null
-
-        var pbHotTopicGuideRefreshMethodSpecs: List<String>? = null
-
         val pbBottomEnterBarScan = runScanStep(
             "PbBottomEnterBarHook",
             logger,
@@ -49,33 +43,14 @@ object PbBottomBannerContract : SymbolContract("PbBottomBanner") {
             PbBottomEnterBarSymbolScanner.scan(cl, logger)
         }
 
-        val pbBottomEnterBarViewClass: String? = pbBottomEnterBarScan.bottomEnterBarViewClass
-
-        val pbBottomEnterBarConstructorCount: Int? = pbBottomEnterBarScan.bottomEnterBarConstructorCount
-
-        pbBottomEnterBarRefreshMethodSpecs =
-            pbBottomEnterBarScan.bottomEnterBarRefreshMethodSpecs.takeIf { it.isNotEmpty() }
-
-        val pbEnterFrsAnimationTipViewClass: String? = pbBottomEnterBarScan.enterFrsAnimationTipViewClass
-
-        val pbEnterFrsAnimationTipConstructorCount: Int? = pbBottomEnterBarScan.enterFrsAnimationTipConstructorCount
-
-        pbEnterFrsAnimationTipCallerClasses =
-            pbBottomEnterBarScan.enterFrsAnimationTipCallerClasses.takeIf { it.isNotEmpty() }
-
-        val pbHotTopicGuideTotalViewMethod: String? = pbBottomEnterBarScan.hotTopicGuideTotalViewMethod
-
-        pbHotTopicGuideRefreshMethodSpecs =
-            pbBottomEnterBarScan.hotTopicGuideRefreshMethodSpecs.takeIf { it.isNotEmpty() }
-
-        output[PbBottomBannerContract.pbBottomEnterBarViewClass] = pbBottomEnterBarViewClass
-        output[PbBottomBannerContract.pbBottomEnterBarConstructorCount] = pbBottomEnterBarConstructorCount
-        output[PbBottomBannerContract.pbBottomEnterBarRefreshMethodSpecs] = pbBottomEnterBarRefreshMethodSpecs
-        output[PbBottomBannerContract.pbEnterFrsAnimationTipViewClass] = pbEnterFrsAnimationTipViewClass
-        output[PbBottomBannerContract.pbEnterFrsAnimationTipConstructorCount] = pbEnterFrsAnimationTipConstructorCount
-        output[PbBottomBannerContract.pbEnterFrsAnimationTipCallerClasses] = pbEnterFrsAnimationTipCallerClasses
-        output[PbBottomBannerContract.pbHotTopicGuideTotalViewMethod] = pbHotTopicGuideTotalViewMethod
-        output[PbBottomBannerContract.pbHotTopicGuideRefreshMethodSpecs] = pbHotTopicGuideRefreshMethodSpecs
+        output[PbBottomBannerContract.pbBottomEnterBarViewClass] = pbBottomEnterBarScan.bottomEnterBarViewClass
+        output[PbBottomBannerContract.pbBottomEnterBarConstructorCount] = pbBottomEnterBarScan.bottomEnterBarConstructorCount
+        output[PbBottomBannerContract.pbBottomEnterBarRefreshMethodSpecs] = pbBottomEnterBarScan.bottomEnterBarRefreshMethodSpecs.takeIf { it.isNotEmpty() }
+        output[PbBottomBannerContract.pbEnterFrsAnimationTipViewClass] = pbBottomEnterBarScan.enterFrsAnimationTipViewClass
+        output[PbBottomBannerContract.pbEnterFrsAnimationTipConstructorCount] = pbBottomEnterBarScan.enterFrsAnimationTipConstructorCount
+        output[PbBottomBannerContract.pbEnterFrsAnimationTipCallerClasses] = pbBottomEnterBarScan.enterFrsAnimationTipCallerClasses.takeIf { it.isNotEmpty() }
+        output[PbBottomBannerContract.pbHotTopicGuideTotalViewMethod] = pbBottomEnterBarScan.hotTopicGuideTotalViewMethod
+        output[PbBottomBannerContract.pbHotTopicGuideRefreshMethodSpecs] = pbBottomEnterBarScan.hotTopicGuideRefreshMethodSpecs.takeIf { it.isNotEmpty() }
     }
 
     fun resolvePbBottomEnterBarStableSymbols(

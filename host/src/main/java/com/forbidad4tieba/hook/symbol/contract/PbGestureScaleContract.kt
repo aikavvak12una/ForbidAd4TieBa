@@ -35,21 +35,11 @@ runScanStep(
         }
         }
 
-        val pbGestureScaleManagerClass: String? = pbCommentInteractionScan.gestureScaleManagerClass
-
-        val pbGestureScaleDispatchMethod: String? = pbCommentInteractionScan.gestureScaleDispatchMethod
-
-        val pbGestureScaleListenerSetterMethod: String? = pbCommentInteractionScan.gestureScaleListenerSetterMethod
-
-        val pbGestureScaleListenerClass: String? = pbCommentInteractionScan.gestureScaleListenerClass
-
-        val pbGestureScaleListenerOnScaleMethod: String? = pbCommentInteractionScan.gestureScaleListenerOnScaleMethod
-
-        output[PbGestureScaleContract.pbGestureScaleManagerClass] = pbGestureScaleManagerClass
-        output[PbGestureScaleContract.pbGestureScaleDispatchMethod] = pbGestureScaleDispatchMethod
-        output[PbGestureScaleContract.pbGestureScaleListenerSetterMethod] = pbGestureScaleListenerSetterMethod
-        output[PbGestureScaleContract.pbGestureScaleListenerClass] = pbGestureScaleListenerClass
-        output[PbGestureScaleContract.pbGestureScaleListenerOnScaleMethod] = pbGestureScaleListenerOnScaleMethod
+        output[PbGestureScaleContract.pbGestureScaleManagerClass] = pbCommentInteractionScan.gestureScaleManagerClass
+        output[PbGestureScaleContract.pbGestureScaleDispatchMethod] = pbCommentInteractionScan.gestureScaleDispatchMethod
+        output[PbGestureScaleContract.pbGestureScaleListenerSetterMethod] = pbCommentInteractionScan.gestureScaleListenerSetterMethod
+        output[PbGestureScaleContract.pbGestureScaleListenerClass] = pbCommentInteractionScan.gestureScaleListenerClass
+        output[PbGestureScaleContract.pbGestureScaleListenerOnScaleMethod] = pbCommentInteractionScan.gestureScaleListenerOnScaleMethod
     }
 
     fun resolvePbGestureScaleSymbols(

@@ -84,69 +84,27 @@ object ImageSharingContract : SymbolContract("ImageSharing") {
             ImageViewerShareSymbolScanner.scan(context, candidatesWithWhitelist, cl, logger)
         }
 
-        val shareTrackBuilderClass: String? = imageViewerShareScan.shareTrackBuilderClass
-
-        val shareTrackBuildUrlMethod: String? = imageViewerShareScan.shareTrackBuildUrlMethod
-
-        val shareTrackAppendQueryMethod: String? = imageViewerShareScan.shareTrackAppendQueryMethod
-
-        val imageViewerShareItemClass: String? = imageViewerShareScan.itemClass
-
-        val imageViewerShareItemTitleField: String? = imageViewerShareScan.itemTitleField
-
-        val imageViewerShareItemContentField: String? = imageViewerShareScan.itemContentField
-
-        val imageViewerShareItemLinkUrlField: String? = imageViewerShareScan.itemLinkUrlField
-
-        val imageViewerShareItemImageUriField: String? = imageViewerShareScan.itemImageUriField
-
-        val imageViewerShareItemImageUrlField: String? = imageViewerShareScan.itemImageUrlField
-
-        val imageViewerShareItemLocalFileField: String? = imageViewerShareScan.itemLocalFileField
-
-        val imageViewerShareConfigClass: String? = imageViewerShareScan.configClass
-
-        val imageViewerShareAddOutsideMethod: String? = imageViewerShareScan.addOutsideMethod
-
-        val imageViewerShareGetRequestDataMethod: String? = imageViewerShareScan.getRequestDataMethod
-
-        val imageViewerShareSetRequestDataMethod: String? = imageViewerShareScan.setRequestDataMethod
-
-        val imageViewerShareGetContextMethod: String? = imageViewerShareScan.getContextMethod
-
-        val imageViewerShareIsDialogField: String? = imageViewerShareScan.isDialogField
-
-        val imageViewerShareItemField: String? = imageViewerShareScan.itemField
-
-        val imageViewerShareItemViewClass: String? = imageViewerShareScan.itemViewClass
-
-        val imageViewerShareItemNameByResMethod: String? = imageViewerShareScan.itemNameByResMethod
-
-        val imageViewerShareItemNameByTextMethod: String? = imageViewerShareScan.itemNameByTextMethod
-
-        val imageViewerShareIconResId: Int? = imageViewerShareScan.iconResId
-
-        output[ImageSharingContract.shareTrackBuilderClass] = shareTrackBuilderClass
-        output[ImageSharingContract.shareTrackBuildUrlMethod] = shareTrackBuildUrlMethod
-        output[ImageSharingContract.shareTrackAppendQueryMethod] = shareTrackAppendQueryMethod
-        output[ImageSharingContract.imageViewerShareConfigClass] = imageViewerShareConfigClass
-        output[ImageSharingContract.imageViewerShareIsDialogField] = imageViewerShareIsDialogField
-        output[ImageSharingContract.imageViewerShareItemField] = imageViewerShareItemField
-        output[ImageSharingContract.imageViewerShareAddOutsideMethod] = imageViewerShareAddOutsideMethod
-        output[ImageSharingContract.imageViewerShareGetRequestDataMethod] = imageViewerShareGetRequestDataMethod
-        output[ImageSharingContract.imageViewerShareSetRequestDataMethod] = imageViewerShareSetRequestDataMethod
-        output[ImageSharingContract.imageViewerShareGetContextMethod] = imageViewerShareGetContextMethod
-        output[ImageSharingContract.imageViewerShareItemClass] = imageViewerShareItemClass
-        output[ImageSharingContract.imageViewerShareItemTitleField] = imageViewerShareItemTitleField
-        output[ImageSharingContract.imageViewerShareItemContentField] = imageViewerShareItemContentField
-        output[ImageSharingContract.imageViewerShareItemLinkUrlField] = imageViewerShareItemLinkUrlField
-        output[ImageSharingContract.imageViewerShareItemImageUriField] = imageViewerShareItemImageUriField
-        output[ImageSharingContract.imageViewerShareItemImageUrlField] = imageViewerShareItemImageUrlField
-        output[ImageSharingContract.imageViewerShareItemLocalFileField] = imageViewerShareItemLocalFileField
-        output[ImageSharingContract.imageViewerShareItemViewClass] = imageViewerShareItemViewClass
-        output[ImageSharingContract.imageViewerShareItemNameByResMethod] = imageViewerShareItemNameByResMethod
-        output[ImageSharingContract.imageViewerShareItemNameByTextMethod] = imageViewerShareItemNameByTextMethod
-        output[ImageSharingContract.imageViewerShareIconResId] = imageViewerShareIconResId
+        output[ImageSharingContract.shareTrackBuilderClass] = imageViewerShareScan.shareTrackBuilderClass
+        output[ImageSharingContract.shareTrackBuildUrlMethod] = imageViewerShareScan.shareTrackBuildUrlMethod
+        output[ImageSharingContract.shareTrackAppendQueryMethod] = imageViewerShareScan.shareTrackAppendQueryMethod
+        output[ImageSharingContract.imageViewerShareConfigClass] = imageViewerShareScan.configClass
+        output[ImageSharingContract.imageViewerShareIsDialogField] = imageViewerShareScan.isDialogField
+        output[ImageSharingContract.imageViewerShareItemField] = imageViewerShareScan.itemField
+        output[ImageSharingContract.imageViewerShareAddOutsideMethod] = imageViewerShareScan.addOutsideMethod
+        output[ImageSharingContract.imageViewerShareGetRequestDataMethod] = imageViewerShareScan.getRequestDataMethod
+        output[ImageSharingContract.imageViewerShareSetRequestDataMethod] = imageViewerShareScan.setRequestDataMethod
+        output[ImageSharingContract.imageViewerShareGetContextMethod] = imageViewerShareScan.getContextMethod
+        output[ImageSharingContract.imageViewerShareItemClass] = imageViewerShareScan.itemClass
+        output[ImageSharingContract.imageViewerShareItemTitleField] = imageViewerShareScan.itemTitleField
+        output[ImageSharingContract.imageViewerShareItemContentField] = imageViewerShareScan.itemContentField
+        output[ImageSharingContract.imageViewerShareItemLinkUrlField] = imageViewerShareScan.itemLinkUrlField
+        output[ImageSharingContract.imageViewerShareItemImageUriField] = imageViewerShareScan.itemImageUriField
+        output[ImageSharingContract.imageViewerShareItemImageUrlField] = imageViewerShareScan.itemImageUrlField
+        output[ImageSharingContract.imageViewerShareItemLocalFileField] = imageViewerShareScan.itemLocalFileField
+        output[ImageSharingContract.imageViewerShareItemViewClass] = imageViewerShareScan.itemViewClass
+        output[ImageSharingContract.imageViewerShareItemNameByResMethod] = imageViewerShareScan.itemNameByResMethod
+        output[ImageSharingContract.imageViewerShareItemNameByTextMethod] = imageViewerShareScan.itemNameByTextMethod
+        output[ImageSharingContract.imageViewerShareIconResId] = imageViewerShareScan.iconResId
     }
 
     fun resolveShareTrackingParamCleanerSymbols(

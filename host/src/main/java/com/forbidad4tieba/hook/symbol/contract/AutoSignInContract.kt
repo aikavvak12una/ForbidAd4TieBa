@@ -50,57 +50,23 @@ object AutoSignInContract : SymbolContract("AutoSignIn") {
             AutoSignInSymbolScanner.scan(cl, logger)
         }
 
-        val autoSignInNetworkClass: String? = autoSignInScan.networkClass
-
-        val autoSignInNetworkConstructorSpec: String? = autoSignInScan.networkConstructorSpec
-
-        val autoSignInNetworkAddPostDataMethod: String? = autoSignInScan.addPostDataMethod
-
-        val autoSignInNetworkPostNetDataMethod: String? = autoSignInScan.postNetDataMethod
-
-        val autoSignInNetworkSetNeedTbsMethod: String? = autoSignInScan.setNeedTbsMethod
-
-        val autoSignInNetworkSetNeedSigMethod: String? = autoSignInScan.setNeedSigMethod
-
-        val autoSignInTbConfigClass: String? = autoSignInScan.tbConfigClass
-
-        val autoSignInServerAddressField: String? = autoSignInScan.serverAddressField
-
-        val autoSignInCoreApplicationClass: String? = autoSignInScan.coreApplicationClass
-
-        val autoSignInCurrentAccountMethod: String? = autoSignInScan.currentAccountMethod
-
-        val autoSignInHybridProxyClass: String? = autoSignInScan.hybridProxyClass
-
-        val autoSignInHybridProxyConstructorSpec: String? = autoSignInScan.hybridProxyConstructorSpec
-
-        val autoSignInHybridJsBridgeClass: String? = autoSignInScan.hybridJsBridgeClass
-
-        val autoSignInHybridNativeNetworkProxyMethod: String? = autoSignInScan.hybridNativeNetworkProxyMethod
-
-        val autoSignInHybridTaskClass: String? = autoSignInScan.hybridTaskClass
-
-        val autoSignInHybridTaskConstructorSpec: String? = autoSignInScan.hybridTaskConstructorSpec
-
-        val autoSignInHybridTaskDoInBackgroundMethod: String? = autoSignInScan.hybridTaskDoInBackgroundMethod
-
-        output[AutoSignInContract.autoSignInNetworkClass] = autoSignInNetworkClass
-        output[AutoSignInContract.autoSignInNetworkConstructorSpec] = autoSignInNetworkConstructorSpec
-        output[AutoSignInContract.autoSignInNetworkAddPostDataMethod] = autoSignInNetworkAddPostDataMethod
-        output[AutoSignInContract.autoSignInNetworkPostNetDataMethod] = autoSignInNetworkPostNetDataMethod
-        output[AutoSignInContract.autoSignInNetworkSetNeedTbsMethod] = autoSignInNetworkSetNeedTbsMethod
-        output[AutoSignInContract.autoSignInNetworkSetNeedSigMethod] = autoSignInNetworkSetNeedSigMethod
-        output[AutoSignInContract.autoSignInTbConfigClass] = autoSignInTbConfigClass
-        output[AutoSignInContract.autoSignInServerAddressField] = autoSignInServerAddressField
-        output[AutoSignInContract.autoSignInCoreApplicationClass] = autoSignInCoreApplicationClass
-        output[AutoSignInContract.autoSignInCurrentAccountMethod] = autoSignInCurrentAccountMethod
-        output[AutoSignInContract.autoSignInHybridProxyClass] = autoSignInHybridProxyClass
-        output[AutoSignInContract.autoSignInHybridProxyConstructorSpec] = autoSignInHybridProxyConstructorSpec
-        output[AutoSignInContract.autoSignInHybridJsBridgeClass] = autoSignInHybridJsBridgeClass
-        output[AutoSignInContract.autoSignInHybridNativeNetworkProxyMethod] = autoSignInHybridNativeNetworkProxyMethod
-        output[AutoSignInContract.autoSignInHybridTaskClass] = autoSignInHybridTaskClass
-        output[AutoSignInContract.autoSignInHybridTaskConstructorSpec] = autoSignInHybridTaskConstructorSpec
-        output[AutoSignInContract.autoSignInHybridTaskDoInBackgroundMethod] = autoSignInHybridTaskDoInBackgroundMethod
+        output[AutoSignInContract.autoSignInNetworkClass] = autoSignInScan.networkClass
+        output[AutoSignInContract.autoSignInNetworkConstructorSpec] = autoSignInScan.networkConstructorSpec
+        output[AutoSignInContract.autoSignInNetworkAddPostDataMethod] = autoSignInScan.addPostDataMethod
+        output[AutoSignInContract.autoSignInNetworkPostNetDataMethod] = autoSignInScan.postNetDataMethod
+        output[AutoSignInContract.autoSignInNetworkSetNeedTbsMethod] = autoSignInScan.setNeedTbsMethod
+        output[AutoSignInContract.autoSignInNetworkSetNeedSigMethod] = autoSignInScan.setNeedSigMethod
+        output[AutoSignInContract.autoSignInTbConfigClass] = autoSignInScan.tbConfigClass
+        output[AutoSignInContract.autoSignInServerAddressField] = autoSignInScan.serverAddressField
+        output[AutoSignInContract.autoSignInCoreApplicationClass] = autoSignInScan.coreApplicationClass
+        output[AutoSignInContract.autoSignInCurrentAccountMethod] = autoSignInScan.currentAccountMethod
+        output[AutoSignInContract.autoSignInHybridProxyClass] = autoSignInScan.hybridProxyClass
+        output[AutoSignInContract.autoSignInHybridProxyConstructorSpec] = autoSignInScan.hybridProxyConstructorSpec
+        output[AutoSignInContract.autoSignInHybridJsBridgeClass] = autoSignInScan.hybridJsBridgeClass
+        output[AutoSignInContract.autoSignInHybridNativeNetworkProxyMethod] = autoSignInScan.hybridNativeNetworkProxyMethod
+        output[AutoSignInContract.autoSignInHybridTaskClass] = autoSignInScan.hybridTaskClass
+        output[AutoSignInContract.autoSignInHybridTaskConstructorSpec] = autoSignInScan.hybridTaskConstructorSpec
+        output[AutoSignInContract.autoSignInHybridTaskDoInBackgroundMethod] = autoSignInScan.hybridTaskDoInBackgroundMethod
     }
 
     fun resolveAutoSignInNetworkSymbols(cl: ClassLoader, symbols: HookSymbols): AutoSignInNetworkSymbols =

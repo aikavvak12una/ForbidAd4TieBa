@@ -32,12 +32,8 @@ object ForumTopShiftContract : SymbolContract("ForumTopShift") {
             ForumBottomSheetSymbolScanner.scan(cl, logger)
         }
 
-        val forumBottomSheetViewClass: String? = forumBottomSheetScan.viewClass
-
-        val forumBottomSheetInitScrollMethod: String? = forumBottomSheetScan.initScrollMethod
-
-        output[ForumTopShiftContract.forumBottomSheetViewClass] = forumBottomSheetViewClass
-        output[ForumTopShiftContract.forumBottomSheetInitScrollMethod] = forumBottomSheetInitScrollMethod
+        output[ForumTopShiftContract.forumBottomSheetViewClass] = forumBottomSheetScan.viewClass
+        output[ForumTopShiftContract.forumBottomSheetInitScrollMethod] = forumBottomSheetScan.initScrollMethod
     }
 
     fun resolveForumNativeTopShiftSymbols(
