@@ -28,6 +28,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -50,12 +51,19 @@ import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.UiText.NativeOfflineTrial as Text
 import com.forbidad4tieba.hook.ui.UiStyle
 import com.forbidad4tieba.hook.ui.SETTINGS_VALUE_TEXT_SP
+import com.forbidad4tieba.hook.ui.SETTINGS_INPUT_TEXT_SP
+import com.forbidad4tieba.hook.ui.applySettingsRowDescriptionStyle
 import com.forbidad4tieba.hook.ui.applySettingsRowTitleStyle
 import com.forbidad4tieba.hook.ui.dialogThemeFor
 import com.forbidad4tieba.hook.ui.setSettingsTitle
 import com.forbidad4tieba.hook.ui.settingsDialogPadding
 import com.forbidad4tieba.hook.ui.settingsDialogContentTopPadding
 import com.forbidad4tieba.hook.ui.settings.SettingsSliderChangeListener
+import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.createSettingsInputBackground
+import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.doAfterTextChanged
+import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.prepareSettingsDialogWindowForInput
+import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.prepareSettingsInputForKeyboard
+import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.showSettingsKeyboard
 import com.forbidad4tieba.hook.ui.showSettingsDialog
 import java.io.InputStream
 import java.util.concurrent.ExecutorService
@@ -129,6 +137,7 @@ internal object NativeOfflinePortableReader {
             addView(title, FrameLayout.LayoutParams(WRAP_CONTENT, dp(26), Gravity.START or Gravity.CENTER_VERTICAL))
         }
         val open = AtomicBoolean(true)
+        var inputPrompt: AlertDialog? = null
         var linkLaunchedAt: Long? = null
         var retainOnStop = false
         fun isActive() = open.get() && isCurrent()
@@ -223,6 +232,7 @@ internal object NativeOfflinePortableReader {
         }
         fun close() {
             if (!open.getAndSet(false)) return
+            inputPrompt?.dismiss()
             if (Build.VERSION.SDK_INT >= 33 && backCallback != null) {
                 dialog.onBackInvokedDispatcher.unregisterOnBackInvokedCallback(backCallback)
             }
@@ -406,6 +416,73 @@ internal object NativeOfflinePortableReader {
             }
             configureWeb(web, ::isActive)
             back.setOnClickListener { goBack() }
+            fun showInputPrompt(
+                label: String,
+                hint: String,
+                initial: String = "",
+                numeric: Boolean = false,
+                submit: (String) -> Boolean,
+            ) {
+                if (!isActive()) return
+                inputPrompt?.dismiss()
+                val density = context.resources.displayMetrics.density
+                val tokens = UiStyle.tokens(context)
+                val padding = settingsDialogPadding(density)
+                val input = EditText(context).apply {
+                    setSingleLine(true)
+                    inputType = if (numeric) InputType.TYPE_CLASS_NUMBER else InputType.TYPE_CLASS_TEXT
+                    imeOptions = if (numeric) EditorInfo.IME_ACTION_GO else EditorInfo.IME_ACTION_SEARCH
+                    this.hint = if (numeric) Text.READER_PAGE_NUMBER else hint
+                    filters = arrayOf(android.text.InputFilter.LengthFilter(if (numeric) 10 else 200))
+                    textSize = SETTINGS_INPUT_TEXT_SP
+                    includeFontPadding = false
+                    setTextColor(tokens.textPrimary)
+                    setHintTextColor(tokens.textMuted)
+                    background = createSettingsInputBackground(tokens, density)
+                    setPadding(dp(4), dp(10), dp(4), dp(10))
+                    minimumHeight = dp(48)
+                    setText(initial)
+                    selectAll()
+                    prepareSettingsInputForKeyboard(this)
+                }
+                val panel = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(padding, settingsDialogContentTopPadding(padding), padding, dp(4))
+                    if (numeric) addView(TextView(context).apply {
+                        text = hint
+                        applySettingsRowDescriptionStyle(tokens, density, rightPaddingDp = 0f)
+                    })
+                    addView(input, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                }
+                val prompt = AlertDialog.Builder(context, dialogThemeFor(context))
+                    .setSettingsTitle(context, label).setView(panel)
+                    .setNegativeButton(Text.CANCEL, null)
+                    .setPositiveButton(if (numeric) Text.READER_GO else Text.READER_SEARCH, null).create()
+                fun confirm() {
+                    if (!prompt.isShowing) return
+                    if (!isActive()) { prompt.dismiss(); return }
+                    val value = input.text.toString().trim()
+                    if (value.isBlank()) return
+                    if (submit(value)) prompt.dismiss() else input.error = hint
+                }
+                prompt.setOnDismissListener { if (inputPrompt === prompt) inputPrompt = null }
+                input.setOnEditorActionListener { _, action, _ ->
+                    if (action == input.imeOptions) { confirm(); true } else false
+                }
+                prompt.setOnShowListener {
+                    val positive = prompt.getButton(AlertDialog.BUTTON_POSITIVE)
+                    positive.isEnabled = input.text.toString().isNotBlank()
+                    positive.setOnClickListener { confirm() }
+                    input.doAfterTextChanged { value ->
+                        input.error = null
+                        positive.isEnabled = value.isNotBlank()
+                    }
+                    showSettingsKeyboard(input)
+                }
+                prompt.window?.let(::prepareSettingsDialogWindowForInput)
+                inputPrompt = prompt
+                prompt.showSettingsDialog(density)
+            }
             more.setOnClickListener {
                 val path = web.url?.let(Uri::parse)?.encodedPath ?: document.startPath
                 val canJump = document.paging(path)?.let { it.total > 1 } == true
@@ -414,29 +491,22 @@ internal object NativeOfflinePortableReader {
                     when (actions[selected]) {
                         Text.READER_JUMP -> {
                             val pages = document.paging(path) ?: return@setItems
-                            val input = EditText(context).apply { inputType = InputType.TYPE_CLASS_NUMBER; hint = Text.readerJumpHint(pages.total); setText(pages.number.toString()); selectAll() }
-                            val prompt = AlertDialog.Builder(context, dialogThemeFor(context)).setSettingsTitle(context, Text.READER_JUMP).setView(input)
-                                .setNegativeButton(Text.CANCEL, null).setPositiveButton(Text.READER_GO, null).create()
-                            prompt.setOnShowListener {
-                                prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                                    val route = input.text.toString().toIntOrNull()?.let { document.jump(path, it) }
-                                    if (route == null) input.error = Text.readerJumpHint(pages.total) else {
-                                        prompt.dismiss(); web.loadUrl("https://$AUTHORITY$route#replies")
-                                    }
-                                }
+                            showInputPrompt(Text.READER_JUMP, Text.readerJumpHint(pages.total), pages.number.toString(), numeric = true) { value ->
+                                val route = value.toIntOrNull()?.let { document.jump(path, it) }
+                                if (route != null) web.loadUrl("https://$AUTHORITY$route#replies")
+                                route != null
                             }
-                            prompt.showSettingsDialog(context.resources.displayMetrics.density)
                         }
                         Text.READER_FONT -> showFontSlider()
                         Text.READER_SEARCH -> {
-                            val input = EditText(context).apply { hint = Text.READER_SEARCH_HINT; maxLines = 2; filters = arrayOf(android.text.InputFilter.LengthFilter(200)) }
-                            AlertDialog.Builder(context, dialogThemeFor(context)).setSettingsTitle(context, Text.READER_SEARCH).setView(input)
-                                .setNegativeButton(Text.CANCEL, null).setPositiveButton(Text.READER_SEARCH) { _, _ ->
-                                    NativeOfflineThreadExportArchive.searchPath(input.text.toString())?.let {
-                                        Toast.makeText(context, Text.READER_SEARCH_LOADING, Toast.LENGTH_SHORT).show()
-                                        web.loadUrl("https://$AUTHORITY$it")
-                                    }
-                                }.create().showSettingsDialog(context.resources.displayMetrics.density)
+                            showInputPrompt(Text.READER_SEARCH, Text.READER_SEARCH_HINT) { value ->
+                                val route = NativeOfflineThreadExportArchive.searchPath(value)
+                                if (route != null) {
+                                    Toast.makeText(context, Text.READER_SEARCH_LOADING, Toast.LENGTH_SHORT).show()
+                                    web.loadUrl("https://$AUTHORITY$route")
+                                }
+                                route != null
+                            }
                         }
                     }
                 }.create().showSettingsDialog(context.resources.displayMetrics.density)

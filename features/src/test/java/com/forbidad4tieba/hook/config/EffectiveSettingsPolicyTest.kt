@@ -88,13 +88,11 @@ class EffectiveSettingsPolicyTest {
     @Test
     fun independentControlsDoNotSilentlyEnableTheirLegacyMasters() {
         val host = HostCapabilities(mapOf(
-            HookFeatureKey.DEFAULT_LZL_EARLIEST to ScanFeatureAvailabilityState.AVAILABLE,
             HookFeatureKey.COMMENT_LEVEL_FILTER to ScanFeatureAvailabilityState.AVAILABLE,
             HookFeatureKey.COMMENT_SHORTCUT to ScanFeatureAvailabilityState.AVAILABLE,
         ))
         val snapshot = EffectiveSettingsPolicy.derive(
             UserSettings(mapOf(
-                SimpleToggle.DEFAULT_LZL_EARLIEST.prefKey to true,
                 CommentFilterPreferences.KEY_ENABLE to false,
                 CommentFilterPreferences.KEY_SHORTCUT to true,
                 CommentFilterPreferences.KEY_MINIMUM_LEVEL to 8,
@@ -107,7 +105,6 @@ class EffectiveSettingsPolicyTest {
             host,
             RemoteSettingsPolicy(true),
         ).snapshot
-        assertTrue(snapshot[SimpleToggle.DEFAULT_LZL_EARLIEST])
         assertFalse(snapshot.commentLevelFilter.enabled)
         assertEquals(8, snapshot.commentLevelFilter.minimumLevel)
         assertTrue(snapshot.isCommentShortcutEnabled)

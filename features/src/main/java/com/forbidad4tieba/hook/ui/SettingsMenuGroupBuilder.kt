@@ -31,7 +31,7 @@ internal data class SettingsMenuGroupActions(
     val onBottomTab: () -> Unit,
     val onBottomTabLiquidGlass: () -> Unit,
     val onNativeOfflineTrial: () -> Unit,
-    val onLzlStyle: () -> Unit,
+    val onLzlStyle: (List<SwitchItem>) -> Unit,
 )
 
 internal object SettingsMenuGroupBuilder {
@@ -153,7 +153,7 @@ internal object SettingsMenuGroupBuilder {
                 LzlStylePreferences.ENABLED,
                 actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
                 actionContentDescription = UiText.Settings.LZL_STYLE_TITLE,
-                onActionClick = actions.onLzlStyle,
+                onActionClick = { actions.onLzlStyle(listOf(SwitchItem(LzlStylePreferences.DEFAULT_EARLIEST))) },
             ),
             SwitchItem(
                 BottomTabLiquidGlassPreferences.ENABLED_SETTING,

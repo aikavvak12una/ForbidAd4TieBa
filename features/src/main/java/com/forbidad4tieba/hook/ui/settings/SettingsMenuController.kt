@@ -119,7 +119,7 @@ internal object SettingsMenuController {
                     onBottomTab = { showBottomTabDialog(context, prefs) },
                     onBottomTabLiquidGlass = { BottomTabLiquidGlassDialog.show(context, prefs) },
                     onNativeOfflineTrial = { NativeOfflineTrialActions.show(context) },
-                    onLzlStyle = { LzlStyleForm.show(context, prefs) },
+                    onLzlStyle = { items -> LzlStyleForm.show(context, prefs, items.single(), featureStatusMap) },
                 ),
             )
 

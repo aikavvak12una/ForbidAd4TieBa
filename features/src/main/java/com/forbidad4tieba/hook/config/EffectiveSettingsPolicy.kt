@@ -51,6 +51,7 @@ internal object EffectiveSettingsPolicy {
             postButtonEnabled = freeCopyChildBoolean(FreeCopyPreferences.FREE_COPY_POST_BODY),
             longPressEnabled = freeCopyChildBoolean(FreeCopyPreferences.FREE_COPY_POST_LONG_PRESS),
         )
+        val lzlStyle = if (featureBoolean(LzlStylePreferences.ENABLED)) LzlStylePreferences.readStyle(p) else null
 
         val postForumKeywordFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_FORUM_KEYWORD)
         val postUserIdFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_USER_ID)
@@ -147,7 +148,8 @@ internal object EffectiveSettingsPolicy {
             isOpenWebLinkInSystemBrowserEnabled = featureBoolean(ExtensionPreferences.OPEN_WEB_LINK_IN_SYSTEM_BROWSER),
             isAutoRefreshDisabled = featureBoolean(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             isPbGestureFontScaleDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
-            lzlStyle = if (featureBoolean(LzlStylePreferences.ENABLED)) LzlStylePreferences.readStyle(p) else null,
+            lzlStyle = lzlStyle,
+            isDefaultLzlEarliestEnabled = lzlStyle == LzlStyle.OLD && featureBoolean(LzlStylePreferences.DEFAULT_EARLIEST),
             isAutoLoadMoreEnabled = featureBoolean(ExtensionPreferences.ENABLE_AUTO_LOAD_MORE),
             isFreeCopyEnabled = freeCopyEnabled,
             isFreeCopyPostBodyEnabled = freeCopyPostModes.postButtonEnabled,

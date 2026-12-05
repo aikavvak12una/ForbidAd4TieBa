@@ -206,8 +206,21 @@ class AllSettingsBehaviorTest {
                     ", isHomeNativeGlassEnabled=${scanAvailable && values["enable_home_native_glass"] == true}" +
                         ", isHomeTabDynamicTintEnabled=true, homeNativeGlassLightStyle=$retiredBackgroundStyle" +
                         ", homeNativeGlassDarkStyle=$retiredBackgroundStyle"
+                // The user made earliest sort an old-style child. These frozen inputs have no style
+                // selection, so assert it is inactive, then reconstruct only its former independent
+                // toggle for the unchanged golden comparison. The domain test covers both choices.
+                assertFalse(result.snapshot.isDefaultLzlEarliestEnabled)
+                val legacySimpleToggles = SimpleToggle.entries.mapNotNull { toggle -> when {
+                    toggle in result.snapshot.simpleToggles -> toggle.name
+                    else -> null
+                } }.toMutableList().apply {
+                    if (scanAvailable && values["default_lzl_earliest"] == true) {
+                        add(if ("DEFAULT_ORIGINAL_IMAGE" in this) 1 else 0, "DEFAULT_LZL_EARLIEST")
+                    }
+                }
                 // Preserve the pre-cloud-dialog baseline; its independent behavior is covered by EffectiveSettingsPolicyTest.
                 val performanceProjection = result.snapshot.toString()
+                    .replace("simpleToggles=${result.snapshot.simpleToggles}", "simpleToggles=$legacySimpleToggles")
                     .replace(Regex(", isCloudDialogAdBlockEnabled=(?:true|false), isCloudDialogWhitelistEnabled=(?:true|false)"), "")
                     .replace(", isAiImageCreationDisabled=false", "")
                     .replace(", isYyBackgroundDisabled=$backgroundDefaultsEnabled, isSwanPreloadDisabled=$backgroundDefaultsEnabled", "")

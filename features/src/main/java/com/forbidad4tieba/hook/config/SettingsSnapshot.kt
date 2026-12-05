@@ -87,6 +87,7 @@ data class SettingsSnapshot(
     val postUserIdList: Set<String>,
     val isPbTopEnterBarHidden: Boolean,
     val lzlStyle: LzlStyle?,
+    val isDefaultLzlEarliestEnabled: Boolean,
 ) {
     companion object {
         /** Pre-initialization state; evaluated snapshots must supply every field explicitly. */
@@ -177,6 +178,7 @@ data class SettingsSnapshot(
             isCommentShortcutEnabled = false,
             isPbTopEnterBarHidden = false,
             lzlStyle = null,
+            isDefaultLzlEarliestEnabled = false,
         )
     }
 

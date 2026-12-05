@@ -16,10 +16,6 @@ enum class SimpleToggle(
         "enable_default_original_image", HookFeatureKey.DEFAULT_ORIGINAL_IMAGE, false,
         UiText.Settings.DEFAULT_ORIGINAL_IMAGE_LABEL, UiText.Settings.DEFAULT_ORIGINAL_IMAGE_DESC,
     ),
-    DEFAULT_LZL_EARLIEST(
-        "default_lzl_earliest", HookFeatureKey.DEFAULT_LZL_EARLIEST, false,
-        UiText.Settings.DEFAULT_LZL_EARLIEST_LABEL, UiText.Settings.DEFAULT_LZL_EARLIEST_DESC,
-    ),
     ARCHIVE_THREAD_ON_FAVORITE(
         "archive_thread_on_favorite", HookFeatureKey.ARCHIVE_THREAD_ON_FAVORITE, false,
         UiText.NativeOfflineTrial.AUTO_ARCHIVE_ON_FAVORITE_LABEL,
