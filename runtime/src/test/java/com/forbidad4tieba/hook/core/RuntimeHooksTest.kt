@@ -59,6 +59,8 @@ class RuntimeHooksTest {
         lateinit var handle: XposedInterface.HookHandle
         RuntimeHooks.measure("rollback") { handle = install(api, "rollback", "group"); null }
         val captured = api.handles.single().callback
+        assertTrue(RuntimeHooks.ownsActiveHandle(handle))
+        assertFalse(RuntimeHooks.ownsActiveHandle(api.handles.single()))
         assertEquals("intercepted", captured.intercept(chain()))
         api.failUninstall = true
         val rollback = RuntimeHooks.measure("rollback") {
@@ -67,12 +69,14 @@ class RuntimeHooksTest {
         }
         assertEquals(InstallState.ROLLBACK_FAILED, rollback.state)
         assertEquals(1, rollback.installedCount)
+        assertFalse(RuntimeHooks.ownsActiveHandle(handle))
         assertEquals("original", captured.intercept(chain()))
         assertSame(handle, install(api, "rollback", "group"))
         assertEquals(1, api.handles.size)
         assertThrows(IllegalStateException::class.java) { handle.replaceHook { "resurrected" } }
         api.failUninstall = false
         handle.unhook()
+        assertFalse(RuntimeHooks.ownsActiveHandle(handle))
         assertEquals(InstallState.SKIPPED, RuntimeHooks.measure("rollback") { null }.state)
     }
 
@@ -95,6 +99,8 @@ class RuntimeHooksTest {
         old.unhook()
         val replacement = install(api, "stale", "same")
         old.unhook()
+        assertFalse(RuntimeHooks.ownsActiveHandle(old))
+        assertTrue(RuntimeHooks.ownsActiveHandle(replacement))
         assertFalse(api.handles.last().released)
         assertEquals("intercepted", api.handles.last().callback.intercept(chain()))
         replacement.unhook()
@@ -109,10 +115,17 @@ class RuntimeHooksTest {
         assertEquals(19, api.priority)
         assertEquals("stable-id", handle.id)
         assertEquals(XposedInterface.ExceptionMode.PROTECTIVE, api.mode)
+        api.failReplace = true
+        assertThrows(IllegalStateException::class.java) { handle.replaceHook { "failed" } }
+        assertTrue(RuntimeHooks.ownsActiveHandle(handle))
+        assertEquals("old", oldCallback.intercept(chain()))
+        api.failReplace = false
         assertSame(handle, handle.replaceHook { "new" })
+        assertTrue(RuntimeHooks.ownsActiveHandle(handle))
         assertEquals("original", oldCallback.intercept(chain()))
         assertEquals("new", api.handles.last().callback.intercept(chain()))
         handle.unhook()
+        assertFalse(RuntimeHooks.ownsActiveHandle(handle))
     }
 
     private fun install(api: FakeApi, owner: String, purpose: String) =
@@ -130,6 +143,7 @@ class RuntimeHooksTest {
     private class FakeApi {
         var failInstall = false
         var failUninstall = false
+        var failReplace = false
         var priority: Int? = null
         var mode: XposedInterface.ExceptionMode? = null
         val handles = ArrayList<Handle>()
@@ -161,7 +175,10 @@ class RuntimeHooksTest {
             override fun getId(): String? = hookId
             override fun unhook() { check(!failUninstall) { "uninstall failed" }; released = true }
             override fun replaceHook(hooker: XposedInterface.Hooker): XposedInterface.HookHandle =
-                Handle(member, hookId, hooker).also { handles += it }
+                run {
+                    check(!failReplace) { "replacement failed" }
+                    Handle(member, hookId, hooker).also { handles += it }
+                }
         }
     }
 }

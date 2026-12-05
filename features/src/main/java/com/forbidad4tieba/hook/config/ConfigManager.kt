@@ -41,6 +41,7 @@ object ConfigManager {
 
     @Volatile private var prefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
+    @Synchronized
     internal fun updateRuntimeSettings(update: (SettingsSnapshot) -> SettingsSnapshot) {
         replaceSettingsSnapshot(update(settingsSnapshot))
     }
@@ -71,11 +72,9 @@ object ConfigManager {
     fun snapshotVersion(): Long = settingsSnapshotVersion
 
     fun refreshRuntimeSettings(context: Context? = null) {
-        val p = prefs ?: context?.let {
-            init(it)
-            prefs
-        } ?: return
+        if (prefs == null && context != null) init(context)
         synchronized(this) {
+            val p = prefs ?: return
             refreshUserSettingsSnapshot(p)
         }
     }

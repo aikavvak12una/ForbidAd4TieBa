@@ -69,6 +69,22 @@ class HomeRefreshRuntimeTest {
         f.enabled = true; f.runtime.release(); f.api.snapshots.forEach(f::assertInert)
     }
 
+    @Test fun failedUnhooksRemainInertAndCanBeReleasedBeforeReinstallation() = withRuntime { f ->
+        val retained = f.api.callbacks.keys.first()
+        f.api.failUnhook += retained
+        assertEquals(1, f.runtime.release().size)
+        assertEquals(setOf(retained), f.api.callbacks.keys)
+        f.api.snapshots.forEach(f::assertInert)
+        f.api.failUnhook.clear()
+        assertTrue(f.runtime.release().isEmpty())
+        assertTrue(f.api.callbacks.isEmpty())
+        assertEquals(InstallState.INSTALLED, f.runtime.install().state)
+        f.host.pageResume()
+        assertEquals(0, f.sent)
+        f.host.pageTrigger(); f.drain()
+        assertEquals(1, f.sent)
+    }
+
     private fun withRuntime(test: (Fixture) -> Unit) {
         val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
         val previous = moduleField.get(null)

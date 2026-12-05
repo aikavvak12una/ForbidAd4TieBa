@@ -32,7 +32,7 @@ object PbLikeAutoReplyHook {
     @Volatile private var runtimeDisabled = false
     private var replyFlow: PbAutoReplyFlow? = null
 
-    internal fun hook(symbols: PbLikeAutoReplySymbols, replyText: String) {
+    @Synchronized internal fun hook(symbols: PbLikeAutoReplySymbols, replyText: String) {
         val mod = XposedCompat.module ?: return
         val normalizedReplyText = replyText.trim()
         if (normalizedReplyText.isBlank()) {
@@ -42,7 +42,9 @@ object PbLikeAutoReplyHook {
         if (!tryMarkHooked()) return
 
         try {
-            replyFlow = PbAutoReplyFlow(symbols.flow).also { it.install() }
+            check(replyFlow?.close().orEmpty().isEmpty()) { "Previous auto reply flow cleanup incomplete" }
+            replyFlow = PbAutoReplyFlow(symbols.flow)
+            replyFlow!!.install()
             RuntimeHooks.builder(mod, symbols.agreeClickMethod, "PbLikeAutoReplyHook", "hook:symbols.agreeClickMethod").intercept { chain ->
                 val agreeView = chain.thisObject
                 val clicked = chain.args.getOrNull(0) as? View
@@ -104,8 +106,8 @@ object PbLikeAutoReplyHook {
             }
             XposedCompat.log("$TAG hook INSTALLED: ${symbols.agreeViewClass.name}.${symbols.agreeClickMethod.name}(View)")
         } catch (t: Throwable) {
-            replyFlow?.close()
-            replyFlow = null
+            replyFlow?.close()?.forEach { (_, failure) -> t.addSuppressed(failure) }
+            if (replyFlow?.handleCount == 0) replyFlow = null
             resetHooked()
             XposedCompat.log("$TAG install FAILED: ${t.message}")
             XposedCompat.log(t)

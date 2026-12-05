@@ -2,9 +2,12 @@ package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import android.view.View
+import com.forbidad4tieba.hook.core.OwnedHookSet
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.PbAutoReplyFlowTargets
 import io.github.libxposed.api.XposedInterface.HookHandle
+import io.github.libxposed.api.XposedInterface.Hooker
+import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
 
@@ -22,13 +25,26 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
     private val sending = ThreadLocal<Dispatch>()
     private val quietSuccess = ThreadLocal<Boolean>()
     private val requests = Collections.synchronizedMap(WeakHashMap<Any, RequestStage>())
-    private val handles = ArrayList<HookHandle>(5)
+    private val handles = OwnedHookSet<Method, HookHandle> { it.unhook() }
+    @Volatile private var activeInstallation: Any? = null
     @Volatile private var disabled = false
+    val handleCount: Int get() = handles.size()
 
     fun install() {
+        if (activeInstallation != null) return
+        val remaining = close()
+        check(remaining.isEmpty()) { "Reply flow cleanup incomplete: ${remaining.size} handles" }
         val mod = checkNotNull(XposedCompat.module)
+        val installation = Any()
+        fun add(method: Method, purpose: String, hooker: Hooker) {
+            handles.install(method) {
+                RuntimeHooks.builder(mod, method, "PbAutoReplyFlow", purpose).intercept { chain ->
+                    if (activeInstallation !== installation) chain.proceed() else hooker.intercept(chain)
+                }
+            }
+        }
         try {
-            handles += RuntimeHooks.builder(mod, targets.send, "PbAutoReplyFlow", "install:targets.send").intercept { chain ->
+            add(targets.send, "install:targets.send") { chain ->
                 val dispatch = sending.get()
                 if (dispatch == null) {
                     // A new native send click takes ownership, even when reusing the same WriteData.
@@ -40,7 +56,7 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
                             disable(t)
                         }
                     }
-                    return@intercept chain.proceed()
+                    return@add chain.proceed()
                 }
                 val model = try {
                     val owner = chain.thisObject ?: error("reply editor missing")
@@ -49,12 +65,12 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
                     if (disabled || dispatch.model != null || dispatch.accepted || chain.args[1] != null ||
                         targets.writeData.get(current) != null) {
                         XposedCompat.logD { "[PbLikeAutoReplyHook] skipped: editor already owns a write" }
-                        return@intercept null
+                        return@add null
                     }
                     current
                 } catch (t: Throwable) {
                     disable(t)
-                    return@intercept null
+                    return@add null
                 }
                 dispatch.model = model
                 dispatch.uploadEntered = false
@@ -77,7 +93,7 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
                     }
                 }
             }
-            handles += RuntimeHooks.builder(mod, targets.setWriteData, "PbAutoReplyFlow", "install:targets.setWriteData").intercept { chain ->
+            add(targets.setWriteData, "install:targets.setWriteData") { chain ->
                 val dispatch = sending.get()
                 if (dispatch != null && dispatch.model === chain.thisObject && dispatch.write == null) {
                     // Capture the first assignment; later replacements never become ours.
@@ -85,18 +101,18 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
                 }
                 chain.proceed()
             }
-            handles += RuntimeHooks.builder(mod, targets.upload, "PbAutoReplyFlow", "install:targets.upload").intercept { chain ->
+            add(targets.upload, "install:targets.upload") { chain ->
                 val dispatch = sending.get()
-                if (dispatch == null || dispatch.model !== chain.thisObject) return@intercept chain.proceed()
+                if (dispatch == null || dispatch.model !== chain.thisObject) return@add chain.proceed()
                 val write = try {
                     val current = targets.writeData.get(chain.thisObject) ?: error("ordinary reply was not constructed")
-                    if (current !== dispatch.write) return@intercept false
+                    if (current !== dispatch.write) return@add false
                     check(targets.getType.invoke(current) == 1 && targets.getFloor.invoke(current) == null &&
                         targets.getSubPostId.invoke(current) == null) { "unexpected ordinary reply context" }
                     current
                 } catch (t: Throwable) {
                     disable(t)
-                    return@intercept false
+                    return@add false
                 }
                 // Mark before upload: a synchronous completion must already see the same request.
                 requests[write] = RequestStage.UPLOADING
@@ -112,8 +128,8 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
                     throw t
                 }
             }
-            handles += RuntimeHooks.builder(mod, targets.callback, "PbAutoReplyFlow", "install:targets.callback").intercept { chain ->
-                val write = chain.args[3] ?: return@intercept chain.proceed()
+            add(targets.callback, "install:targets.callback") { chain ->
+                val write = chain.args[3] ?: return@add chain.proceed()
                 val success = chain.args[0] == true
                 val automatic = synchronized(requests) {
                     val stage = requests[write] ?: return@synchronized false
@@ -128,7 +144,7 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
                     if (verification) requests[write] = RequestStage.VERIFYING else requests.remove(write)
                     success
                 }
-                if (!automatic) return@intercept chain.proceed()
+                if (!automatic) return@add chain.proceed()
                 val previous = quietSuccess.get()
                 quietSuccess.set(true)
                 try {
@@ -138,17 +154,19 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
                     if (previous == null) quietSuccess.remove() else quietSuccess.set(previous)
                 }
             }
-            handles += RuntimeHooks.builder(mod, targets.transientPost, "PbAutoReplyFlow", "install:targets.transientPost").intercept { chain ->
+            add(targets.transientPost, "install:targets.transientPost") { chain ->
                 if (quietSuccess.get() == true) null else chain.proceed()
             }
+            check(handles.values().all(RuntimeHooks::ownsActiveHandle)) { "An auto reply flow handle is inactive" }
+            activeInstallation = installation
         } catch (t: Throwable) {
-            close()
+            close().forEach { (_, failure) -> t.addSuppressed(failure) }
             throw t
         }
     }
 
     fun send(view: View): Boolean {
-        if (disabled || sending.get() != null) return false
+        if (activeInstallation == null || disabled || sending.get() != null) return false
         val dispatch = Dispatch()
         sending.set(dispatch)
         return try {
@@ -159,10 +177,12 @@ internal class PbAutoReplyFlow(private val targets: PbAutoReplyFlowTargets) {
         }
     }
 
-    fun close() {
-        handles.asReversed().forEach { it.unhook() }
-        handles.clear()
+    fun close(): List<Pair<Method, Throwable>> {
+        activeInstallation = null
         requests.clear()
+        sending.remove()
+        quietSuccess.remove()
+        return handles.rollback()
     }
 
     private fun disable(t: Throwable) {

@@ -15,6 +15,10 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import sun.misc.Unsafe
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 class ConfigManagerTest {
     private val prefsField = ConfigManager::class.java.getDeclaredField("prefs").apply { isAccessible = true }
@@ -33,6 +37,41 @@ class ConfigManagerTest {
         .getDeclaredField("environmentWarningDialogActive").apply { isAccessible = true }
     private val buildIdentityField = BuildIdentity::class.java
         .getDeclaredField("installed").apply { isAccessible = true }
+
+    @Test
+    fun concurrentRuntimeUpdatesPreserveEveryChangeAndPublicationVersion() {
+        val previousSnapshot = snapshotField.get(null)
+        val previousVersion = versionField.getLong(null)
+        val workers = Executors.newFixedThreadPool(4)
+        val ready = CountDownLatch(4)
+        val start = CountDownLatch(1)
+        try {
+            snapshotField.set(null, SettingsSnapshot.bootstrap().copy(postModelScoreStatsPostLimit = 0))
+            versionField.setLong(null, 0L)
+            val updates = (1..4).map {
+                workers.submit {
+                    ready.countDown()
+                    check(start.await(10, TimeUnit.SECONDS))
+                    repeat(2000) {
+                        ConfigManager.updateRuntimeSettings { current ->
+                            current.copy(postModelScoreStatsPostLimit = current.postModelScoreStatsPostLimit + 1)
+                        }
+                    }
+                }
+            }
+            assertTrue(ready.await(10, TimeUnit.SECONDS))
+            start.countDown()
+            updates.forEach { it.get(10, TimeUnit.SECONDS) }
+            assertEquals(8000, ConfigManager.snapshot().postModelScoreStatsPostLimit)
+            assertEquals(8000L, ConfigManager.snapshotVersion())
+        } finally {
+            start.countDown()
+            workers.shutdownNow()
+            check(workers.awaitTermination(10, TimeUnit.SECONDS))
+            snapshotField.set(null, previousSnapshot)
+            versionField.setLong(null, previousVersion)
+        }
+    }
 
     @Test
     fun restartFlushReportsCommitFailureWithoutChangingUserSettings() {
@@ -56,7 +95,7 @@ class ConfigManagerTest {
     }
 
     @Test
-    fun resetReinstallsOneListenerAndPublishesSavedChangesAtTheEventBoundary() {
+    fun resetReinstallsOneListenerAndRejectsDetachedPreferencesAtPublication() {
         val previousPrefs = prefsField.get(null)
         val previousContext = contextField.get(null)
         val previousListener = listenerField.get(null)
@@ -138,6 +177,32 @@ class ConfigManagerTest {
             )
             assertFalse(ConfigManager.isScanFeatureAvailable(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN))
             assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
+
+            // A refresh waiting for publication must not revive preferences detached by a reset.
+            user.prefs.edit().putBoolean(AccountPreferences.KEY_ENABLE_DETAILED_LOGGING, true).apply()
+            context.user = preferences(mutableMapOf(
+                "user_settings_version_code" to build.versionCode,
+                AccountPreferences.KEY_ENABLE_DETAILED_LOGGING to false,
+                AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+            )).prefs
+            val refresh = FutureTask<Unit> { ConfigManager.refreshRuntimeSettings() }
+            val refresher = Thread(refresh, "test-settings-refresh")
+            try {
+                synchronized(ConfigManager) {
+                    refresher.start()
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+                    while (refresher.state != Thread.State.BLOCKED && !refresh.isDone && System.nanoTime() < deadline) {
+                        Thread.yield()
+                    }
+                    assertEquals(Thread.State.BLOCKED, refresher.state)
+                    ConfigManager.resetRuntimeAfterUserDataClear(context)
+                }
+                refresh.get(10, TimeUnit.SECONDS)
+                assertFalse(ConfigManager.snapshot().isDetailedLoggingEnabled)
+            } finally {
+                refresher.join(10000)
+                check(!refresher.isAlive)
+            }
         } finally {
             prefsField.set(null, previousPrefs)
             contextField.set(null, previousContext)

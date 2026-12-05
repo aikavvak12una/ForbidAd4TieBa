@@ -19,29 +19,28 @@ object RuntimeHooks {
 
     /** Prerequisite verification during installation only; hook callbacks never query ownership. */
     fun ownsActiveHandle(handle: XposedInterface.HookHandle): Boolean =
-        hooks.values().any { it.handle === handle && it.activation.active }
+        handle is Registration && handle.activation.active
 
     private class Registration(
         val site: Site,
         val entry: String,
-        var activation: Activation,
+        @Volatile var activation: Activation,
         var delegate: XposedInterface.HookHandle,
-    ) {
-        val handle: XposedInterface.HookHandle = object : XposedInterface.HookHandle {
-            override fun getExecutable(): Executable = delegate.executable
-            override fun getId(): String? = delegate.id
-            override fun unhook() = hooks.release(site, this@Registration)
-            override fun replaceHook(hooker: XposedInterface.Hooker): XposedInterface.HookHandle = synchronized(this@Registration) {
-                check(activation.active) { "Cannot replace an inactive hook: $site" }
-                val next = Activation()
-                val replacement = delegate.replaceHook { chain ->
-                    if (next.active) hooker.intercept(chain) else chain.proceed()
-                }
-                activation.active = false
-                activation = next
-                delegate = replacement
-                handle
+    ) : XposedInterface.HookHandle {
+        override fun getExecutable(): Executable = delegate.executable
+        override fun getId(): String? = delegate.id
+        override fun unhook() = hooks.release(site, this)
+        @Synchronized
+        override fun replaceHook(hooker: XposedInterface.Hooker): XposedInterface.HookHandle {
+            check(activation.active) { "Cannot replace an inactive hook: $site" }
+            val next = Activation()
+            val replacement = delegate.replaceHook { chain ->
+                if (next.active) hooker.intercept(chain) else chain.proceed()
             }
+            activation.active = false
+            activation = next
+            delegate = replacement
+            return this
         }
 
         @Synchronized fun release() {
@@ -79,7 +78,7 @@ object RuntimeHooks {
                     val current = attempt.get()
                     current?.let { it.created++ }
                     Registration(site, current?.id ?: owner, active, handle)
-                }.handle
+                }
             } catch (failure: Throwable) {
                 attempt.get()?.failures?.add("$purpose: ${failure.javaClass.simpleName}: ${failure.message}")
                 throw failure

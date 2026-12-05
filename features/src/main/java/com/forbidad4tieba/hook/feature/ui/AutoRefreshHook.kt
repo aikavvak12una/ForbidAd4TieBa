@@ -21,9 +21,13 @@ object AutoRefreshHook {
         if (!ConfigManager.snapshot().isAutoRefreshDisabled) return InstallOutcome(InstallState.SKIPPED)
         val api = XposedCompat.module ?: return InstallOutcome(InstallState.SKIPPED)
         if (runtime?.active == true) return InstallOutcome(InstallState.ALREADY_INSTALLED)
+        val remaining = runtime?.release().orEmpty()
+        if (remaining.isNotEmpty()) return InstallOutcome(InstallState.ROLLBACK_FAILED,
+            runtime!!.handleCount, remaining.joinToString("; "))
+        runtime = null
         val next = HomeRefreshRuntime(api, targets) { ConfigManager.snapshot().isAutoRefreshDisabled }
         val result = next.install()
-        if (next.active) runtime = next
+        if (next.handleCount > 0) runtime = next
         return result
     }
 }
@@ -42,6 +46,7 @@ internal class HomeRefreshRuntime(
     private val handles = ArrayList<XposedInterface.HookHandle>()
     @Volatile var active = false
         private set
+    val handleCount: Int get() = handles.size
 
     fun install(): InstallOutcome {
         if (active) return InstallOutcome(InstallState.ALREADY_INSTALLED, handles.size)
@@ -121,15 +126,16 @@ internal class HomeRefreshRuntime(
             val cleanup = release()
             val state = if (cleanup.isEmpty()) InstallState.ROLLED_BACK else InstallState.ROLLBACK_FAILED
             XposedCompat.log("[AutoRefreshHook] install rolled back: " + failure.message)
-            return InstallOutcome(state, reason = (listOf(failure.message.orEmpty()) + cleanup).joinToString("; "))
+            return InstallOutcome(state, handles.size, (listOf(failure.message.orEmpty()) + cleanup).joinToString("; "))
         }
     }
 
     fun release(): List<String> {
         active = false
         val failures = ArrayList<String>()
-        handles.asReversed().forEach { handle ->
-            try { handle.unhook() } catch (failure: Throwable) { failures += failure.message.orEmpty() }
+        for (index in handles.lastIndex downTo 0) {
+            try { handles[index].unhook(); handles.removeAt(index) }
+            catch (failure: Throwable) { failures += failure.message.orEmpty() }
         }
         bootstrapCaches.clear()
         phase.remove()
