@@ -9,6 +9,7 @@ class DataRes(b: Builder) {
     @JvmField val page = b.page
     @JvmField val subpost_num = b.subpost_num
     class Builder() {
+        @JvmField var current_tab: Int? = null
         @JvmField var post: Post? = null
         @JvmField var subpost_list: List<SubPostList>? = null
         @JvmField var page: Any? = null

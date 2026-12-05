@@ -10,6 +10,7 @@ internal object SettingsCatalog {
         AdPreferences.preferences,
         TabPreferences.preferences,
         ExtensionPreferences.preferences,
+        LzlStylePreferences.preferences,
         FreeCopyPreferences.preferences,
         ReplyPreferences.preferences,
         AccountPreferences.preferences,

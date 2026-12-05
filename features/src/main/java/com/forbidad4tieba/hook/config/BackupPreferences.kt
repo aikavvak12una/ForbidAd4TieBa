@@ -5,11 +5,12 @@ import android.content.SharedPreferences
 internal object BackupPreferences {
     private val declarations = SettingsCatalog.backupPreferences.associateBy { it.key }
 
-    fun collect(values: SettingsValues): Map<String, Any?> = declarations.mapValuesTo(LinkedHashMap()) { (key, entry) ->
+    fun collect(values: SettingsValues): Map<String, Any?> = declarations.filterValues {
+        it.use != PreferenceUse.LOCAL_CONFIRMATION && (it !is StringPreference || it.exportSafe)
+    }.mapValuesTo(LinkedHashMap()) { (key, entry) ->
         if (values.contains(key)) entry.read(values) else null
     }.apply {
         this[TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key] = TabPreferences.backupHomeTopTabDisabledKeys(values)
-        removeDerivedThresholds(this)
     }
 
     fun recognize(keys: Sequence<String>, read: (String) -> Any?): Map<String, Any?> = buildMap {
@@ -31,15 +32,40 @@ internal object BackupPreferences {
         prefs: SharedPreferences,
         values: Map<String, Any?>,
     ): Pair<SharedPreferences.Editor, SharedPreferences.Editor> {
-        val keys = values.keys.toMutableSet()
-        require(declarations.keys.containsAll(keys)) { "Unsupported backup preference" }
+        require(declarations.keys.containsAll(values.keys)) { "Unsupported backup preference" }
+        val stored = prefs.all
+        val replacement = values.toMutableMap()
+        reconcilePartialModelScoreRestore(replacement, UserSettings(stored))
+        val keys = replacement.keys.toMutableSet()
         if (TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key in values) {
             TabPreferences.legacyHomeTopTabPreferences().mapTo(keys) { it.key }
         }
         if (BottomTabLiquidGlassPreferences.ENABLED in values) {
             BottomTabLiquidGlassPreferences.legacyEnablementPreferences().mapTo(keys) { it.key }
         }
-        return edit(prefs.edit(), keys, values) to edit(prefs.edit(), keys, prefs.all)
+        return edit(prefs.edit(), keys, replacement) to edit(prefs.edit(), keys, stored)
+    }
+
+    private fun reconcilePartialModelScoreRestore(settings: MutableMap<String, Any?>, stored: SettingsValues) {
+        val thresholds = PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS
+        val percentiles = PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES
+        val replacesThresholds = thresholds.key in settings
+        val replacesPercentiles = percentiles.key in settings
+        if (replacesThresholds == replacesPercentiles) return
+
+        val localPercentiles = percentiles.read(stored)
+        if (replacesThresholds) {
+            settings[thresholds.key] = ModelScoreSettings.backupManualThresholds(
+                settings[thresholds.key] as String?, localPercentiles,
+            )
+        } else {
+            val oldRules = ModelScoreSettings.parseModelScoreAutoPercentiles(localPercentiles)
+            val newRules = ModelScoreSettings.parseModelScoreAutoPercentiles(settings[percentiles.key] as String?)
+            val changedKeys = (oldRules.keys + newRules.keys).filterTo(HashSet()) { oldRules[it] != newRules[it] }
+            val localThresholds = thresholds.read(stored)
+            val remaining = ModelScoreSettings.withoutThresholds(localThresholds, changedKeys)
+            if (remaining != localThresholds) settings[thresholds.key] = remaining
+        }
     }
 
     private fun edit(

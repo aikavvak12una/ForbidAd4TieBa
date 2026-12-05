@@ -20,8 +20,55 @@ internal object BackupDocumentPicker {
     private var active: Selection? = null
 
     fun launch(activity: Activity, onSelected: (Uri) -> Unit) {
+        launchSelection(
+            activity = activity,
+            tag = "SettingsBackup",
+            intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(SettingsBackup.MIME_TYPE, "application/zip", "application/x-zip-compressed", "application/octet-stream", "text/plain"))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            },
+            onSelected = onSelected,
+        )
+    }
+
+    fun create(activity: Activity, fileName: String, onSelected: (Uri) -> Unit) {
+        launchSelection(
+            activity = activity,
+            tag = "NativeOfflineTrial",
+            intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/zip"
+                putExtra(Intent.EXTRA_TITLE, fileName)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            },
+            onSelected = onSelected,
+        )
+    }
+
+    fun openArchive(activity: Activity, onSelected: (Uri) -> Unit) {
+        launchSelection(
+            activity = activity,
+            tag = "NativeOfflineTrial",
+            intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            },
+            onSelected = onSelected,
+        )
+    }
+
+    private fun launchSelection(
+        activity: Activity,
+        tag: String,
+        intent: Intent,
+        onSelected: (Uri) -> Unit,
+    ) {
         if (active != null) return
-        val selection = Selection(activity, REQUEST_BASE + nextRequest, onSelected)
+        val selection = Selection(activity, REQUEST_BASE + nextRequest, tag, intent, onSelected)
         nextRequest = (nextRequest + 1) % REQUEST_COUNT
         active = selection
         try {
@@ -35,6 +82,8 @@ internal object BackupDocumentPicker {
     private class Selection(
         private val owner: Activity,
         private val requestCode: Int,
+        private val tag: String,
+        private val intent: Intent,
         private val onSelected: (Uri) -> Unit,
     ) : Application.ActivityLifecycleCallbacks {
         private var handle: XposedInterface.HookHandle? = null
@@ -47,7 +96,7 @@ internal object BackupDocumentPicker {
                 .firstNotNullOfOrNull { type ->
                     MemberAccess.findMethodOrNull(type, "onActivityResult", Integer.TYPE, Integer.TYPE, Intent::class.java)
                 })
-            handle = RuntimeHooks.builder(module, callback, "SettingsBackup", "selectDocument").intercept { chain ->
+            handle = RuntimeHooks.builder(module, callback, tag, "selectDocument").intercept { chain ->
                 if (active !== this || chain.thisObject !== owner || chain.args.getOrNull(0) != requestCode) {
                     return@intercept chain.proceed()
                 }
@@ -67,12 +116,7 @@ internal object BackupDocumentPicker {
                 result
             }
             owner.application.registerActivityLifecycleCallbacks(this)
-            owner.startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                addCategory(Intent.CATEGORY_OPENABLE)
-                type = "*/*"
-                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(SettingsBackup.MIME_TYPE, "application/octet-stream", "text/plain"))
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }, requestCode)
+            owner.startActivityForResult(intent, requestCode)
         }
 
         fun close() {
@@ -81,7 +125,7 @@ internal object BackupDocumentPicker {
             owner.application.unregisterActivityLifecycleCallbacks(this)
             handle?.let { installed ->
                 runCatching { installed.unhook() }.onFailure { failure ->
-                    XposedCompat.logW("[SettingsBackup] picker unhook failed: ${failure.javaClass.simpleName}")
+                    XposedCompat.logW("[$tag] picker unhook failed: ${failure.javaClass.simpleName}")
                 }
             }
             handle = null

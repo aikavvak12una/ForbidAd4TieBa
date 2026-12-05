@@ -32,10 +32,14 @@ import com.forbidad4tieba.hook.feature.share.ShareTrackingParamCleanerFeature
 import com.forbidad4tieba.hook.feature.ui.AutoLoadMoreFeature
 import com.forbidad4tieba.hook.feature.ui.AutoRefreshFeature
 import com.forbidad4tieba.hook.feature.ui.CollectionSearchFeature
+import com.forbidad4tieba.hook.feature.ui.NativeOfflineTrialFeature
+import com.forbidad4tieba.hook.feature.ui.NativeOfflineFavoriteArchiveFeature
+import com.forbidad4tieba.hook.feature.ui.NativeOfflineTrialViewerFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileHook
 import com.forbidad4tieba.hook.feature.ui.DefaultOriginalImageFeature
 import com.forbidad4tieba.hook.feature.ui.DefaultLzlEarliestFeature
+import com.forbidad4tieba.hook.feature.ui.LzlStyleFeature
 import com.forbidad4tieba.hook.feature.ui.FirstLikePopupBlockFeature
 import com.forbidad4tieba.hook.feature.ui.ForumNativeTopShiftBlockFeature
 import com.forbidad4tieba.hook.feature.ui.FreeCopyCommentInjectionFeature
@@ -112,7 +116,9 @@ internal object FeatureCatalog {
         FollowedTabWebFeature,
         ImageViewerNativeShareFeature,
         DefaultOriginalImageFeature,
+        NativeOfflineTrialViewerFeature,
         DefaultLzlEarliestFeature,
+        LzlStyleFeature,
         ImageViewerSwipeEnterForumBlockFeature,
         SettingsMenuFeature,
         HomeSideBarSettingsEntryFeature,
@@ -146,6 +152,8 @@ internal object FeatureCatalog {
         MsgTabDefaultNotifyFeature,
         PrivateReadReceiptBlockFeature,
         CollectionSearchFeature,
+        NativeOfflineTrialFeature,
+        NativeOfflineFavoriteArchiveFeature,
         HistorySearchFeature,
         ShareTrackingParamCleanerFeature,
         ReplyVisibilityProbeFeature,

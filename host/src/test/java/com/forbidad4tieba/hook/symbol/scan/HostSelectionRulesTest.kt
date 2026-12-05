@@ -36,11 +36,15 @@ class HostSelectionRulesTest {
             .match(Popup::class.java, loader, null)?.fieldName)
     }
 
-    @Test fun memeIgnoresLegacyShapeAndRejectsMissingOrAmbiguousCurrentShape() {
-        fun scan(owner: Class<*>) = InputMemeBarSymbolScanner.scanResolvedClass(owner, InputType::class.java, null)
+    @Test fun memeIgnoresLegacyShapeAndRequiresUniqueBarAdmissionEvidence() {
+        fun scan(owner: Class<*>, evidence: (Method) -> Boolean = { true }) =
+            InputMemeBarSymbolScanner.scanResolvedClass(owner, InputType::class.java, null, evidence)
         assertEquals("renamed", scan(Meme::class.java).enableMethod)
         assertNull(scan(String::class.java).enableMethod)
         assertNull(scan(AmbiguousMeme::class.java).enableMethod)
+        assertEquals("renamed", scan(AmbiguousMeme::class.java) { it.name == "renamed" }.enableMethod)
+        assertNull(scan(Meme::class.java) { false }.enableMethod)
+        assertNull(scan(Meme::class.java) { it.name == "legacy" }.enableMethod)
     }
 
     @Test fun firstFloorInsertionRequiresUniqueDexEvidenceAndItsFiveParameterShape() {

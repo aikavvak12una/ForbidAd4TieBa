@@ -6,6 +6,7 @@ import com.forbidad4tieba.hook.config.FreeCopyPreferences
 import com.forbidad4tieba.hook.config.ReplyPreferences
 import com.forbidad4tieba.hook.config.AdPreferences
 import com.forbidad4tieba.hook.config.ExtensionPreferences
+import com.forbidad4tieba.hook.config.LzlStylePreferences
 import com.forbidad4tieba.hook.config.PerformancePreferences
 import com.forbidad4tieba.hook.config.TabPreferences
 import com.forbidad4tieba.hook.config.PostFilterPreferences
@@ -29,6 +30,8 @@ internal data class SettingsMenuGroupActions(
     val onHomeTopTab: () -> Unit,
     val onBottomTab: () -> Unit,
     val onBottomTabLiquidGlass: () -> Unit,
+    val onNativeOfflineTrial: () -> Unit,
+    val onLzlStyle: () -> Unit,
 )
 
 internal object SettingsMenuGroupBuilder {
@@ -147,6 +150,12 @@ internal object SettingsMenuGroupBuilder {
         val items = mutableListOf(
             SwitchItem(ExtensionPreferences.ENABLE_AUTO_LOAD_MORE),
             SwitchItem(
+                LzlStylePreferences.ENABLED,
+                actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                actionContentDescription = UiText.Settings.LZL_STYLE_TITLE,
+                onActionClick = actions.onLzlStyle,
+            ),
+            SwitchItem(
                 BottomTabLiquidGlassPreferences.ENABLED_SETTING,
                 actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
                 actionContentDescription = UiText.Settings.BOTTOM_BAR_STYLE_TITLE,
@@ -159,7 +168,18 @@ internal object SettingsMenuGroupBuilder {
             ),
             SwitchItem(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             SwitchItem(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
-            *SimpleToggle.entries.filter { it.group == SimpleToggle.Group.EXTENSION }.map(::SwitchItem).toTypedArray(),
+            *SimpleToggle.entries.filter { it.group == SimpleToggle.Group.EXTENSION }.map { toggle ->
+                if (toggle == SimpleToggle.ARCHIVE_THREAD_ON_FAVORITE) {
+                    SwitchItem(
+                        toggle.preference,
+                        actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                        actionContentDescription = UiText.NativeOfflineTrial.TITLE,
+                        onActionClick = actions.onNativeOfflineTrial,
+                    )
+                } else {
+                    SwitchItem(toggle)
+                }
+            }.toTypedArray(),
             SwitchItem(ExtensionPreferences.OPEN_WEB_LINK_IN_SYSTEM_BROWSER),
         )
         if (restrictedFeaturesUnlocked) {

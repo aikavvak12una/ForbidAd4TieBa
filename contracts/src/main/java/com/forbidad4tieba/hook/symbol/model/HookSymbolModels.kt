@@ -62,6 +62,7 @@ object HookFeatureKey {
     const val DEFAULT_NOTIFY_TAB = "default_notify_tab"
     const val DEFAULT_ORIGINAL_IMAGE = "enable_default_original_image"
     const val DEFAULT_LZL_EARLIEST = "default_lzl_earliest"
+    const val LZL_STYLE = "enable_lzl_style"
     const val COMMENT_SHORTCUT = "comment_filter_shortcut"
     const val AUTO_SIGN_IN = "enable_auto_sign_in"
     const val PRIVATE_READ_RECEIPT_INVISIBLE = "private_read_receipt_invisible"
@@ -70,6 +71,8 @@ object HookFeatureKey {
     const val DETAILED_LOGGING = "enable_detailed_logging"
     const val BLOCK_FIRST_LIKE_POPUP = "block_first_like_popup"
     const val BLOCK_NOTIFICATION_GUIDE = "block_notification_guide"
+    const val NATIVE_OFFLINE_TRIAL = "native_offline_trial"
+    const val ARCHIVE_THREAD_ON_FAVORITE = "archive_thread_on_favorite"
 
     val orderedKeys = listOf(
         COMMENT_LEVEL_FILTER,
@@ -114,6 +117,7 @@ object HookFeatureKey {
         DEFAULT_NOTIFY_TAB,
         DEFAULT_ORIGINAL_IMAGE,
         DEFAULT_LZL_EARLIEST,
+        LZL_STYLE,
         COMMENT_SHORTCUT,
         AUTO_SIGN_IN,
         PRIVATE_READ_RECEIPT_INVISIBLE,
@@ -122,6 +126,8 @@ object HookFeatureKey {
         DETAILED_LOGGING,
         BLOCK_FIRST_LIKE_POPUP,
         BLOCK_NOTIFICATION_GUIDE,
+        NATIVE_OFFLINE_TRIAL,
+        ARCHIVE_THREAD_ON_FAVORITE,
     )
 }
 

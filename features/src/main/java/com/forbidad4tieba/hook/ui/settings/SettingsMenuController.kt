@@ -58,6 +58,7 @@ import com.forbidad4tieba.hook.ui.settings.forms.HomeTopTabsForm.showHomeTopTabD
 import com.forbidad4tieba.hook.ui.settings.forms.KeywordFilterForm.showCustomPostFilterKeywordDialog
 import com.forbidad4tieba.hook.ui.settings.forms.UserIdFilterForm.showCustomPostFilterUserIdDialog
 import com.forbidad4tieba.hook.ui.settings.forms.PbLikeAutoReplyForm.showPbLikeAutoReplyDialog
+import com.forbidad4tieba.hook.ui.settings.forms.LzlStyleForm
 import com.forbidad4tieba.hook.ui.settings.forms.PerformanceForm.showPerformanceOptimizationDialog
 import com.forbidad4tieba.hook.ui.settings.forms.ReplyVisibilityForm.showReplyVisibilityProbeDialog
 import com.forbidad4tieba.hook.ui.settings.modelscore.ModelScoreForm.showCustomPostModelScoreDialog
@@ -117,6 +118,8 @@ internal object SettingsMenuController {
                     onHomeTopTab = { showHomeTopTabDialog(context, prefs) },
                     onBottomTab = { showBottomTabDialog(context, prefs) },
                     onBottomTabLiquidGlass = { BottomTabLiquidGlassDialog.show(context, prefs) },
+                    onNativeOfflineTrial = { NativeOfflineTrialActions.show(context) },
+                    onLzlStyle = { LzlStyleForm.show(context, prefs) },
                 ),
             )
 

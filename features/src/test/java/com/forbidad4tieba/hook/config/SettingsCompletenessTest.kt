@@ -137,6 +137,8 @@ class SettingsCompletenessTest {
             onAutoSignIn = {}, onReplyVisibilityProbe = {}, onDetailedLogSave = {},
             onTabCustomization = ::collect, onHomeTopTab = {}, onBottomTab = {},
             onBottomTabLiquidGlass = {},
+            onNativeOfflineTrial = {},
+            onLzlStyle = {},
         )
         SettingsMenuGroupBuilder.build(unlocked, actions).forEach { collect(it.items) }
         return rows

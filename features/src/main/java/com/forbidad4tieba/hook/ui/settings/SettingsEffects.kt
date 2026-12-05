@@ -141,14 +141,7 @@ internal object SettingsEffects {
             return UiText.Settings.SETTINGS_RESTART_SAVE_FAILED
         }
         try {
-            val manager = checkNotNull(context.getSystemService(ActivityManager::class.java))
-            val ownerUid = context.applicationInfo.uid
-            val mainPid = Process.myPid()
-            for (process in manager.runningAppProcesses.orEmpty()) {
-                if (isSettingsRestartPeer(process.processName, process.uid, process.pid, ownerUid, mainPid)) {
-                    Process.killProcess(process.pid)
-                }
-            }
+            stopSettingsRestartPeers(context)
         } catch (failure: Exception) {
             XposedCompat.logW("[SettingsMenuHook] restart settings processes failed: ${failure.message}")
             return UiText.Settings.APP_RESTART_FAILED
@@ -156,11 +149,30 @@ internal object SettingsEffects {
         return null
     }
 
+    internal fun stopSettingsRestartPeers(context: Context): Int {
+        val manager = checkNotNull(context.getSystemService(ActivityManager::class.java))
+        val ownerUid = context.applicationInfo.uid
+        val mainPid = Process.myPid()
+        var stopped = 0
+        for (process in manager.runningAppProcesses.orEmpty()) {
+            if (isSettingsRestartPeer(process.processName, process.uid, process.pid, ownerUid, mainPid)) {
+                Process.killProcess(process.pid)
+                stopped++
+            }
+        }
+        return stopped
+    }
+
     internal fun isSettingsRestartPeer(name: String, uid: Int, pid: Int, ownerUid: Int, mainPid: Int): Boolean =
         uid == ownerUid && pid > 0 && pid != mainPid && HookProcess.isTargetTiebaProcess(name) &&
             !HookProcess.isMain(name) && FeatureCatalog.shouldInstallAttachHook(name)
 
     fun restartHostApp(context: Context): Boolean {
+        runCatching {
+            stopSettingsRestartPeers(context.applicationContext ?: context)
+        }.onFailure { failure ->
+            XposedCompat.logW("[SettingsMenuHook] restart peer processes failed: ${failure.message}")
+        }
         try {
             val restartIntent = Intent().apply {
                 setClassName(Constants.TARGET_PACKAGE, StableTiebaHookPoints.MAIN_TAB_ACTIVITY_CLASS)

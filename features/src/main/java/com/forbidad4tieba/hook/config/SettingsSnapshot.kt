@@ -86,6 +86,7 @@ data class SettingsSnapshot(
     val isPostUserIdFilterEnabled: Boolean,
     val postUserIdList: Set<String>,
     val isPbTopEnterBarHidden: Boolean,
+    val lzlStyle: LzlStyle?,
 ) {
     companion object {
         /** Pre-initialization state; evaluated snapshots must supply every field explicitly. */
@@ -175,6 +176,7 @@ data class SettingsSnapshot(
             commentLevelFilter = CommentLevelFilterSettings(false, CommentFilterPreferences.DEFAULT_MINIMUM_LEVEL, false, false),
             isCommentShortcutEnabled = false,
             isPbTopEnterBarHidden = false,
+            lzlStyle = null,
         )
     }
 

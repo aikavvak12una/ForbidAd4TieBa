@@ -1,0 +1,157 @@
+package com.forbidad4tieba.hook.feature.ui
+
+import com.forbidad4tieba.hook.config.ModuleDataFiles
+import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
+import java.io.Closeable
+import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.file.Files
+import java.security.MessageDigest
+import java.util.zip.Deflater
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Portable backups share content-addressed assets. Raw databases, native payloads and paths never leave the device. */
+internal object NativeOfflineArchiveBackup {
+    private const val FORMAT = "fa4tb-backup"
+    private const val VERSION = 1
+    private const val SETTINGS = "settings.json"
+    private const val BUFFER_SIZE = 32 * 1024
+    private val threadPath = Regex("threads/([1-9][0-9]{0,23})\\.json")
+    private val blobPath = Regex("assets/blobs/([0-9a-f]{64})\\.(jpg|png|gif|webp)")
+
+    fun write(output: OutputStream, settings: String?, threadIds: List<String>, accountId: String?, load: (String) -> NativeOfflineArchiveRepository.LoadedPortableThread) {
+        require(settings != null || threadIds.isNotEmpty()) { "Empty backup selection" }
+        require(threadIds.distinct().size == threadIds.size)
+        require(threadIds.isEmpty() || accountId != null) { "Backup account unavailable" }
+        val accountIdSha256 = accountId?.let(TiebaAccountIdentity::accountIdSha256)
+        var total = 0L
+        val assets = LinkedHashMap<String, File>()
+        ZipOutputStream(output.buffered(BUFFER_SIZE)).use { zip ->
+            fun text(name: String, value: String) {
+                val bytes = value.toByteArray(Charsets.UTF_8)
+                total += bytes.size
+                require(total <= NativeOfflineArchiveTransfer.MAX_ARCHIVE_BYTES)
+                zip.putNextEntry(entry(name)); zip.write(bytes); zip.closeEntry()
+            }
+            text("manifest.json", JSONObject().put("format", FORMAT).put("version", VERSION)
+                .put("settings", settings != null).put("threads", JSONArray(threadIds))
+                .apply { accountIdSha256?.let { put("accountIdSha256", it) } }.toString())
+            settings?.let { text(SETTINGS, it) }
+            threadIds.forEach { id ->
+                require(threadPath.matches("threads/$id.json"))
+                val saved = load(id)
+                check(saved.thread.threadId == id && saved.content.coverage.canExport) { "Incomplete portable thread" }
+                val exported = NativeOfflineArchiveTransfer.export(saved, requireNotNull(accountId))
+                text("threads/$id.json", exported.model)
+                exported.paths.forEach { (file, path) -> assets.putIfAbsent(path, file) }
+                require(assets.size + threadIds.size + 2 <= NativeOfflineArchiveTransfer.MAX_ENTRIES)
+            }
+            // Image formats are already compressed; retain text compression and avoid repeating it for image bytes.
+            zip.setLevel(Deflater.NO_COMPRESSION)
+            assets.forEach { (path, file) ->
+                total += file.length()
+                require(total <= NativeOfflineArchiveTransfer.MAX_ARCHIVE_BYTES)
+                zip.putNextEntry(entry(path))
+                file.inputStream().use { it.copyTo(zip, BUFFER_SIZE) }
+                zip.closeEntry()
+            }
+        }
+    }
+
+    class Selection internal constructor(
+        private val staging: File,
+        val settings: String?,
+        private val models: Map<String, File>,
+        private val blobs: Map<String, File>,
+    ) : Closeable {
+        val threadCount: Int get() = models.size
+
+        fun validatePosts() {
+            models.forEach { (id, file) ->
+                require(NativeOfflineArchiveTransfer.prepare(JSONObject(file.readText()), blobs).threadId == id)
+            }
+        }
+
+        fun restorePosts(repository: NativeOfflineArchiveRepository, accountId: String, isCurrent: () -> Boolean) {
+            models.forEach { (_, file) ->
+                check(isCurrent()) { "Backup account changed" }
+                NativeOfflineArchiveTransfer.apply(repository, accountId,
+                    NativeOfflineArchiveTransfer.prepare(JSONObject(file.readText()), blobs), isCurrent)
+            }
+        }
+
+        override fun close() { ModuleDataFiles.delete(requireNotNull(staging.parentFile), staging.name) }
+    }
+
+    fun read(input: InputStream, stagingParent: File): Selection {
+        val staging = Files.createTempDirectory(stagingParent.toPath(), "offline-backup-").toFile()
+        try {
+            var total = 0L
+            var settings: String? = null
+            var manifest: JSONObject? = null
+            val models = LinkedHashMap<String, File>()
+            val blobs = LinkedHashMap<String, File>()
+            val seen = HashSet<String>()
+            ZipInputStream(input.buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    require(!entry.isDirectory && seen.add(entry.name) && seen.size <= NativeOfflineArchiveTransfer.MAX_ENTRIES)
+                    val thread = threadPath.matchEntire(entry.name)
+                    val blob = blobPath.matchEntire(entry.name)
+                    val limit = when {
+                        entry.name == SETTINGS -> 2L * 1024 * 1024
+                        entry.name == "manifest.json" || thread != null -> NativeOfflineArchiveTransfer.MAX_MODEL_BYTES
+                        blob != null -> NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES
+                        else -> error("Unexpected backup entry")
+                    }
+                    val file = ModuleDataFiles.resolve(staging, "entry-${seen.size}")
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var size = 0L
+                    file.outputStream().use { out ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            size += count; total += count
+                            require(size <= limit && total <= NativeOfflineArchiveTransfer.MAX_ARCHIVE_BYTES)
+                            digest.update(buffer, 0, count); out.write(buffer, 0, count)
+                        }
+                    }
+                    when {
+                        entry.name == SETTINGS -> settings = file.readText(Charsets.UTF_8)
+                        entry.name == "manifest.json" -> manifest = JSONObject(file.readText(Charsets.UTF_8))
+                        thread != null -> models[thread.groupValues[1]] = file
+                        blob != null -> {
+                            val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                            require(hash == blob.groupValues[1]) { "Backup asset digest mismatch" }
+                            file.inputStream().use {
+                                val header = ByteArray(16); val count = it.read(header)
+                                require(NativeOfflineTrialImageFiles.detectExtension(header, count, size) == blob.groupValues[2])
+                            }
+                            val named = ModuleDataFiles.resolve(staging, "${blob.groupValues[1]}.${blob.groupValues[2]}")
+                            Files.move(file.toPath(), named.toPath())
+                            blobs[entry.name] = named
+                        }
+                    }
+                    zip.closeEntry()
+                }
+            }
+            val info = requireNotNull(manifest)
+            require(info.opt("format") == FORMAT && info.opt("version") == VERSION && info.getBoolean("settings") == (settings != null))
+            val declared = info.getJSONArray("threads")
+            require(declared.length() == models.size && (0 until declared.length()).map { declared.getString(it) }.toSet() == models.keys)
+            require(settings != null || models.isNotEmpty())
+            return Selection(staging, settings, models, blobs)
+        } catch (failure: Throwable) {
+            ModuleDataFiles.delete(stagingParent, staging.name)
+            throw failure
+        }
+    }
+
+    private fun entry(name: String): ZipEntry = ZipEntry(name).apply { time = 0L }
+}

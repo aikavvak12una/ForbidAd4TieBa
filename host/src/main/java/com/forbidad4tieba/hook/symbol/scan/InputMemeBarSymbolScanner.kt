@@ -30,6 +30,11 @@ internal object InputMemeBarSymbolScanner {
         controllerClass: Class<*>,
         inputShowTypeClass: Class<*>,
         logger: ScanLogger?,
+        semanticEvidence: (Method) -> Boolean = { method ->
+            ScanDexQueries.method(method, logger)?.calls(
+                "com.baidu.tbadk.abtest.UbsABTestHelper", "isEmojiOptTest",
+            ) == true
+        },
     ): InputMemeBarScanSymbols {
         val methods = scanSubStep(
             "InputMemeBarBlockHook.Methods",
@@ -39,7 +44,7 @@ internal object InputMemeBarSymbolScanner {
             controllerClass.declaredMethods.toList()
         } ?: return InputMemeBarScanSymbols()
         val candidates = methods.filter { method ->
-            isInputMemeBarEnableMethod(method, inputShowTypeClass)
+            isInputMemeBarEnableMethod(method, inputShowTypeClass) && semanticEvidence(method)
         }
         val method = candidates.singleOrNull()
         if (method == null) {

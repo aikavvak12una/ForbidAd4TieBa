@@ -3,10 +3,18 @@ package com.forbidad4tieba.hook.ui
 import android.content.Context
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import java.lang.reflect.Method
+import java.security.MessageDigest
 import java.util.WeakHashMap
 
 internal object TiebaAccountIdentity {
     private val methodCache = WeakHashMap<ClassLoader, Method>()
+
+    fun accountIdSha256(accountId: String): String {
+        require(Regex("[1-9][0-9]{0,23}").matches(accountId))
+        return MessageDigest.getInstance("SHA-256")
+            .digest(accountId.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+    }
 
     fun currentAccountId(context: Context): String? {
         val loader = context.classLoader ?: return null

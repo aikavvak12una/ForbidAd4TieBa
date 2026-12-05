@@ -13,26 +13,16 @@ import com.forbidad4tieba.hook.config.UserSettingsReader
 import com.forbidad4tieba.hook.contracts.ModuleDataPaths
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.feature.ad.BlockCountStats
-import com.forbidad4tieba.hook.utils.ModuleDownloads
 import java.io.File
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 internal object SettingsBackup {
     const val MIME_TYPE = "application/json"
-    private val fileTime = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS", Locale.ROOT)
 
     enum class RestoreResult { APPLIED, FAILED, ROLLBACK_FAILED, REQUEST_PENDING }
 
-    fun export(context: Context): String {
-        val values = UserSettingsReader.read(ConfigManager.getPrefs(context))
-        val document = SettingsBackupDocument(BackupPreferences.collect(values), BlockCountStats.snapshot(context))
-        val text = document.encode()
-        SettingsBackupDocument.checkSize(text.toByteArray(Charsets.UTF_8).size)
-        val fileName = "FA4TB_${LocalDateTime.now().format(fileTime)}.json"
-        return ModuleDownloads.write(context, fileName, MIME_TYPE, text)
-    }
+    fun snapshot(context: Context): SettingsBackupDocument = SettingsBackupDocument(
+        BackupPreferences.collect(UserSettingsReader.read(ConfigManager.getPrefs(context))), null,
+    )
 
     fun readSelection(context: Context, uri: Uri): SettingsBackupDocument {
         require(uri.scheme == ContentResolver.SCHEME_CONTENT) { "Not a content URI" }

@@ -4,6 +4,8 @@ package com.forbidad4tieba.hook.symbol.contract
 internal object SymbolContracts {
     val all: List<SymbolContract> = listOf(
         CommentFilterContract,
+        NativeOfflineTrialContract,
+        NativeOfflineFavoriteArchiveContract,
         CommentShortcutContract,
         PerformanceContract,
         AiImageCreationContract,
@@ -50,6 +52,7 @@ internal object SymbolContracts {
         HistoryContract,
         MessageTabContract,
         LzlSortContract,
+        LzlStyleContract,
         FreeCopyContract,
         MainTabsContract,
         OriginalImageContract,

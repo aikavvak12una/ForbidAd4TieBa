@@ -359,8 +359,9 @@ object TabPreferences {
     fun serializeHomeTopTabDisabledKeys(keys: Set<String>): String = serializeHomeTopTabKeySet(keys)
 
     internal fun backupHomeTopTabDisabledKeys(settings: SettingsValues): String? {
-        if (settings.contains(KEY_HOME_TOP_TAB_DISABLED_KEYS)) return HOME_TOP_TAB_DISABLED_KEYS.read(settings)
-        val disabled = readHomeTopTabDisabledKeys(settings)
+        val publicKeys = HOME_TOP_TAB_LEGACY_MATERIAL_KEYS + HOME_TOP_TAB_LEGACY_RECOMMEND_KEYS +
+            HOME_TOP_TAB_LEGACY_LIVE_KEYS + HOME_TOP_TAB_LEGACY_FOLLOWED_KEYS
+        val disabled = readHomeTopTabDisabledKeys(settings).filterTo(LinkedHashSet()) { it in publicKeys }
         return if (disabled.isEmpty()) null else serializeHomeTopTabDisabledKeys(disabled)
     }
 

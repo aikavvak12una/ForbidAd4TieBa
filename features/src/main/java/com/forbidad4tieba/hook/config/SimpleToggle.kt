@@ -20,6 +20,11 @@ enum class SimpleToggle(
         "default_lzl_earliest", HookFeatureKey.DEFAULT_LZL_EARLIEST, false,
         UiText.Settings.DEFAULT_LZL_EARLIEST_LABEL, UiText.Settings.DEFAULT_LZL_EARLIEST_DESC,
     ),
+    ARCHIVE_THREAD_ON_FAVORITE(
+        "archive_thread_on_favorite", HookFeatureKey.ARCHIVE_THREAD_ON_FAVORITE, false,
+        UiText.NativeOfflineTrial.AUTO_ARCHIVE_ON_FAVORITE_LABEL,
+        UiText.NativeOfflineTrial.AUTO_ARCHIVE_ON_FAVORITE_DESC,
+    ),
     HIDE_RECOMMEND_SEARCH_BOX(
         "hide_recommend_search_box", HookFeatureKey.HIDE_RECOMMEND_SEARCH_BOX, false,
         UiText.Settings.HIDE_RECOMMEND_SEARCH_BOX_LABEL, UiText.Settings.HIDE_RECOMMEND_SEARCH_BOX_DESC,

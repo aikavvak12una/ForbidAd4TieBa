@@ -147,6 +147,7 @@ internal object EffectiveSettingsPolicy {
             isOpenWebLinkInSystemBrowserEnabled = featureBoolean(ExtensionPreferences.OPEN_WEB_LINK_IN_SYSTEM_BROWSER),
             isAutoRefreshDisabled = featureBoolean(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             isPbGestureFontScaleDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
+            lzlStyle = if (featureBoolean(LzlStylePreferences.ENABLED)) LzlStylePreferences.readStyle(p) else null,
             isAutoLoadMoreEnabled = featureBoolean(ExtensionPreferences.ENABLE_AUTO_LOAD_MORE),
             isFreeCopyEnabled = freeCopyEnabled,
             isFreeCopyPostBodyEnabled = freeCopyPostModes.postButtonEnabled,

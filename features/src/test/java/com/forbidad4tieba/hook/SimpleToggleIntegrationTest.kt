@@ -26,6 +26,18 @@ class SimpleToggleIntegrationTest {
         }
     }
 
+    @Test
+    fun favoriteArchiveToggleOpensTheExistingOfflineArchiveActions() {
+        val row = SettingsMenuGroupBuilder.build(false, noActions).flatMap { it.items }
+            .single { it.prefKey == SimpleToggle.ARCHIVE_THREAD_ON_FAVORITE.prefKey }
+
+        assertEquals(com.forbidad4tieba.hook.ui.UiText.Settings.ACTION_ICON_SETTINGS, row.actionIcon)
+        assertTrue(row.onActionClick != null)
+        row.onActionClick?.invoke()
+        assertEquals(1, nativeOfflineActions)
+    }
+
+    private var nativeOfflineActions = 0
     private val noActions = SettingsMenuGroupActions(
         onAdBlock = {},
         onCustomPostFilter = {},
@@ -34,6 +46,7 @@ class SimpleToggleIntegrationTest {
         onCustomPostFilterUserId = {},
         onCommentLevelFilter = {},
         onPbLikeAutoReply = {},
+        onLzlStyle = {},
         onFreeCopy = {},
         onPerformanceOptimization = {},
         onAutoSignIn = {},
@@ -43,5 +56,6 @@ class SimpleToggleIntegrationTest {
         onHomeTopTab = {},
         onBottomTab = {},
         onBottomTabLiquidGlass = {},
+        onNativeOfflineTrial = { nativeOfflineActions++ },
     )
 }

@@ -40,10 +40,14 @@ object ModelScoreSettings {
         return thresholds.joinToString("\n") { "${it.key}=${formatModelScoreThresholdValue(it.threshold)}" }
     }
 
-    internal fun backupManualThresholds(thresholds: String?, percentiles: String?): String? {
-        val automatic = parseModelScoreAutoPercentiles(percentiles)
-        if (automatic.isEmpty() || thresholds == null) return thresholds
-        return serializeModelScoreThresholds(parseModelScoreThresholds(thresholds).filterNot { it.key in automatic })
+    internal fun backupManualThresholds(thresholds: String?, percentiles: String?): String? =
+        withoutThresholds(thresholds, parseModelScoreAutoPercentiles(percentiles).keys)
+
+    internal fun withoutThresholds(thresholds: String?, excludedKeys: Set<String>): String? {
+        if (excludedKeys.isEmpty() || thresholds == null) return thresholds
+        val parsed = parseModelScoreThresholds(thresholds)
+        val retained = parsed.filterNot { it.key in excludedKeys }
+        return if (retained.size == parsed.size) thresholds else serializeModelScoreThresholds(retained)
     }
 
     fun roundModelScoreThreshold(value: Double): Double {

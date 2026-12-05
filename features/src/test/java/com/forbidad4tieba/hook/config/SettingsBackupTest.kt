@@ -11,7 +11,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsBackupTest {
-    @Test fun portableChoicesAndAggregateCountsRoundTripWithoutHostMetadata() {
+    @Test fun sensitiveTextRulesAndDynamicTabHashesAreExcludedFromNewExports() {
+        val sensitive = listOf(ReplyPreferences.PB_LIKE_AUTO_REPLY_TEXT, PostFilterPreferences.FILTER_POST_USER_ID_LIST,
+            PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST, PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS,
+            PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES, TabPreferences.HOME_TOP_TAB_FIXED_SELECTION_JSON)
+        val stored = sensitive.associate { it.key to "personal-marker" }.toMutableMap()
+        stored[TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key] = "private-dynamic-marker"
+        val encoded = SettingsBackupDocument(BackupPreferences.collect(UserSettings(stored)), null).encode()
+        sensitive.forEach { assertFalse(encoded.contains(it.key)) }
+        assertFalse(encoded.contains("personal-marker"))
+        assertFalse(encoded.contains("private-dynamic-marker"))
+        assertFalse(encoded.contains("blockCounts"))
+    }
+    @Test fun portableChoicesExcludeLocalConfirmationAndHostMetadataWhileLegacyCountsRemainReadable() {
         val unlock = AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key
         val warning = RemoteEnvironmentState.ENVIRONMENT_WARNING_ACKNOWLEDGED.key
         val remoteLock = RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key
@@ -28,8 +40,8 @@ class SettingsBackupTest {
         val decoded = SettingsBackupDocument.read(encoded.byteInputStream(Charsets.UTF_8))
 
         assertEquals(portable, decoded.settings)
-        assertEquals(true, decoded.settings[unlock])
-        assertEquals(true, decoded.settings[warning])
+        assertFalse(unlock in decoded.settings)
+        assertFalse(warning in decoded.settings)
         assertEquals(counts, decoded.blockCounts)
         assertFalse(encoded.contains(remoteLock))
         assertFalse(encoded.contains("user_settings_version_code"))
@@ -59,9 +71,47 @@ class SettingsBackupTest {
         val exported = BackupPreferences.collect(UserSettings(stored))
         val imported = SettingsBackupDocument.decode(SettingsBackupDocument(stored, null).encode()).settings
 
-        assertEquals("manual=0.25", exported[thresholds])
+        assertFalse(thresholds in exported)
+        assertFalse(percentiles in exported)
         assertEquals("manual=0.25", imported[thresholds])
         assertEquals("automatic=10", imported[percentiles])
+    }
+
+    @Test fun percentileOnlyRestoreInvalidatesChangedThresholdsAndRollsBackBothValues() {
+        val thresholds = PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS.key
+        val percentiles = PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES.key
+        val original = mapOf(
+            thresholds to "manual=0.25\nremoved=0.9\nchanged=0.8\nunchanged=0.7\nadded=0.6",
+            percentiles to "removed=5\nchanged=5\nunchanged=5",
+        )
+        val stored = TestPreferences(
+            original.toMutableMap(), readMethods = setOf("getAll"),
+            editorMethods = setOf("putString", "remove", "commit"),
+        )
+        val updated = "changed=10\nunchanged=5\nadded=15"
+        val document = SettingsBackupDocument.decode(SettingsBackupDocument(mapOf(percentiles to updated), null).encode())
+        val (replacement, previous) = BackupPreferences.prepareReplace(stored.prefs, document.settings)
+
+        assertTrue(replacement.commit())
+        assertEquals(mapOf(thresholds to "manual=0.25\nunchanged=0.7", percentiles to updated), stored.values)
+        assertTrue(previous.commit())
+        assertEquals(original, stored.values)
+    }
+
+    @Test fun manualThresholdOnlyRestoreDoesNotInstallAValueForALocalAutomaticRule() {
+        val thresholds = PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS.key
+        val percentiles = PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES.key
+        val stored = TestPreferences(
+            mutableMapOf(thresholds to "old=0.3\nautomatic=0.7", percentiles to "automatic=10"),
+            readMethods = setOf("getAll"), editorMethods = setOf("putString", "remove", "commit"),
+        )
+        val document = SettingsBackupDocument.decode(
+            SettingsBackupDocument(mapOf(thresholds to "manual=0.25\nautomatic=0.9"), null).encode(),
+        )
+        val (replacement, _) = BackupPreferences.prepareReplace(stored.prefs, document.settings)
+
+        assertTrue(replacement.commit())
+        assertEquals(mapOf(thresholds to "manual=0.25", percentiles to "automatic=10"), stored.values)
     }
 
     @Test fun importIgnoresUnknownKeysAndOnlyOverwritesSettingsRepresentedInTheBackup() {

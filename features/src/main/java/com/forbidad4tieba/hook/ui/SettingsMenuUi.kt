@@ -1,6 +1,7 @@
 package com.forbidad4tieba.hook.ui
 
 import android.app.AlertDialog
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -22,7 +23,9 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
+import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.widget.AbsListView
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -53,6 +56,7 @@ internal const val SETTINGS_DESC_TOP_PADDING_DP = 3f
 internal const val SETTINGS_DESC_RIGHT_PADDING_DP = 14f
 
 private const val SETTINGS_BRAND_TAG_VIEW_TAG = "settings_brand_tag"
+private const val SETTINGS_SCROLL_FADE_DP = 20f
 
 internal fun settingsDialogPadding(density: Float): Int {
     return (SETTINGS_DIALOG_PADDING_DP * density).toInt()
@@ -192,17 +196,24 @@ internal fun AlertDialog.Builder.setSettingsTitle(
     return setCustomTitle(createSettingsDialogTitleView(context, title))
 }
 
-internal fun AlertDialog.showSettingsDialog(density: Float) {
+internal fun Dialog.showSettingsDialog(density: Float, fullScreen: Boolean = false) {
     // Inflate the panels before styling so the first layout uses the final geometry.
     create()
     window?.let { window ->
         window.setWindowAnimations(0)
-        applyUnifiedDialogCardStyle(window, density)
-        clearSystemDialogCustomPanelPadding(window)
-        applyStableDialogWindowLayout(window, density)
+        if (fullScreen) {
+            window.setBackgroundDrawableResource(android.R.color.transparent)
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        } else {
+            applyUnifiedDialogCardStyle(window, density)
+            clearSystemDialogCustomPanelPadding(window)
+            applyStableDialogWindowLayout(window, density)
+            applySettingsScrollHints(window.decorView, (SETTINGS_SCROLL_FADE_DP * density).toInt().coerceAtLeast(1))
+        }
         window.decorView.alpha = 0f
     }
     show()
+    if (fullScreen) window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
     window?.decorView?.let { decor ->
         // Keep the first frame transparent until the existing OnShow setup has run.
         decor.post {
@@ -216,6 +227,24 @@ internal fun AlertDialog.showSettingsDialog(density: Float) {
                     .setInterpolator(DecelerateInterpolator(1.2f))
                     .start()
             }
+        }
+    }
+}
+
+private fun applySettingsScrollHints(view: View, fadeLength: Int) {
+    if (view is ScrollView || view is AbsListView) {
+        // The platform also uses a ScrollView for dialog actions; keep those clear.
+        if (view.findViewById<View>(android.R.id.button1) != null ||
+            view.findViewById<View>(android.R.id.button2) != null ||
+            view.findViewById<View>(android.R.id.button3) != null
+        ) return
+        view.isVerticalFadingEdgeEnabled = true
+        view.setFadingEdgeLength(fadeLength)
+        if (view is AbsListView) view.cacheColorHint = Color.TRANSPARENT
+    }
+    if (view is ViewGroup) {
+        for (index in 0 until view.childCount) {
+            applySettingsScrollHints(view.getChildAt(index), fadeLength)
         }
     }
 }
