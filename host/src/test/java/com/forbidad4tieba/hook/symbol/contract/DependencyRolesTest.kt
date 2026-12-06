@@ -8,7 +8,7 @@ import org.junit.Test
 
 class DependencyRolesTest {
     private val customRequired = listOf("feedTemplateKeyMethod", "feedTemplatePayloadMethod", "feedTemplateLoadMoreMethod",
-        "feedCardDataListField", "feedCardBindMethodSpec")
+        "feedCustomPostAdapterClass", "feedCardDataListField", "feedCardBindMethodSpec")
     private val customOptional = listOf("feedHeadParamsField", "feedCardSchemaGetterSpec",
         "feedRecommendCardNestedDataMethod", "feedRecommendCardNestedDataListField")
     private val loadMore = listOf("autoLoadMoreConfigClass", "autoLoadMoreConfigMethod",

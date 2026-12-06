@@ -68,6 +68,8 @@ internal object SymbolContracts {
         require(keys.size == keys.distinct().size) { "A cached symbol has multiple owners" }
     }
 
-    fun featuresForPoint(name: String): List<String> = all.flatMap { it.pointOwners }
-        .filter { it.matches(name) }.maxByOrNull { it.pattern.length }?.features.orEmpty()
+    private val pointOwners = all.flatMap { it.pointOwners }.sortedByDescending { it.pattern.length }
+
+    fun featuresForPoint(name: String): List<String> = pointOwners
+        .firstOrNull { it.matches(name) }?.features.orEmpty()
 }

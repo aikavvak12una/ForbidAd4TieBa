@@ -41,6 +41,37 @@ class FeedFilterWorkScopeTest {
     }
 
     @Test
+    fun headOnlyRulesStopAfterTheFirstRelevantHead() {
+        val first = Head(mapOf("unrelated" to "123"))
+        val accepted = Head(mapOf("user_id" to "999"))
+        val components = object : AbstractList<Any>() {
+            override val size = 1000
+            override fun get(index: Int): Any = when (index) {
+                0 -> first
+                1 -> accepted
+                else -> error("Head-only rules must not traverse the unused tail")
+            }
+        }
+        val input = listOf(TemplateItem("feed_card", Data(components)))
+        val settings = SettingsSnapshot.bootstrap().copy(
+            isCustomPostFilterEnabled = true, isPostUserIdFilterEnabled = true, postUserIdList = setOf("123"),
+        )
+        assertSame(input, filter(input, settings))
+    }
+
+    @Test
+    fun templateRulesStillInspectComponentsAfterAValidHead() {
+        val input = listOf(TemplateItem("feed_card", Data(listOf(
+            Component("feed_head", mapOf("user_id" to "999")), Component("card_vote", emptyMap()),
+        ))))
+        val settings = SettingsSnapshot.bootstrap().copy(
+            isCustomPostFilterEnabled = true, isPostUserIdFilterEnabled = true, postUserIdList = setOf("123"),
+            isPostVoteFilterEnabled = true,
+        )
+        assertTrue(filter(input, settings).isEmpty())
+    }
+
+    @Test
     fun unavailableOptionalTargetDisablesOnlyItsRules() {
         val settings = SettingsSnapshot.bootstrap().copy(
             isCustomPostFilterEnabled = true,

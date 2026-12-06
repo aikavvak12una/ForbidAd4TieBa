@@ -249,6 +249,7 @@ data class FeedAdSymbols(
     val loadMoreMethod: Method?,
     val templateKeyMethod: Method,
     val customPostFilter: CustomPostCardFilterSymbols?,
+    val customPostAdapterClass: Class<*>?,
 )
 
 data class FeedInfoLogSymbols(

@@ -137,6 +137,7 @@ object CustomPostCardBlockHook {
             if (headCandidate && key == FEED_HEAD_TEMPLATE_KEY) {
                 val params = read(headParamsField, item) as? Map<*, *>
                 headParams = params?.takeIf { looksLikeFeedHeadParams(it, rules) }
+                if (headParams != null && !templateKeyRuleEnabled) break
             }
             if (templateKeyRuleEnabled) {
                 val decision = CustomPostFilterMatcher.decideByTemplateKey(key, rules)

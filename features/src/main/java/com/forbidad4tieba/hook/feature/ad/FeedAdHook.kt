@@ -2,7 +2,6 @@ package com.forbidad4tieba.hook.feature.ad
 
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.symbol.model.FeedAdSymbols
-import com.forbidad4tieba.hook.symbol.model.CustomPostCardFilterSymbols
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.InstallOutcome
 import com.forbidad4tieba.hook.InstallState
@@ -16,18 +15,6 @@ object FeedAdHook {
         OwnedHookSet<Method, XposedInterface.HookHandle> { it.unhook() }
     }
     internal fun hook(targets: FeedAdSymbols): InstallOutcome {
-        return hookTemplateAdapterSetList(
-            targets = targets,
-            templateKeyMethod = targets.templateKeyMethod,
-            customPostFilter = targets.customPostFilter,
-        )
-    }
-
-    private fun hookTemplateAdapterSetList(
-        targets: FeedAdSymbols,
-        templateKeyMethod: Method,
-        customPostFilter: CustomPostCardFilterSymbols?,
-    ): InstallOutcome {
         val mod = XposedCompat.module ?: return InstallOutcome.skipped("module unavailable")
         val methods = listOfNotNull(targets.setListMethod, targets.loadMoreMethod).distinct()
         val before = installedMethods.size()
@@ -38,7 +25,7 @@ object FeedAdHook {
                     RuntimeHooks.builder(mod, method, "FeedAdHook", "hookTemplateAdapterSetList:method").intercept { chain ->
                         val list = chain.args.firstOrNull() as? List<*>
                         if (list != null) {
-                            val filtered = filterList(list, templateKeyMethod, customPostFilter, method.name)
+                            val filtered = filterList(list, targets, chain.thisObject, method.name)
                             if (filtered !== list) return@intercept chain.proceed(arrayOf<Any?>(filtered))
                         }
                         chain.proceed()
@@ -60,14 +47,15 @@ object FeedAdHook {
 
     internal fun filterList(
         list: List<*>,
-        templateKeyMethod: Method,
-        customPostFilter: CustomPostCardFilterSymbols?,
+        targets: FeedAdSymbols,
+        adapter: Any?,
         methodName: String,
     ): List<*> {
         val settings = ConfigManager.snapshot()
         val blockFeedAds = settings.isFeedAdBlockEnabled
         val blockRecommendBanner = settings.isStrategyAdBlockEnabled
         val rules = settings.customPostRules
+        val customPostFilter = targets.customPostFilter?.takeIf { targets.customPostAdapterClass?.isInstance(adapter) == true }
         if (customPostFilter != null && rules != null) {
             return CustomPostCardBlockHook.filterList(
                 list = list,
@@ -82,7 +70,7 @@ object FeedAdHook {
             )
         }
         if (!blockFeedAds && !blockRecommendBanner) return list
-        val filtered = filterItems(list, templateKeyMethod, blockFeedAds, blockRecommendBanner)
+        val filtered = filterItems(list, targets.templateKeyMethod, blockFeedAds, blockRecommendBanner)
         if (filtered !== list) {
             XposedCompat.logD {
                 "[FeedAdHook] > $methodName filtered: ${list.size} -> ${filtered.size}"

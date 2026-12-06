@@ -37,6 +37,16 @@ class SymbolContractCompletenessTest {
         assertEquals(lists, HookSymbols.fromJson(lists.toJson()))
     }
 
+    @Test fun navigationPointFailuresKeepTheirSpecificFeatureOwners() {
+        val navigation = listOf(HookFeatureKey.OPEN_WEB_LINK_IN_SYSTEM_BROWSER,
+            HookFeatureKey.ENABLE_COMMENT_AVATAR_DIRECT_PROFILE)
+        assertEquals(navigation, SymbolContracts.featuresForPoint("PlainUrlDirectBrowserHook.Direct"))
+        assertEquals(navigation, SymbolContracts.featuresForPoint("PlainUrlDirectBrowserHook.Message"))
+        assertEquals(listOf(HookFeatureKey.OPEN_WEB_LINK_IN_SYSTEM_BROWSER),
+            SymbolContracts.featuresForPoint("PlainUrlDirectBrowserHook.BrowserHelper"))
+        assertTrue(SymbolContracts.featuresForPoint("PlainUrlDirectBrowserHookish").isEmpty())
+    }
+
 @Test fun failedRestorationDoesNotEscapeTheOwningContract() {
         val symbols = buildHookSymbols {
             this[InputMemeBarContract.inputMemeBarControllerClass] = "fixture.BrokenController"

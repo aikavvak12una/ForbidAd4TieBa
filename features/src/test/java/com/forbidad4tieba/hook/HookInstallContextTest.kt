@@ -74,6 +74,23 @@ class HookInstallContextTest {
     }
 
     @Test
+    fun emptyCustomRulesDoNotPlanFeedHooksWhileScoreObservationAndAdsRemainUsable() {
+        val symbols = cachedSymbols {
+            for (key in listOf("feedTemplateKeyMethod", "feedTemplatePayloadMethod", "feedTemplateLoadMoreMethod",
+                "feedCustomPostAdapterClass", "feedCardDataListField", "feedCardBindMethodSpec")) this[key] = "fixture"
+        }
+        val empty = SettingsSnapshot.bootstrap().copy(isCustomPostFilterEnabled = true)
+        fun entries(settings: SettingsSnapshot) = FeatureCatalog.symbolPlan(Constants.TARGET_PACKAGE, symbols, settings)
+            .entries.filter { it.id == "FeedAdHook" }
+        assertTrue(entries(empty).isEmpty())
+        assertTrue(entries(empty.copy(isPostUserIdFilterEnabled = true)).isEmpty())
+        assertTrue(entries(empty.copy(isPostForumKeywordFilterEnabled = true)).isEmpty())
+        assertEquals(1, entries(empty.copy(isPostModelScoreFilterEnabled = true)).size)
+        assertEquals(1, entries(empty.copy(isPostVoteFilterEnabled = true)).size)
+        assertEquals(1, entries(empty.copy(isFeedAdBlockEnabled = true)).size)
+    }
+
+    @Test
     fun commentShortcutRequiresItsFilterPrerequisiteWhileTheFilterRemainsUsableAlone() {
         val filterFields = listOf(
             "commentFilterPageNative",

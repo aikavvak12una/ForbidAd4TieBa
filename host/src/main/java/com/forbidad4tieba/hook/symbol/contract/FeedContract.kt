@@ -29,6 +29,7 @@ import java.lang.reflect.Modifier
 object FeedContract : SymbolContract("Feed") {
     internal override val candidateClasses = listOf(
         "com.baidu.tieba.feed.list.FeedTemplateAdapter",
+        StableTiebaHookPoints.HOME_TEMPLATE_ADAPTER_CLASS,
         "com.baidu.tieba.feed.card.FeedCardView",
         "com.baidu.tieba.feed.component.uistate.CardHeadUiState",
     )
@@ -36,6 +37,7 @@ object FeedContract : SymbolContract("Feed") {
     val feedTemplateKeyMethod = text("feedTemplateKeyMethod")
     val feedTemplatePayloadMethod = text("feedTemplatePayloadMethod")
     val feedTemplateLoadMoreMethod = text("feedTemplateLoadMoreMethod")
+    val feedCustomPostAdapterClass = text("feedCustomPostAdapterClass")
     val feedCardBindMethod = text("feedCardBindMethod")
     val feedCardBindMethodSpec = text("feedCardBindMethodSpec")
     val feedCardDataListField = text("feedCardDataListField")
@@ -47,7 +49,8 @@ object FeedContract : SymbolContract("Feed") {
     private val templateKey = SymbolDependencies(feedTemplateKeyMethod)
     private val payload = SymbolDependencies(feedTemplatePayloadMethod)
     private val loadMore = SymbolDependencies(feedTemplateLoadMoreMethod)
-    private val customRequired = templateKey + payload + loadMore + SymbolDependencies(feedCardDataListField, feedCardBindMethodSpec)
+    private val customScope = SymbolDependencies(feedCustomPostAdapterClass)
+    private val customRequired = templateKey + payload + loadMore + customScope + SymbolDependencies(feedCardDataListField, feedCardBindMethodSpec)
     private val headParams = SymbolDependencies(feedHeadParamsField)
     private val topicSchema = SymbolDependencies(feedCardSchemaGetterSpec)
     private val recommendCard = SymbolDependencies(feedRecommendCardNestedDataMethod, feedRecommendCardNestedDataListField)
@@ -100,6 +103,9 @@ object FeedContract : SymbolContract("Feed") {
         output[FeedContract.feedTemplateKeyMethod] = feedTemplateScan.keyMethod
         output[FeedContract.feedTemplatePayloadMethod] = feedTemplateScan.payloadMethod
         output[FeedContract.feedTemplateLoadMoreMethod] = feedTemplateScan.loadMoreMethod
+        output[feedCustomPostAdapterClass] = runScanStep("CustomPostCardBlockHook.Scope", logger, scanErrors, null) {
+            FeedTargetRestoration.customPostAdapter(cl, StableTiebaHookPoints.HOME_TEMPLATE_ADAPTER_CLASS)?.name
+        }
         output[FeedContract.feedCardBindMethod] = feedCardScan.bindMethod
         output[FeedContract.feedCardBindMethodSpec] = feedCardBindMethodSpec
         output[FeedContract.feedCardDataListField] = feedCardScan.dataListField
@@ -140,7 +146,10 @@ object FeedContract : SymbolContract("Feed") {
             }
 
             val loadMoreMethod = resolveFeedLoadMoreMethod(cl, resolvedSymbols)
-            val customPostFilter = if (includeCustomPostFilter) {
+            val customPostAdapterClass = if (includeCustomPostFilter) {
+                FeedTargetRestoration.customPostAdapter(cl, resolvedSymbols[feedCustomPostAdapterClass])
+            } else null
+            val customPostFilter = if (customPostAdapterClass != null) {
                 runCatching { resolveCustomPostCardFilterSymbols(cl, resolvedSymbols, templateKeyMethod) }
                     .onFailure { Diagnostics.log("[CustomPostCardBlockHook] targets invalid: ${it.message}") }
                     .getOrNull().also {
@@ -154,6 +163,7 @@ object FeedContract : SymbolContract("Feed") {
                 loadMoreMethod = loadMoreMethod,
                 templateKeyMethod = templateKeyMethod,
                 customPostFilter = customPostFilter,
+                customPostAdapterClass = customPostAdapterClass,
             )
         } catch (t: Throwable) {
             Diagnostics.log("[FeedAdHook] symbol resolve FAILED: ${t.message}")
@@ -290,8 +300,13 @@ object FeedContract : SymbolContract("Feed") {
             loadMore.checks(symbols),
         )
         add(
+            "CustomPostCardBlockHook.Scope",
+            "Home adapter ${symbols[feedCustomPostAdapterClass]}",
+            customScope.checks(symbols),
+        )
+        add(
             "CustomPostCardBlockHook",
-            "com.baidu.tieba.feed.list.TemplateAdapter.setList / FeedTemplateAdapter.${symbols[FeedContract.feedTemplateLoadMoreMethod]}",
+            "${symbols[feedCustomPostAdapterClass]}.setList / FeedTemplateAdapter.${symbols[FeedContract.feedTemplateLoadMoreMethod]}",
             customRequired.checks(symbols),
         )
         add(
@@ -324,6 +339,8 @@ object FeedContract : SymbolContract("Feed") {
     )
 
     internal override fun isCacheValid(symbols: HookSymbols, cl: ClassLoader): Boolean {
+        if (!symbols[feedCustomPostAdapterClass].isNullOrBlank() &&
+            FeedTargetRestoration.customPostAdapter(cl, symbols[feedCustomPostAdapterClass]) == null) return false
         if (!symbols[feedTemplateKeyMethod].isNullOrBlank()) {
             val key = FeedTargetRestoration.templateKey(cl, symbols[feedTemplateKeyMethod]) ?: return false
             if (!symbols[feedTemplatePayloadMethod].isNullOrBlank() &&

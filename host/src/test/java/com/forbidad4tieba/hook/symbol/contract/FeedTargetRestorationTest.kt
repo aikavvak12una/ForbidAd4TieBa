@@ -1,9 +1,32 @@
 package com.forbidad4tieba.hook.symbol.contract
 
+import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
+import com.forbidad4tieba.hook.symbol.model.HookFeatureState
+import com.forbidad4tieba.hook.symbol.model.buildHookSymbols
 import org.junit.Assert.*
 import org.junit.Test
 
 class FeedTargetRestorationTest {
+    @Test fun missingHomeScopeDisablesCustomRulesWithoutChangingTheAdCapability() {
+        val symbols = buildHookSymbols {
+            this[FeedContract.feedTemplateKeyMethod] = "key"
+            this[FeedContract.feedTemplatePayloadMethod] = "payload"
+            this[FeedContract.feedTemplateLoadMoreMethod] = "append"
+            this[FeedContract.feedCardDataListField] = "items"
+            this[FeedContract.feedCardBindMethodSpec] = "bind"
+        }
+        val custom = FeedContract.capabilities(symbols).getValue(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)
+        assertEquals(HookFeatureState.DISABLED, custom.state)
+        assertEquals(listOf(FeedContract.feedCustomPostAdapterClass.cacheKey), custom.missingCritical)
+        assertTrue(FeedContract.templateAdapterCapability(symbols).isSupported())
+    }
+
+    @Test fun cachedScopeCannotBeReplacedWithAnUnrelatedClass() {
+        val symbols = buildHookSymbols { this[FeedContract.feedCustomPostAdapterClass] = "java.lang.String" }
+        assertNull(FeedTargetRestoration.customPostAdapter(javaClass.classLoader, "java.lang.String"))
+        assertFalse(FeedContract.isCacheValid(symbols, javaClass.classLoader))
+    }
+
     @Test fun payloadRequiresTheCachedInterfaceMemberAndAnObjectReturn() {
         val key = Template::class.java.getMethod("key")
         assertEquals(Template::class.java.getMethod("payload"), FeedTargetRestoration.payload(key, "payload"))

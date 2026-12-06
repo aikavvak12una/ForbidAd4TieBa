@@ -32,5 +32,5 @@ internal fun HookInstallContext.canInstallFeedListAdBlock(settings: SettingsSnap
 }
 
 internal fun HookInstallContext.canInstallCustomPostFilter(settings: SettingsSnapshot): Boolean {
-    return settings.isCustomPostFilterEnabled && available(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)
+    return settings.customPostRules != null && available(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)
 }
