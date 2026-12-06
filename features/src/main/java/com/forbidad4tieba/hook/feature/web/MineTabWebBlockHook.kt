@@ -240,6 +240,6 @@ object MineTabWebBlockHook {
     }
 
     private fun isMineTabUrl(url: String?): Boolean {
-        return !url.isNullOrBlank() && url.contains(MINE_TAB_PATH, ignoreCase = true)
+        return isWebPageUrl(url, MINE_TAB_PATH, alternatePath = "$MINE_TAB_PATH/hybrid")
     }
 }

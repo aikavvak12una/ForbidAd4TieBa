@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 3. URL 是关注页，并带有顶部 tab 标记 `tbhook_from_home_top_tab=1`。
  */
 object FollowedTabWebHook {
-    private const val FOLLOWED_PAGE_PATH = "/hybrid-usergrow-base/myfollowed/hybrid"
+    private const val FOLLOWED_PAGE_PATH = "/mo/q/hybrid-usergrow-base/myfollowed/hybrid"
     private const val HOME_TOP_SCOPE_MARKER = "tbhook_from_home_top_tab=1"
 
     private const val JS_INJECT_TRY_1_DELAY_MS = 80L
@@ -292,15 +292,7 @@ object FollowedTabWebHook {
     }
 
     private fun isScopedFollowedUrl(normalizedUrl: String): Boolean {
-        return isFollowedPageUrl(normalizedUrl) && hasHomeTopScopeMarker(normalizedUrl)
-    }
-
-    private fun isFollowedPageUrl(normalizedUrl: String): Boolean {
-        return normalizedUrl.contains(FOLLOWED_PAGE_PATH)
-    }
-
-    private fun hasHomeTopScopeMarker(normalizedUrl: String): Boolean {
-        return normalizedUrl.contains(HOME_TOP_SCOPE_MARKER)
+        return isWebPageUrl(normalizedUrl, FOLLOWED_PAGE_PATH, HOME_TOP_SCOPE_MARKER)
     }
 
     private fun normalizeUrl(url: String?): String? {

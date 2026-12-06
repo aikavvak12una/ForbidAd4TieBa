@@ -270,8 +270,7 @@ object HomeSideBarWebBlockHook {
     }
 
     private fun isSideBarUrl(url: String?): Boolean {
-        val normalizedUrl = normalizeUrl(url) ?: return false
-        return normalizedUrl.contains(SIDE_BAR_PATH)
+        return isWebPageUrl(url, SIDE_BAR_PATH, alternatePath = "$SIDE_BAR_PATH/hybrid")
     }
 
     private fun normalizeUrl(url: String?): String? {
