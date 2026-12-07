@@ -26,6 +26,7 @@ internal class BannerRefreshGuard(
             return result
         } finally {
             targets.remove(target)
+            if (targets.isEmpty()) active.remove()
         }
     }
 }

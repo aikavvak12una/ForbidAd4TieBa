@@ -2,23 +2,17 @@ package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import android.app.Activity
-import android.app.AlertDialog
-import android.text.InputType
 import android.view.View
 import android.view.ViewGroup
-import android.widget.EditText
-import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.symbol.model.HistorySearchSymbols
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.ui.CollectionSearchDialog
 import com.forbidad4tieba.hook.utils.NavBarSearchButton
-import com.forbidad4tieba.hook.ui.UiStyle
 import com.forbidad4tieba.hook.ui.UiText
-import com.forbidad4tieba.hook.ui.dialogThemeFor
-import com.forbidad4tieba.hook.ui.showSettingsDialog
-import com.forbidad4tieba.hook.utils.ClearableInputRow
+import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.ArrayList
@@ -36,7 +30,7 @@ object HistorySearchHook {
     private val MULTI_SPACE_REGEX = Regex("\\s+")
 
     private data class ActivityState(
-        var buttonView: View? = null,
+        var buttonView: WeakReference<View>? = null,
         var allItems: ArrayList<Any> = ArrayList(),
         var query: String = "",
         var active: Boolean = false,
@@ -161,7 +155,7 @@ object HistorySearchHook {
     private fun ensureSearchButton(activity: Activity) {
         if (!isActivityAlive(activity)) return
         val state = ensureState(activity)
-        if (state.buttonView?.parent != null) return
+        if (state.buttonView?.get()?.parent != null) return
 
         val navigationBar = resolveNavigationBar(activity) ?: return
         val alignRight = NavBarSearchButton.resolveNavigationRightAlign(navigationBar.javaClass.classLoader) ?: return
@@ -175,7 +169,7 @@ object HistorySearchHook {
 
         try {
             addMethod.invoke(navigationBar, alignRight, button, null)
-            state.buttonView = button
+            state.buttonView = WeakReference(button)
             updateSearchButtonVisual(activity)
             NavBarSearchButton.scheduleReposition(button) {
                 runCatching { placeSearchButtonLeftOfClearButton(button, navigationBar) }
@@ -242,8 +236,12 @@ object HistorySearchHook {
     private fun onSearchButtonClick(activity: Activity) {
         if (!isActivityAlive(activity)) return
         val state = ensureState(activity)
-        showSearchDialog(
+        CollectionSearchDialog.showInputDialog(
             activity = activity,
+            title = UiText.HistorySearch.DIALOG_TITLE,
+            hint = UiText.HistorySearch.DIALOG_HINT,
+            clearSymbol = UiText.HistorySearch.INPUT_CLEAR_SYMBOL,
+            positiveLabel = UiText.HistorySearch.DIALOG_ACTION_SEARCH,
             currentQuery = state.query,
             onSearch = { query ->
                 if (query.isBlank()) {
@@ -256,81 +254,6 @@ object HistorySearchHook {
                 clearFilter(activity, fromUser = true)
             },
         )
-    }
-
-    private fun showSearchDialog(
-        activity: Activity,
-        currentQuery: String,
-        onSearch: (String) -> Unit,
-        onClear: () -> Unit,
-    ) {
-        val density = activity.resources.displayMetrics.density
-        val tokens = UiStyle.tokens(activity)
-        val hPad = (24 * density).toInt()
-        val vPad = (10 * density).toInt()
-        val input = EditText(activity).apply {
-            hint = UiText.HistorySearch.DIALOG_HINT
-            inputType = InputType.TYPE_CLASS_TEXT
-            setSingleLine(true)
-            setText(currentQuery)
-            setSelection(text?.length ?: 0)
-            setPadding(0, vPad, 0, vPad)
-            textSize = 14.5f
-            setTextColor(tokens.textPrimary)
-            setHintTextColor(tokens.textMuted)
-            background = null
-        }
-        val inputRow = ClearableInputRow.create(
-            activity = activity,
-            input = input,
-            initialText = currentQuery,
-            clearSymbol = UiText.HistorySearch.INPUT_CLEAR_SYMBOL,
-            verticalPadding = vPad,
-            onClear = onClear
-        )
-        val underline = View(activity).apply {
-            setBackgroundColor(tokens.accent)
-            alpha = 0.72f
-        }
-        input.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
-            underline.alpha = if (hasFocus) 1.0f else 0.72f
-        }
-        val inputContainer = LinearLayout(activity).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(hPad, (8 * density).toInt(), hPad, (4 * density).toInt())
-            addView(
-                inputRow,
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            )
-            addView(
-                underline,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    (2.0f * density).toInt().coerceAtLeast(1)
-                ).apply { topMargin = (2 * density).toInt() }
-            )
-        }
-
-        val dialog = AlertDialog.Builder(activity, dialogThemeFor(activity))
-            .setTitle(UiText.HistorySearch.DIALOG_TITLE)
-            .setView(inputContainer)
-            .setPositiveButton(UiText.HistorySearch.DIALOG_ACTION_SEARCH) { _, _ ->
-                onSearch(input.text?.toString().orEmpty().trim())
-            }
-            .setNegativeButton(UiText.Settings.BUTTON_CANCEL, null)
-            .create()
-
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
-                isAllCaps = false
-                setTextColor(tokens.accent)
-            }
-            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
-                isAllCaps = false
-                setTextColor(tokens.textSecondary)
-            }
-        }
-        dialog.showSettingsDialog(density)
     }
 
     private fun applyFilter(activity: Activity, query: String, fromUser: Boolean) {
@@ -430,7 +353,7 @@ object HistorySearchHook {
 
     private fun updateSearchButtonVisual(activity: Activity?) {
         val host = activity ?: return
-        val button = sStates[host]?.buttonView ?: return
+        val button = sStates[host]?.buttonView?.get() ?: return
         val active = sStates[host]?.active == true && sStates[host]?.query?.isNotBlank() == true
         button.alpha = if (active) 1.0f else 0.85f
     }

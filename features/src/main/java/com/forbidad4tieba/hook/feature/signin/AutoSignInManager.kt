@@ -12,9 +12,9 @@ import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.ui.AutoSignInResultDialog
 import com.forbidad4tieba.hook.ui.UiText
 import java.lang.ref.WeakReference
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
@@ -23,7 +23,7 @@ object AutoSignInManager {
     private const val COOKIE_URL = "https://tieba.baidu.com"
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val running = AtomicBoolean(false)
-    private val persistenceBlocked = mutableSetOf<String>()
+    private val persistenceBlocked = ConcurrentHashMap.newKeySet<String>()
 
     fun tryAutoSignIn(context: Context, force: Boolean = false) {
         val app = context.applicationContext
@@ -130,7 +130,7 @@ object AutoSignInManager {
         return false
     }
 
-    private fun currentDay() = SimpleDateFormat("yyyyMMdd", Locale.ROOT).format(Date())
+    private fun currentDay() = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
 
     private fun pause(duration: Long): Boolean = try {
         Thread.sleep(duration)

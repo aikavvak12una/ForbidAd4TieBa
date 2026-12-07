@@ -7,15 +7,12 @@ import com.forbidad4tieba.hook.symbol.contract.CapabilityPolicy.statusFromMissin
 import com.forbidad4tieba.hook.symbol.contract.RestoredMembers.resolveMethodByCachedSpec
 import com.forbidad4tieba.hook.symbol.model.CustomPostCardFilterSymbols
 import com.forbidad4tieba.hook.symbol.model.FeedAdSymbols
-import com.forbidad4tieba.hook.symbol.model.FeedCardScanSymbols
 import com.forbidad4tieba.hook.symbol.model.FeedInfoLogSchema
 import com.forbidad4tieba.hook.symbol.model.FeedInfoLogSymbols
-import com.forbidad4tieba.hook.symbol.model.FeedTemplateScanSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.RecommendCardNestedDataScanSymbols
 import com.forbidad4tieba.hook.symbol.scan.FeedCardSchemaSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.FeedCardSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.FeedTemplateSymbolScanner
@@ -27,13 +24,6 @@ import java.lang.reflect.Modifier
 
 /** Owns the cached descriptors and host rules for this capability. */
 object FeedContract : SymbolContract("Feed") {
-    internal override val candidateClasses = listOf(
-        "com.baidu.tieba.feed.list.FeedTemplateAdapter",
-        StableTiebaHookPoints.HOME_TEMPLATE_ADAPTER_CLASS,
-        "com.baidu.tieba.feed.card.FeedCardView",
-        "com.baidu.tieba.feed.component.uistate.CardHeadUiState",
-    )
-
     val feedTemplateKeyMethod = text("feedTemplateKeyMethod")
     val feedTemplatePayloadMethod = text("feedTemplatePayloadMethod")
     val feedTemplateLoadMoreMethod = text("feedTemplateLoadMoreMethod")
@@ -57,62 +47,25 @@ object FeedContract : SymbolContract("Feed") {
     private val customOptional = headParams + topicSchema + recommendCard
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val feedTemplateScan = runScanStep(
-            "FeedTemplateHook",
-            logger,
-            scanErrors,
-            FeedTemplateScanSymbols(),
-        ) {
-            FeedTemplateSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+        runScanInto("FeedTemplateHook", output) { staged ->
+            FeedTemplateSymbolScanner.scan(cl, logger, staged)
         }
-
-        val feedCardScan = runScanStep(
-            "FeedInfoLogHook.Bind",
-            logger,
-            scanErrors,
-            FeedCardScanSymbols(),
-        ) {
-            FeedCardSymbolScanner.scanBind(candidatesWithWhitelist, cl, logger)
-        }
-
-        val feedCardBindMethodSpec: String? = feedCardScan.bindMethodSpec
-
-        val feedCardSchemaGetterSpec: String? = runScanStep("CustomPostCardBlockHook.TopicSchema", logger, scanErrors, null) {
-            FeedCardSchemaSymbolScanner.scan(context, cl, feedCardBindMethodSpec, logger)
-        }
-
-        val feedHeadParamsScan = runScanStep(
-            "CustomPostCardBlockHook.FeedHeadParams",
-            logger,
-            scanErrors,
-            FeedCardScanSymbols(),
-        ) {
-            FeedCardSymbolScanner.scanHeadParams(candidatesWithWhitelist, cl, logger)
-        }
-
-        val recommendCardNestedDataScan = runScanStep(
-            "CustomPostCardBlockHook.RecommendCard",
-            logger,
-            scanErrors,
-            RecommendCardNestedDataScanSymbols(),
-        ) {
-            RecommendCardSymbolScanner.scanNestedData(cl, logger)
-        }
-
-        output[FeedContract.feedTemplateKeyMethod] = feedTemplateScan.keyMethod
-        output[FeedContract.feedTemplatePayloadMethod] = feedTemplateScan.payloadMethod
-        output[FeedContract.feedTemplateLoadMoreMethod] = feedTemplateScan.loadMoreMethod
         output[feedCustomPostAdapterClass] = runScanStep("CustomPostCardBlockHook.Scope", logger, scanErrors, null) {
             FeedTargetRestoration.customPostAdapter(cl, StableTiebaHookPoints.HOME_TEMPLATE_ADAPTER_CLASS)?.name
         }
-        output[FeedContract.feedCardBindMethod] = feedCardScan.bindMethod
-        output[FeedContract.feedCardBindMethodSpec] = feedCardBindMethodSpec
-        output[FeedContract.feedCardDataListField] = feedCardScan.dataListField
-        output[FeedContract.feedCardSchemaGetterSpec] = feedCardSchemaGetterSpec
-        output[FeedContract.feedHeadParamsField] = feedHeadParamsScan.feedHeadParamsField
-        output[FeedContract.feedRecommendCardNestedDataMethod] = recommendCardNestedDataScan.nestedDataMethod
-        output[FeedContract.feedRecommendCardNestedDataListField] = recommendCardNestedDataScan.nestedDataListField
+        runScanInto("FeedInfoLogHook.Bind", output) { staged ->
+            FeedCardSymbolScanner.scanBind(cl, logger, staged)
+        }
+        output[FeedContract.feedCardSchemaGetterSpec] =
+            runScanStep("CustomPostCardBlockHook.TopicSchema", logger, scanErrors, null) {
+                FeedCardSchemaSymbolScanner.scan(context, cl, output[FeedContract.feedCardBindMethodSpec], logger)
+            }
+        runScanInto("CustomPostCardBlockHook.FeedHeadParams", output) { staged ->
+            FeedCardSymbolScanner.scanHeadParams(cl, logger, staged)
+        }
+        runScanInto("CustomPostCardBlockHook.RecommendCard", output) { staged ->
+            RecommendCardSymbolScanner.scanNestedData(cl, logger, staged)
+        }
     }
 
     fun resolveFeedAdSymbols(

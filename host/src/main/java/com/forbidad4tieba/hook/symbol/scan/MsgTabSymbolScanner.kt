@@ -1,10 +1,10 @@
 package com.forbidad4tieba.hook.symbol.scan
 
-import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.content.Context
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.MsgTabScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.MessageTabContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Modifier
@@ -19,15 +19,16 @@ internal object MsgTabSymbolScanner {
     private const val INTERCEPTABLE = "com.baidu.titan.sdk.runtime.Interceptable"
     private const val INTERCEPT_RESULT = "com.baidu.titan.sdk.runtime.InterceptResult"
 
-    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): MsgTabScanSymbols =
-        scanSubStep(TAG, logger, MsgTabScanSymbols()) {
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        var found: String? = null
+        scanSubStepInto(TAG, logger, output) { staged ->
             val info = context.applicationInfo
             val paths = listOfNotNull(info?.sourceDir) + info?.splitSourceDirs.orEmpty()
-            HookSymbolScanSession.withDexKitBridge(paths, logger) { handle ->
+            val ran = HookSymbolScanSession.withDexKitBridge(paths, logger) { handle ->
                 val viewModel = handle.bridge.getClassData(VIEW_MODEL)
                 if (viewModel == null) {
                     issue("ViewModel", "class missing: $VIEW_MODEL", logger)
-                    return@withDexKitBridge MsgTabScanSymbols()
+                    return@withDexKitBridge true
                 }
                 val candidates = viewModel.methods.filter { method ->
                     instance(method, "long", "long", "java.lang.String") &&
@@ -36,11 +37,16 @@ internal object MsgTabSymbolScanner {
                 if (candidates.size != 1) {
                     issue("LocateToTab", "direct tab-policy delegates=" +
                         candidates.joinToString(",") { it.descriptor }.ifEmpty { "-" }, logger)
-                    return@withDexKitBridge MsgTabScanSymbols()
+                    return@withDexKitBridge true
                 }
-                MsgTabScanSymbols(candidates.single().getMethodInstance(cl).name)
-            } ?: MsgTabScanSymbols().also { issue("Bridge", "DexKit bridge unavailable", logger) }
-        }.also { HookSymbolScanDiagnostics.log(logger, "$TAG $it") }
+                found = candidates.single().getMethodInstance(cl).name
+                staged[MessageTabContract.msgTabLocateToTabMethod] = found
+                true
+            }
+            if (ran != true) issue("Bridge", "DexKit bridge unavailable", logger)
+        }
+        HookSymbolScanDiagnostics.log(logger, "$TAG locateToTabMethod=$found")
+    }
 
     /** Restricted direct return shape, including the current Titan dispatch; not general data flow. */
     private fun directDelegate(method: MethodData): MethodData? {

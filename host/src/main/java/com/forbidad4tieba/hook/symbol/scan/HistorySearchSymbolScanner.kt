@@ -5,7 +5,8 @@ import android.content.Context
 import android.widget.BaseAdapter
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.HistorySearchScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.HistoryContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.FieldData
@@ -25,18 +26,22 @@ internal object HistorySearchSymbolScanner {
     private const val INTERCEPTABLE = "com.baidu.titan.sdk.runtime.Interceptable"
     private const val INTERCEPT_RESULT = "com.baidu.titan.sdk.runtime.InterceptResult"
 
-    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): HistorySearchScanSymbols =
-        scanSubStep(TAG, logger, HistorySearchScanSymbols()) {
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        scanSubStepInto(TAG, logger, output) { staged ->
             val info = context.applicationInfo
             val paths = listOfNotNull(info?.sourceDir) + info?.splitSourceDirs.orEmpty()
-            HookSymbolScanSession.withDexKitBridge(paths, logger) { scan(it.bridge, cl, logger) }
-                ?: HistorySearchScanSymbols().also { issue("Bridge", "DexKit bridge unavailable", logger) }
+            val ran = HookSymbolScanSession.withDexKitBridge(paths, logger) {
+                scan(it.bridge, cl, logger, staged)
+                true
+            }
+            if (ran != true) issue("Bridge", "DexKit bridge unavailable", logger)
         }
+    }
 
     private data class CacheDelivery(val list: FieldData, val update: MethodData)
     private data class Adapter(val field: FieldData, val setter: MethodData)
 
-    private fun scan(bridge: DexKitBridge, cl: ClassLoader, logger: ScanLogger?): HistorySearchScanSymbols {
+    private fun scan(bridge: DexKitBridge, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val create = role("Create", logger) {
             named(bridge, ACTIVITY, "onCreate", "void", logger, "android.os.Bundle")
         }
@@ -44,22 +49,25 @@ internal object HistorySearchSymbolScanner {
         val adapter = delivery?.let { role("Adapter", logger) { adapter(bridge, create!!, it.update, cl, logger) } }
         val navigation = create?.let { role("Navigation", logger) { navigation(it, logger) } }
         fun getter(name: String) = role(name, logger) { named(bridge, DATA_CLASS, name, "java.lang.String", logger)?.methodName }
-        return HistorySearchScanSymbols(
-            adapterField = adapter?.field?.fieldName,
-            adapterSetListMethod = adapter?.setter?.methodName,
-            adapterSetListMethodSpec = adapter?.setter?.spec(),
-            listField = delivery?.list?.fieldName,
-            activityListUpdateMethod = delivery?.update?.methodName,
-            activityListUpdateMethodSpec = delivery?.update?.spec(),
-            activityNavBarField = navigation?.fieldName,
-            threadNameMethod = getter("getThreadName"),
-            forumNameMethod = getter("getForumName"),
-            userNameMethod = getter("getUserName"),
-            descriptionMethod = getter("getDescription"),
-            threadIdMethod = getter("getThreadId"),
-            postIdMethod = getter("getPostID"),
-            liveIdMethod = getter("getLiveId"),
-        ).also { HookSymbolScanDiagnostics.log(logger, "$TAG $it") }
+        output[HistoryContract.historyAdapterField] = adapter?.field?.fieldName
+        output[HistoryContract.historyAdapterSetListMethod] = adapter?.setter?.methodName
+        output[HistoryContract.historyAdapterSetListMethodSpec] = adapter?.setter?.spec()
+        output[HistoryContract.historyListField] = delivery?.list?.fieldName
+        output[HistoryContract.historyActivityListUpdateMethod] = delivery?.update?.methodName
+        output[HistoryContract.historyActivityListUpdateMethodSpec] = delivery?.update?.spec()
+        output[HistoryContract.historyActivityNavBarField] = navigation?.fieldName
+        output[HistoryContract.historyThreadNameMethod] = getter("getThreadName")
+        output[HistoryContract.historyForumNameMethod] = getter("getForumName")
+        output[HistoryContract.historyUserNameMethod] = getter("getUserName")
+        output[HistoryContract.historyDescriptionMethod] = getter("getDescription")
+        output[HistoryContract.historyThreadIdMethod] = getter("getThreadId")
+        output[HistoryContract.historyPostIdMethod] = getter("getPostID")
+        output[HistoryContract.historyLiveIdMethod] = getter("getLiveId")
+        HookSymbolScanDiagnostics.log(
+            logger,
+            "$TAG adapter=${adapter?.field?.fieldName}.${adapter?.setter?.methodName} " +
+                "list=${delivery?.list?.fieldName} update=${delivery?.update?.methodName} nav=${navigation?.fieldName}",
+        )
     }
 
     private fun cacheDelivery(bridge: DexKitBridge, create: MethodData, cl: ClassLoader, logger: ScanLogger?): CacheDelivery? {

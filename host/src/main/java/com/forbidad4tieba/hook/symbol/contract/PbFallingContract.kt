@@ -10,7 +10,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.PbFallingAdSymbols
-import com.forbidad4tieba.hook.symbol.model.PbFallingScanSymbols
 import com.forbidad4tieba.hook.symbol.scan.PbFallingSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
@@ -18,30 +17,15 @@ import java.lang.reflect.Method
 
 /** Owns the cached descriptors and host rules for this capability. */
 object PbFallingContract : SymbolContract("PbFalling") {
-    internal override val candidateClasses = listOf(
-        StableTiebaHookPoints.PB_FALLING_VIEW_CLASS,
-    )
-
     val pbFallingViewClass = text("pbFallingViewClass")
     val pbFallingInitMethod = text("pbFallingInitMethod")
     val pbFallingShowMethod = text("pbFallingShowMethod")
     val pbFallingClearMethod = text("pbFallingClearMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val pbFallingScan = runScanStep(
-            "PbFallingAdHook",
-            logger,
-            scanErrors,
-            PbFallingScanSymbols(),
-        ) {
-            PbFallingSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+        runScanInto("PbFallingAdHook", output) { staged ->
+            PbFallingSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[PbFallingContract.pbFallingViewClass] = pbFallingScan.viewClass
-        output[PbFallingContract.pbFallingInitMethod] = pbFallingScan.initMethod
-        output[PbFallingContract.pbFallingShowMethod] = pbFallingScan.showMethod
-        output[PbFallingContract.pbFallingClearMethod] = pbFallingScan.clearMethod
     }
 
     fun resolvePbFallingAdSymbols(

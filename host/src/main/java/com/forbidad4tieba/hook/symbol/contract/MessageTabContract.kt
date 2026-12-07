@@ -8,7 +8,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.MsgTabDefaultNotifySymbols
-import com.forbidad4tieba.hook.symbol.model.MsgTabScanSymbols
 import com.forbidad4tieba.hook.symbol.scan.MsgTabSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
@@ -18,17 +17,9 @@ object MessageTabContract : SymbolContract("MessageTab") {
     val msgTabLocateToTabMethod = text("msgTabLocateToTabMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val msgTabScan = runScanStep(
-            "MsgTabDefaultNotifyHook",
-            logger,
-            scanErrors,
-            MsgTabScanSymbols(),
-        ) {
-            MsgTabSymbolScanner.scan(context, cl, logger)
+        runScanInto("MsgTabDefaultNotifyHook", output) { staged ->
+            MsgTabSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[MessageTabContract.msgTabLocateToTabMethod] = msgTabScan.locateToTabMethod
     }
 
     fun resolveMsgTabDefaultNotifySymbols(

@@ -5,7 +5,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.PlainUrlBrowserHelperScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.PlainUrlContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -14,10 +15,10 @@ internal object PlainUrlBrowserHelperSymbolScanner {
     private const val BROWSER_HELPER_CLASS = "com.baidu.tbadk.browser.BrowserHelper"
     private const val START_WEB_ACTIVITY_METHOD = "startWebActivity"
 
-    fun scan(cl: ClassLoader, logger: ScanLogger?): PlainUrlBrowserHelperScanSymbols {
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val browserHelperClass = ScanReflection.safeFindClass(BROWSER_HELPER_CLASS, cl) ?: run {
             log(logger, "plainUrlBrowserHelper: class not found: $BROWSER_HELPER_CLASS")
-            return PlainUrlBrowserHelperScanSymbols()
+            return
         }
         val methods = scanSubStep("PlainUrlBrowserHelper.Methods", logger, emptyList<Method>()) {
             browserHelperClass.declaredMethods.toList()
@@ -27,17 +28,15 @@ internal object PlainUrlBrowserHelperSymbolScanner {
         }
         if (startWebActivityMethods.isEmpty()) {
             log(logger, "plainUrlBrowserHelper: startWebActivity(Context, String/Uri...) not found")
-            return PlainUrlBrowserHelperScanSymbols()
+            return
         }
         log(
             logger,
             "plainUrlBrowserHelper matched: ${browserHelperClass.name}.$START_WEB_ACTIVITY_METHOD " +
                 "overloads=${startWebActivityMethods.size}",
         )
-        return PlainUrlBrowserHelperScanSymbols(
-            browserHelperClass = browserHelperClass.name,
-            startWebActivityMethod = START_WEB_ACTIVITY_METHOD,
-        )
+        output[PlainUrlContract.plainUrlBrowserHelperClass] = browserHelperClass.name
+        output[PlainUrlContract.plainUrlBrowserHelperStartWebActivityMethod] = START_WEB_ACTIVITY_METHOD
     }
 
     fun isStartWebActivityMethod(method: Method, methodName: String): Boolean {

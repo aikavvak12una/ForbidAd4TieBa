@@ -10,7 +10,7 @@ internal class HomeTabsLevel1Rule : ScanRule() {
     // Scan-local descriptors only; export the parser belonging to the winning candidate.
     val targets = HashMap<String, HomeTabScanSymbols>()
 
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         ScanDexQueries.classesUsingStrings(logger, "key_youliao_tab_red_dot_show")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {

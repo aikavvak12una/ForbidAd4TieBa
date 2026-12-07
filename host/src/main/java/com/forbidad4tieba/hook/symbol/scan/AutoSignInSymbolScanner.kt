@@ -4,7 +4,8 @@ import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.webkit.WebView
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.AutoSignInScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.AutoSignInContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.json.JSONObject
 import java.lang.reflect.Constructor
@@ -20,34 +21,15 @@ internal object AutoSignInSymbolScanner {
     private const val HYBRID_TASK_CONSTRUCTOR_SPEC =
         "java.lang.String,java.lang.String,int,int,long,java.util.HashMap,android.webkit.WebView"
 
-    fun scan(cl: ClassLoader, logger: ScanLogger?): AutoSignInScanSymbols {
-        val native = scanNativeNetwork(cl, logger)
-        val hybrid = scanHybridNativeProxy(cl, logger)
-        return AutoSignInScanSymbols(
-            networkClass = native.networkClass,
-            networkConstructorSpec = native.networkConstructorSpec,
-            addPostDataMethod = native.addPostDataMethod,
-            postNetDataMethod = native.postNetDataMethod,
-            setNeedTbsMethod = native.setNeedTbsMethod,
-            setNeedSigMethod = native.setNeedSigMethod,
-            tbConfigClass = native.tbConfigClass,
-            serverAddressField = native.serverAddressField,
-            coreApplicationClass = native.coreApplicationClass,
-            currentAccountMethod = native.currentAccountMethod,
-            hybridProxyClass = hybrid.hybridProxyClass,
-            hybridProxyConstructorSpec = hybrid.hybridProxyConstructorSpec,
-            hybridJsBridgeClass = hybrid.hybridJsBridgeClass,
-            hybridNativeNetworkProxyMethod = hybrid.hybridNativeNetworkProxyMethod,
-            hybridTaskClass = hybrid.hybridTaskClass,
-            hybridTaskConstructorSpec = hybrid.hybridTaskConstructorSpec,
-            hybridTaskDoInBackgroundMethod = hybrid.hybridTaskDoInBackgroundMethod,
-        )
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        scanNativeNetwork(cl, logger, output)
+        scanHybridNativeProxy(cl, logger, output)
     }
 
-    private fun scanNativeNetwork(cl: ClassLoader, logger: ScanLogger?): AutoSignInScanSymbols {
+    private fun scanNativeNetwork(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val networkClass = ScanReflection.safeFindClass(StableTiebaHookPoints.NETWORK_CLASS, cl) ?: run {
             log(logger, "autoSignInNative: class not found ${StableTiebaHookPoints.NETWORK_CLASS}")
-            return AutoSignInScanSymbols()
+            return
         }
         val tbConfigClass = ScanReflection.safeFindClass(StableTiebaHookPoints.TB_CONFIG_CLASS, cl)
         val coreApplicationClass =
@@ -131,25 +113,25 @@ internal object AutoSignInSymbolScanner {
                 "ctor=${networkConstructor != null} tbConfig=${tbConfigClass?.name ?: "-"} " +
                 "core=${coreApplicationClass?.name ?: "-"}",
         )
-        return AutoSignInScanSymbols(
-            networkClass = networkClass.name,
-            networkConstructorSpec = NETWORK_CONSTRUCTOR_SPEC.takeIf { networkConstructor != null },
-            addPostDataMethod = addPostDataMethod?.name,
-            postNetDataMethod = postNetDataMethod?.name,
-            setNeedTbsMethod = setNeedTbsMethod?.name,
-            setNeedSigMethod = setNeedSigMethod?.name,
-            tbConfigClass = tbConfigClass?.name,
-            serverAddressField = serverAddressField?.name,
-            coreApplicationClass = coreApplicationClass?.name,
-            currentAccountMethod = currentAccountMethod?.name,
-        )
+        output[AutoSignInContract.autoSignInNetworkClass] = networkClass.name
+        output[AutoSignInContract.autoSignInNetworkConstructorSpec] =
+            NETWORK_CONSTRUCTOR_SPEC.takeIf { networkConstructor != null }
+        output[AutoSignInContract.autoSignInNetworkAddPostDataMethod] = addPostDataMethod?.name
+        output[AutoSignInContract.autoSignInNetworkPostNetDataMethod] = postNetDataMethod?.name
+        output[AutoSignInContract.autoSignInNetworkSetNeedTbsMethod] = setNeedTbsMethod?.name
+        output[AutoSignInContract.autoSignInNetworkSetNeedSigMethod] = setNeedSigMethod?.name
+        output[AutoSignInContract.autoSignInTbConfigClass] = tbConfigClass?.name
+        output[AutoSignInContract.autoSignInServerAddressField] = serverAddressField?.name
+        output[AutoSignInContract.autoSignInCoreApplicationClass] = coreApplicationClass?.name
+        output[AutoSignInContract.autoSignInCurrentAccountMethod] = currentAccountMethod?.name
     }
 
-    private fun scanHybridNativeProxy(cl: ClassLoader, logger: ScanLogger?): AutoSignInScanSymbols {
+    private fun scanHybridNativeProxy(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val proxyClass = ScanReflection.safeFindClass(HYBRID_JS_BRIDGE_PROXY_CLASS, cl) ?: run {
             log(logger, "autoSignInHybrid: class not found $HYBRID_JS_BRIDGE_PROXY_CLASS")
-            return AutoSignInScanSymbols()
+            return
         }
+        output[AutoSignInContract.autoSignInHybridProxyClass] = proxyClass.name
         val proxyConstructor = selectUniqueScanCandidate(
             "AutoSignIn.Hybrid.ProxyConstructor",
             scanDeclaredConstructors("AutoSignIn.Hybrid.Proxy", proxyClass, logger)
@@ -159,9 +141,11 @@ internal object AutoSignInSymbolScanner {
             ::describeConstructor,
         ) ?: run {
             log(logger, "autoSignInHybrid: proxy constructor missing")
-            return AutoSignInScanSymbols(hybridProxyClass = proxyClass.name)
+            return
         }
         val jsBridgeClass = proxyConstructor.parameterTypes[0]
+        output[AutoSignInContract.autoSignInHybridProxyConstructorSpec] = HYBRID_PROXY_CONSTRUCTOR_SPEC
+        output[AutoSignInContract.autoSignInHybridJsBridgeClass] = jsBridgeClass.name
         val jsBridgeMethods = scanDeclaredMethods("AutoSignIn.Hybrid.NativeNetworkProxy", jsBridgeClass, logger)
             .orEmpty()
         val nativeNetworkProxyMethod = selectUniqueMethod(
@@ -169,46 +153,24 @@ internal object AutoSignInSymbolScanner {
             jsBridgeMethods.asSequence(),
             logger,
             ::isNativeNetworkProxyMethod,
-        ) ?: return AutoSignInScanSymbols(
-            hybridProxyClass = proxyClass.name,
-            hybridProxyConstructorSpec = HYBRID_PROXY_CONSTRUCTOR_SPEC,
-            hybridJsBridgeClass = jsBridgeClass.name,
-        )
+        ) ?: return
+        output[AutoSignInContract.autoSignInHybridNativeNetworkProxyMethod] = nativeNetworkProxyMethod.name
         val taskConstructor = findHybridNativeProxyTaskConstructor(nativeNetworkProxyMethod, cl, logger) ?: run {
             log(logger, "autoSignInHybrid: task constructor missing")
-            return AutoSignInScanSymbols(
-                hybridProxyClass = proxyClass.name,
-                hybridProxyConstructorSpec = HYBRID_PROXY_CONSTRUCTOR_SPEC,
-                hybridJsBridgeClass = jsBridgeClass.name,
-                hybridNativeNetworkProxyMethod = nativeNetworkProxyMethod.name,
-            )
+            return
         }
         val taskClass = taskConstructor.declaringClass
+        output[AutoSignInContract.autoSignInHybridTaskClass] = taskClass.name
+        output[AutoSignInContract.autoSignInHybridTaskConstructorSpec] = HYBRID_TASK_CONSTRUCTOR_SPEC
         val doInBackgroundMethod = selectTaskDoInBackgroundMethod(taskClass, logger) ?: run {
             log(logger, "autoSignInHybrid: task doInBackground missing ${taskClass.name}")
-            return AutoSignInScanSymbols(
-                hybridProxyClass = proxyClass.name,
-                hybridProxyConstructorSpec = HYBRID_PROXY_CONSTRUCTOR_SPEC,
-                hybridJsBridgeClass = jsBridgeClass.name,
-                hybridNativeNetworkProxyMethod = nativeNetworkProxyMethod.name,
-                hybridTaskClass = taskClass.name,
-                hybridTaskConstructorSpec = HYBRID_TASK_CONSTRUCTOR_SPEC,
-            )
+            return
         }
-
+        output[AutoSignInContract.autoSignInHybridTaskDoInBackgroundMethod] = doInBackgroundMethod.name
         log(
             logger,
             "autoSignInHybrid matched: bridge=${jsBridgeClass.name}.${nativeNetworkProxyMethod.name} " +
                 "task=${taskClass.name}.${doInBackgroundMethod.name}",
-        )
-        return AutoSignInScanSymbols(
-            hybridProxyClass = proxyClass.name,
-            hybridProxyConstructorSpec = HYBRID_PROXY_CONSTRUCTOR_SPEC,
-            hybridJsBridgeClass = jsBridgeClass.name,
-            hybridNativeNetworkProxyMethod = nativeNetworkProxyMethod.name,
-            hybridTaskClass = taskClass.name,
-            hybridTaskConstructorSpec = HYBRID_TASK_CONSTRUCTOR_SPEC,
-            hybridTaskDoInBackgroundMethod = doInBackgroundMethod.name,
         )
     }
 

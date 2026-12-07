@@ -3,7 +3,8 @@ package com.forbidad4tieba.hook.symbol.scan
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.content.Context
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.PbAdBidScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.PbAdRequestContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.query.FindMethod
@@ -29,15 +30,19 @@ internal object PbAdBidSymbolScanner {
 
     private data class Model(val encode: MethodData, val contract: MethodData)
 
-    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): PbAdBidScanSymbols =
-        scanSubStep(TAG, logger, PbAdBidScanSymbols()) {
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        scanSubStepInto(TAG, logger, output) { staged ->
             val info = context.applicationInfo
             val paths = listOfNotNull(info?.sourceDir) + info?.splitSourceDirs.orEmpty()
-            HookSymbolScanSession.withDexKitBridge(paths, logger) { scan(it.bridge, cl, logger) }
-                ?: PbAdBidScanSymbols().also { issue("Bridge", "DexKit bridge unavailable", logger) }
+            val ran = HookSymbolScanSession.withDexKitBridge(paths, logger) {
+                scan(it.bridge, cl, logger, staged)
+                true
+            }
+            if (ran != true) issue("Bridge", "DexKit bridge unavailable", logger)
         }
+    }
 
-    private fun scan(bridge: DexKitBridge, cl: ClassLoader, logger: ScanLogger?): PbAdBidScanSymbols {
+    private fun scan(bridge: DexKitBridge, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val endpoints = bridge.findMethod(FindMethod.create().searchPackages("com.baidu.tieba")
             .matcher(MethodMatcher.create().addEqString(ENDPOINT))).toList()
         val common = role("CommonModel", logger) { model(bridge, endpoints, COMMON, cl, logger) }
@@ -79,9 +84,16 @@ internal object PbAdBidSymbolScanner {
                     it.calls(CANCELLABLE, "getResult", "java.lang.Object")
             }, logger)?.let { inheritedName(it, browser, cl) }
         } else null
-        return PbAdBidScanSymbols(common?.encode?.declaredClassName, starts, notify,
-            browser?.encode?.declaredClassName, browserStart)
-            .also { HookSymbolScanDiagnostics.log(logger, "$TAG $it") }
+        output[PbAdRequestContract.pbAdBidCommonRequestModelClass] = common?.encode?.declaredClassName
+        output[PbAdRequestContract.pbAdBidCommonRequestStartMethods] = starts.takeIf { it.isNotEmpty() }
+        output[PbAdRequestContract.pbAdBidCommonRequestNotifyMethod] = notify
+        output[PbAdRequestContract.pbAdBidPageBrowserRequestModelClass] = browser?.encode?.declaredClassName
+        output[PbAdRequestContract.pbAdBidPageBrowserRequestDataMethod] = browserStart
+        HookSymbolScanDiagnostics.log(
+            logger,
+            "$TAG common=${common?.encode?.declaredClassName}.$starts notify=$notify " +
+                "browser=${browser?.encode?.declaredClassName}.$browserStart",
+        )
     }
 
     private fun model(

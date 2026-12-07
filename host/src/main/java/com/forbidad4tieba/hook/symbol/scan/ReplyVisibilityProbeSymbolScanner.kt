@@ -2,9 +2,10 @@ package com.forbidad4tieba.hook.symbol.scan
 
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.AgreeServerResponseLogScanSymbols
-import com.forbidad4tieba.hook.symbol.model.ReplyServerResponseLogScanSymbols
-import com.forbidad4tieba.hook.symbol.model.ReplyVisibilityProbeScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.AgreeLogContract
+import com.forbidad4tieba.hook.symbol.contract.ReplyLogContract
+import com.forbidad4tieba.hook.symbol.contract.ReplyVisibilityContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.json.JSONObject
 import java.lang.reflect.Constructor
@@ -57,22 +58,23 @@ internal object ReplyVisibilityProbeSymbolScanner {
     fun scanReplyServerResponseLog(
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): ReplyServerResponseLogScanSymbols? {
+        output: HookSymbolsBuilder,
+    ) {
         val responseClass = safeFindClass(REPLY_SERVER_RESPONSE_CLASS, cl) ?: run {
             log(logger, "replyServerResponseLog: class missing $REPLY_SERVER_RESPONSE_CLASS")
-            return null
+            return
         }
         val decodeCandidates = declaredMethods("ReplyServerResponseLog.Response", responseClass, logger)
             ?.filter { method ->
                 isReplyServerResponseDecodeMethod(method, REPLY_SERVER_RESPONSE_DECODE_METHOD)
-            } ?: return null
+            } ?: return
         val decodeMethod = decodeCandidates.singleOrNull() ?: run {
             log(
                 logger,
                 "replyServerResponseLog: decode method candidates=" +
                     decodeCandidates.joinToString(",") { describeMethodShape(it) }.ifBlank { "-" },
             )
-            return null
+            return
         }
         val resultJsonField = declaredFields("ReplyServerResponseLog.Response", responseClass, logger)
             ?.singleOrNull { field ->
@@ -80,18 +82,16 @@ internal object ReplyVisibilityProbeSymbolScanner {
                     JSONObject::class.java.isAssignableFrom(field.type)
             } ?: run {
             log(logger, "replyServerResponseLog: result JSON field missing")
-            return null
+            return
         }
         log(
             logger,
             "replyServerResponseLog matched: " +
                 "${responseClass.name}.${decodeMethod.name}[${resultJsonField.name}]",
         )
-        return ReplyServerResponseLogScanSymbols(
-            responseClass = responseClass.name,
-            decodeMethod = decodeMethod.name,
-            resultJsonField = resultJsonField.name,
-        )
+        output[ReplyLogContract.replyServerResponseClass] = responseClass.name
+        output[ReplyLogContract.replyServerResponseDecodeMethod] = decodeMethod.name
+        output[ReplyLogContract.replyServerResponseResultJsonField] = resultJsonField.name
     }
 
     fun isReplyServerResponseDecodeMethod(method: Method, methodName: String): Boolean {
@@ -105,42 +105,41 @@ internal object ReplyVisibilityProbeSymbolScanner {
     fun scanAgreeServerResponseLog(
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): AgreeServerResponseLogScanSymbols? {
+        output: HookSymbolsBuilder,
+    ) {
         val responseClass = safeFindClass(AGREE_SERVER_RESPONSE_CLASS, cl) ?: run {
             log(logger, "agreeServerResponseLog: class missing $AGREE_SERVER_RESPONSE_CLASS")
-            return null
+            return
         }
         val jsonResponseClass = safeFindClass(JSON_HTTP_RESPONSED_MESSAGE_CLASS, cl) ?: run {
             log(logger, "agreeServerResponseLog: base class missing $JSON_HTTP_RESPONSED_MESSAGE_CLASS")
-            return null
+            return
         }
         if (!jsonResponseClass.isAssignableFrom(responseClass)) {
             log(
                 logger,
                 "agreeServerResponseLog: $AGREE_SERVER_RESPONSE_CLASS is not a JsonHttpResponsedMessage",
             )
-            return null
+            return
         }
         val decodeCandidates = declaredMethods("AgreeServerResponseLog.Response", responseClass, logger)
             ?.filter { method ->
                 isAgreeServerResponseDecodeLogicMethod(method, AGREE_SERVER_RESPONSE_DECODE_LOGIC_METHOD)
-            } ?: return null
+            } ?: return
         val decodeLogicMethod = decodeCandidates.singleOrNull() ?: run {
             log(
                 logger,
                 "agreeServerResponseLog: decode logic method candidates=" +
                     decodeCandidates.joinToString(",") { describeMethodShape(it) }.ifBlank { "-" },
             )
-            return null
+            return
         }
         log(
             logger,
             "agreeServerResponseLog matched: ${responseClass.name}.${decodeLogicMethod.name}",
         )
-        return AgreeServerResponseLogScanSymbols(
-            responseClass = responseClass.name,
-            decodeLogicMethod = decodeLogicMethod.name,
-        )
+        output[AgreeLogContract.agreeServerResponseClass] = responseClass.name
+        output[AgreeLogContract.agreeServerResponseDecodeLogicMethod] = decodeLogicMethod.name
     }
 
     fun isAgreeServerResponseDecodeLogicMethod(method: Method, methodName: String): Boolean {
@@ -154,7 +153,8 @@ internal object ReplyVisibilityProbeSymbolScanner {
     fun scan(
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): ReplyVisibilityProbeScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         fun findClass(label: String, className: String): Class<*>? {
             return safeFindClass(className, cl) ?: run {
                 log(logger, "replyVisibilityProbe: $label class missing $className")
@@ -485,44 +485,42 @@ internal object ReplyVisibilityProbeSymbolScanner {
                 "${replyResponseClass?.name}.${replyDecodeMethod?.name} -> " +
                 "${httpMessageClass?.name} / ${agreeResponseClass?.name}.${agreeDecodeLogicMethod?.name}",
         )
-        return ReplyVisibilityProbeScanSymbols(
-            replyResponseClass = replyResponseClass?.name,
-            replyDecodeMethod = replyDecodeMethod?.name,
-            replyResultJsonField = replyResultJsonField?.name,
-            addPostRequestClass = addPostRequestClass?.name,
-            addPostRequestDataField = addPostRequestDataField?.name,
-            responsedMessageClass = responsedMessageClass?.name,
-            getOriginalMessageMethod = getOriginalMessageMethod?.name,
-            messageClass = messageClass?.name,
-            messageGetExtraMethod = messageGetExtraMethod?.name,
-            messageGetTagMethod = messageGetTagMethod?.name,
-            messageSetTagMethod = messageSetTagMethod?.name,
-            httpMessageClass = httpMessageClass?.name,
-            httpMessageConstructor = httpMessageConstructor?.let { "<init>(int)" },
-            httpMessageAddParamMethod = httpMessageAddParamMethod?.name,
-            httpMessageAddHeaderMethod = httpMessageAddHeaderMethod?.name,
-            messageManagerClass = messageManagerClass?.name,
-            messageManagerGetInstanceMethod = messageManagerGetInstanceMethod?.name,
-            messageManagerFindTaskMethod = messageManagerFindTaskMethod?.name,
-            messageManagerRegisterTaskMethod = messageManagerRegisterTaskMethod?.name,
-            messageManagerSendMethod = messageManagerSendMethod?.name,
-            tbHttpMessageTaskClass = tbHttpMessageTaskClass?.name,
-            tbHttpMessageTaskConstructor = tbHttpMessageTaskConstructor?.let { "<init>(int,String)" },
-            httpMessageTaskSetResponsedClassMethod = httpMessageTaskSetResponsedClassMethod?.name,
-            tbHttpMessageTaskSetIsNeedTbsMethod = tbHttpMessageTaskSetIsNeedTbsMethod?.name,
-            bdUniqueIdClass = bdUniqueIdClass?.name,
-            bdUniqueIdGenMethod = bdUniqueIdGenMethod?.name,
-            tbadkCoreApplicationClass = tbadkCoreApplicationClass?.name,
-            tbadkCoreApplicationGetInstMethod = tbadkCoreApplicationGetInstMethod?.name,
-            tbadkCoreApplicationGetZidMethod = tbadkCoreApplicationGetZidMethod?.name,
-            tbConfigClass = tbConfigClass?.name,
-            tbConfigServerAddressField = tbConfigServerAddressField?.name,
-            tbConfigPbFloorAgreeUrlField = tbConfigPbFloorAgreeUrlField?.name,
-            cmdConfigHttpClass = cmdConfigHttpClass?.name,
-            cmdPbFloorAgreeField = cmdPbFloorAgreeField?.name,
-            agreeResponseClass = agreeResponseClass?.name,
-            agreeDecodeLogicMethod = agreeDecodeLogicMethod?.name,
-        )
+        output[ReplyVisibilityContract.replyVisibilityProbeReplyResponseClass] = replyResponseClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeReplyDecodeMethod] = replyDecodeMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeReplyResultJsonField] = replyResultJsonField?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeAddPostRequestClass] = addPostRequestClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeAddPostRequestDataField] = addPostRequestDataField?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeResponsedMessageClass] = responsedMessageClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeGetOriginalMessageMethod] = getOriginalMessageMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageClass] = messageClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageGetExtraMethod] = messageGetExtraMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageGetTagMethod] = messageGetTagMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageSetTagMethod] = messageSetTagMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageClass] = httpMessageClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageConstructor] = httpMessageConstructor?.let { "<init>(int)" }
+        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageAddParamMethod] = httpMessageAddParamMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageAddHeaderMethod] = httpMessageAddHeaderMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerClass] = messageManagerClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerGetInstanceMethod] = messageManagerGetInstanceMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerFindTaskMethod] = messageManagerFindTaskMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerRegisterTaskMethod] = messageManagerRegisterTaskMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerSendMethod] = messageManagerSendMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbHttpMessageTaskClass] = tbHttpMessageTaskClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbHttpMessageTaskConstructor] = tbHttpMessageTaskConstructor?.let { "<init>(int,String)" }
+        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageTaskSetResponsedClassMethod] = httpMessageTaskSetResponsedClassMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbHttpMessageTaskSetIsNeedTbsMethod] = tbHttpMessageTaskSetIsNeedTbsMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeBdUniqueIdClass] = bdUniqueIdClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeBdUniqueIdGenMethod] = bdUniqueIdGenMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbadkCoreApplicationClass] = tbadkCoreApplicationClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbadkCoreApplicationGetInstMethod] = tbadkCoreApplicationGetInstMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbadkCoreApplicationGetZidMethod] = tbadkCoreApplicationGetZidMethod?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbConfigClass] = tbConfigClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbConfigServerAddressField] = tbConfigServerAddressField?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeTbConfigPbFloorAgreeUrlField] = tbConfigPbFloorAgreeUrlField?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeCmdConfigHttpClass] = cmdConfigHttpClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeCmdPbFloorAgreeField] = cmdPbFloorAgreeField?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeAgreeResponseClass] = agreeResponseClass?.name
+        output[ReplyVisibilityContract.replyVisibilityProbeAgreeDecodeLogicMethod] = agreeDecodeLogicMethod?.name
     }
 
     fun isStringMapField(field: Field): Boolean {

@@ -4,7 +4,7 @@ import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Modifier
 
 internal class AutoLoadMoreConfigRule(private val parserClassName: String) : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?): List<String> {
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?): List<String> {
         val parser = ScanReflection.safeFindClass(parserClassName, cl) ?: return emptyList()
         return parser.declaredFields.filter { Modifier.isStatic(it.modifiers) && it.type.enclosingClass == parser }
             .map { it.type.name }.distinct()

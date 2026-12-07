@@ -6,7 +6,6 @@ import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.contracts.MemberAccess
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.symbol.contract.RestoredMembers.resolveMethodByCachedSpec
-import com.forbidad4tieba.hook.symbol.model.HistorySearchScanSymbols
 import com.forbidad4tieba.hook.symbol.model.HistorySearchSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
@@ -54,30 +53,9 @@ object HistoryContract : SymbolContract("History") {
     }
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val historyScan = runScanStep(
-            "HistorySearchHook",
-            logger,
-            scanErrors,
-            HistorySearchScanSymbols(),
-        ) {
-            HistorySearchSymbolScanner.scan(context, cl, logger)
+        runScanInto("HistorySearchHook", output) { staged ->
+            HistorySearchSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[HistoryContract.historyAdapterField] = historyScan.adapterField
-        output[HistoryContract.historyAdapterSetListMethod] = historyScan.adapterSetListMethod
-        output[HistoryContract.historyAdapterSetListMethodSpec] = historyScan.adapterSetListMethodSpec
-        output[HistoryContract.historyListField] = historyScan.listField
-        output[HistoryContract.historyActivityListUpdateMethod] = historyScan.activityListUpdateMethod
-        output[HistoryContract.historyActivityListUpdateMethodSpec] = historyScan.activityListUpdateMethodSpec
-        output[HistoryContract.historyActivityNavBarField] = historyScan.activityNavBarField
-        output[HistoryContract.historyThreadNameMethod] = historyScan.threadNameMethod
-        output[HistoryContract.historyForumNameMethod] = historyScan.forumNameMethod
-        output[HistoryContract.historyUserNameMethod] = historyScan.userNameMethod
-        output[HistoryContract.historyDescriptionMethod] = historyScan.descriptionMethod
-        output[HistoryContract.historyThreadIdMethod] = historyScan.threadIdMethod
-        output[HistoryContract.historyPostIdMethod] = historyScan.postIdMethod
-        output[HistoryContract.historyLiveIdMethod] = historyScan.liveIdMethod
     }
 
     fun resolveHistorySearchSymbols(

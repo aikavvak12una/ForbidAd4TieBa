@@ -1,27 +1,24 @@
 package com.forbidad4tieba.hook.symbol.scan
 
-import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.view.View
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.ForumBottomSheetScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.ForumTopShiftContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Modifier
 
 internal object ForumBottomSheetSymbolScanner {
-    fun scan(
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): ForumBottomSheetScanSymbols {
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val className = StableTiebaHookPoints.FORUM_BOTTOM_SHEET_VIEW_CLASS
         val viewClass = ScanReflection.safeFindClass(className, cl)
         if (viewClass == null) {
             recordScanIssue(logger, "class not found: $className")
-            return ForumBottomSheetScanSymbols()
+            return
         }
         if (!View::class.java.isAssignableFrom(viewClass)) {
             recordScanIssue(logger, "class is not a View: $className")
-            return ForumBottomSheetScanSymbols()
+            return
         }
 
         val methods = viewClass.declaredMethods
@@ -71,7 +68,7 @@ internal object ForumBottomSheetSymbolScanner {
                     "setup=${setupCandidates.size}, " +
                     "maxScrollGetter=${maxScrollGetterCandidates.size}: $className",
             )
-            return ForumBottomSheetScanSymbols()
+            return
         }
 
         val setupMethod = setupCandidates.single()
@@ -83,10 +80,8 @@ internal object ForumBottomSheetSymbolScanner {
                 "${StableTiebaHookPoints.FORUM_BOTTOM_SHEET_SMOOTH_INIT_GETTER}(), " +
                 "${StableTiebaHookPoints.FORUM_BOTTOM_SHEET_MAX_SCROLL_GETTER}()",
         )
-        return ForumBottomSheetScanSymbols(
-            viewClass = viewClass.name,
-            initScrollMethod = initScrollCandidates.single().name,
-        )
+        output[ForumTopShiftContract.forumBottomSheetViewClass] = viewClass.name
+        output[ForumTopShiftContract.forumBottomSheetInitScrollMethod] = initScrollCandidates.single().name
     }
 
     private fun recordScanIssue(logger: ScanLogger?, detail: String) {

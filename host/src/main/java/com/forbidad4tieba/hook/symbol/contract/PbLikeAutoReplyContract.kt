@@ -13,7 +13,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.PbAutoReplyFlowSymbols
-import com.forbidad4tieba.hook.symbol.model.PbLikeAutoReplyScanSymbols
 import com.forbidad4tieba.hook.symbol.model.PbLikeAutoReplySymbols
 import com.forbidad4tieba.hook.symbol.scan.PbAutoReplyFlowSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.PbLikeAutoReplySymbolScanner
@@ -24,12 +23,6 @@ import java.lang.reflect.Modifier
 
 /** Owns the cached descriptors and host rules for this capability. */
 object PbLikeAutoReplyContract : SymbolContract("PbLikeAutoReply") {
-    internal override val candidateClasses = listOf(
-        StableTiebaHookPoints.AGREE_VIEW_CLASS,
-        StableTiebaHookPoints.AGREE_DATA_CLASS,
-        StableTiebaHookPoints.PB_NEW_INPUT_CONTAINER_CLASS,
-    )
-
     val pbLikeAutoReplyAgreeViewClass = text("pbLikeAutoReplyAgreeViewClass")
     val pbLikeAutoReplyAgreeClickMethod = text("pbLikeAutoReplyAgreeClickMethod")
     val pbLikeAutoReplyAgreeViewGetDataMethod = text("pbLikeAutoReplyAgreeViewGetDataMethod")
@@ -43,27 +36,9 @@ object PbLikeAutoReplyContract : SymbolContract("PbLikeAutoReply") {
     val pbAutoReplyFlow = nested("pbAutoReplyFlow", PbAutoReplyFlowSymbols(), PbAutoReplyFlowSymbols::fromJson, PbAutoReplyFlowSymbols::toJson)
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val pbLikeAutoReplyScan = runScanStep(
-            "PbLikeAutoReplyHook",
-            logger,
-            scanErrors,
-            PbLikeAutoReplyScanSymbols(),
-        ) {
-            PbLikeAutoReplySymbolScanner.scan(context, cl, logger)
+        runScanInto("PbLikeAutoReplyHook", output) { staged ->
+            PbLikeAutoReplySymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeViewClass] = pbLikeAutoReplyScan.agreeViewClass
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeClickMethod] = pbLikeAutoReplyScan.agreeClickMethod
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeViewGetDataMethod] = pbLikeAutoReplyScan.agreeViewGetDataMethod
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataClass] = pbLikeAutoReplyScan.agreeDataClass
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataHasAgreeField] = pbLikeAutoReplyScan.agreeDataHasAgreeField
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataAgreeTypeField] = pbLikeAutoReplyScan.agreeDataAgreeTypeField
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataIsInThreadField] = pbLikeAutoReplyScan.agreeDataIsInThreadField
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerClass] = pbLikeAutoReplyScan.inputContainerClass
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerGetInputViewMethod] = pbLikeAutoReplyScan.inputContainerGetInputViewMethod
-        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerGetSendViewMethod] = pbLikeAutoReplyScan.inputContainerGetSendViewMethod
-        output[PbLikeAutoReplyContract.pbAutoReplyFlow] = pbLikeAutoReplyScan.flow
     }
 
     fun resolvePbLikeAutoReplySymbols(

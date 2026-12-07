@@ -6,7 +6,6 @@ import com.forbidad4tieba.hook.symbol.contract.CacheTargetValidation.isGetUrlMet
 import com.forbidad4tieba.hook.symbol.contract.CacheTargetValidation.isStringLoadUrlMethod
 import com.forbidad4tieba.hook.symbol.contract.CapabilityPolicy.statusFromMissing
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.listTarget
-import com.forbidad4tieba.hook.symbol.model.HomeSideBarWebBlockScanSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
@@ -26,22 +25,9 @@ object HomeSidebarContract : SymbolContract("HomeSidebar") {
     val homeSideBarWebLoadUrlMethods = texts("homeSideBarWebLoadUrlMethods", preserveEmpty = false)
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val homeSideBarWebBlockScan = runScanStep(
-            "HomeSideBarWebBlockHook",
-            logger,
-            scanErrors,
-            HomeSideBarWebBlockScanSymbols(),
-        ) {
-            WebAdBlockSymbolScanner.scanHomeSideBar(cl, logger)
+        runScanInto("HomeSideBarWebBlockHook", output) { staged ->
+            WebAdBlockSymbolScanner.scanHomeSideBar(cl, logger, staged)
         }
-
-        output[HomeSidebarContract.homeSideBarWebViewClass] = homeSideBarWebBlockScan.sideBarWebViewClass
-        output[HomeSidebarContract.homeSideBarTbWebViewClass] = homeSideBarWebBlockScan.tbWebViewClass
-        output[HomeSidebarContract.homeSideBarWebGetWebViewMethod] = homeSideBarWebBlockScan.getWebViewMethod
-        output[HomeSidebarContract.homeSideBarWebGetUrlMethod] = homeSideBarWebBlockScan.getUrlMethod
-        output[HomeSidebarContract.homeSideBarWebGetInnerWebViewMethod] = homeSideBarWebBlockScan.getInnerWebViewMethod
-        output[HomeSidebarContract.homeSideBarWebLoadUrlMethods] = homeSideBarWebBlockScan.loadUrlMethods.takeIf { it.isNotEmpty() }
     }
 
     internal override fun capabilities(symbols: HookSymbols): Map<String, HookFeatureStatus> {

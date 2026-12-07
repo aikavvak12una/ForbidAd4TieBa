@@ -7,7 +7,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.PbAdBidScanSymbols
 import com.forbidad4tieba.hook.symbol.model.PbAdRequestBlockSymbols
 import com.forbidad4tieba.hook.symbol.resolve.PbAdRequestTargetResolver
 import com.forbidad4tieba.hook.symbol.scan.PbAdBidSymbolScanner
@@ -24,21 +23,9 @@ object PbAdRequestContract : SymbolContract("PbAdRequest") {
     val pbAdBidPageBrowserRequestDataMethod = text("pbAdBidPageBrowserRequestDataMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val pbAdBidScan = runScanStep(
-            "PbAdRequestBlockHook.AdBid",
-            logger,
-            scanErrors,
-            PbAdBidScanSymbols(),
-        ) {
-            PbAdBidSymbolScanner.scan(context, cl, logger)
+        runScanInto("PbAdRequestBlockHook.AdBid", output) { staged ->
+            PbAdBidSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[PbAdRequestContract.pbAdBidCommonRequestModelClass] = pbAdBidScan.commonRequestModelClass
-        output[PbAdRequestContract.pbAdBidCommonRequestStartMethods] = pbAdBidScan.commonRequestStartMethods.takeIf { it.isNotEmpty() }
-        output[PbAdRequestContract.pbAdBidCommonRequestNotifyMethod] = pbAdBidScan.commonRequestNotifyMethod
-        output[PbAdRequestContract.pbAdBidPageBrowserRequestModelClass] = pbAdBidScan.pageBrowserRequestModelClass
-        output[PbAdRequestContract.pbAdBidPageBrowserRequestDataMethod] = pbAdBidScan.pageBrowserRequestDataMethod
     }
 
     fun resolvePbAdRequestBlockSymbols(

@@ -17,8 +17,6 @@ import java.lang.reflect.Modifier
 
 /** Owns the shared home-search target; hint blocking adds its own API dependency. */
 object SearchBoxContract : SymbolContract("SearchBox") {
-    internal override val candidateClasses = listOf(StableTiebaHookPoints.TB_SEARCH_BOX_VIEW_CLASS)
-
     val searchBoxViewClass = text("searchBoxViewClass")
     val searchBoxSetHintMethod = text("searchBoxSetHintMethod")
     val homeSearchBoxOwnerClass = text("homeSearchBoxOwnerClass")
@@ -32,7 +30,7 @@ object SearchBoxContract : SymbolContract("SearchBox") {
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
         val result = once(HomeHeaderSymbolScanner) {
             runScanStep("HomeHeaderHooks", logger, scanErrors, HomeHeaderScanSymbols()) {
-                HomeHeaderSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+                HomeHeaderSymbolScanner.scan(cl, logger)
             }
         }
         output[searchBoxViewClass] = result.searchBoxViewClass

@@ -1,160 +1,67 @@
 package com.forbidad4tieba.hook.symbol.scan
 
 import android.content.Context
-import com.forbidad4tieba.hook.symbol.model.ImageViewerShareScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.ImageSharingContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 
 internal object ImageViewerShareSymbolScanner {
-    private const val SHARE_ITEM_CLASS = "com.baidu.tbadk.coreExtra.share.ShareItem"
-
     fun scan(
         context: Context,
-        candidates: List<String>,
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): ImageViewerShareScanSymbols {
-        val shareTrack = scanSubStep("CleanShareTrackingParamsHook", logger, ImageViewerShareScanSymbols()) {
-            scanShareTrack(candidates, cl, logger)
+        output: HookSymbolsBuilder,
+    ) {
+        scanSubStepInto("CleanShareTrackingParamsHook", logger, output) { staged ->
+            val match = ScanReflection.runRules(cl, listOf(ShareTrackUrlBuilderRule()), logger, "shareTrack")
+                ?: return@scanSubStepInto
+            val parts = match.methodName.split(",")
+            staged[ImageSharingContract.shareTrackBuilderClass] = match.className
+            staged[ImageSharingContract.shareTrackBuildUrlMethod] = parts.getOrNull(0)?.ifBlank { null }
+            staged[ImageSharingContract.shareTrackAppendQueryMethod] = parts.getOrNull(1)?.ifBlank { null }
         }
-        val item = scanSubStep("ImageViewerNativeShareHook.Item", logger, ImageViewerShareScanSymbols()) {
-            scanItem(cl, logger)
+        scanSubStepInto("ImageViewerNativeShareHook.Item", logger, output) { staged ->
+            val match = ScanReflection.runRules(cl, listOf(ImageViewerShareItemRule()), logger, "imageViewerShareItem")
+                ?: return@scanSubStepInto
+            val itemFields = unpackScanParts(match.fieldName, 6)
+            staged[ImageSharingContract.imageViewerShareItemClass] = match.className
+            staged[ImageSharingContract.imageViewerShareItemTitleField] = itemFields[0]
+            staged[ImageSharingContract.imageViewerShareItemContentField] = itemFields[1]
+            staged[ImageSharingContract.imageViewerShareItemLinkUrlField] = itemFields[2]
+            staged[ImageSharingContract.imageViewerShareItemImageUriField] = itemFields[3]
+            staged[ImageSharingContract.imageViewerShareItemImageUrlField] = itemFields[4]
+            staged[ImageSharingContract.imageViewerShareItemLocalFileField] = itemFields[5]
         }
-        val config = scanSubStep("ImageViewerNativeShareHook.Config", logger, ImageViewerShareScanSymbols()) {
-            item.itemClass?.let { scanConfig(candidates, cl, logger, it) } ?: ImageViewerShareScanSymbols()
+        output[ImageSharingContract.imageViewerShareItemClass]?.let { shareItemClass ->
+            scanSubStepInto("ImageViewerNativeShareHook.Config", logger, output) { staged ->
+                val match = ScanReflection.runRules(
+                    cl,
+                    listOf(ImageViewerShareConfigRule(shareItemClass)),
+                    logger,
+                    "imageViewerShareConfig",
+                ) ?: return@scanSubStepInto
+                val configMethods = unpackScanParts(match.methodName, 4)
+                val configFields = unpackScanParts(match.fieldName, 2)
+                staged[ImageSharingContract.imageViewerShareConfigClass] = match.className
+                staged[ImageSharingContract.imageViewerShareAddOutsideMethod] = configMethods[0]
+                staged[ImageSharingContract.imageViewerShareGetRequestDataMethod] = configMethods[1]
+                staged[ImageSharingContract.imageViewerShareSetRequestDataMethod] = configMethods[2]
+                staged[ImageSharingContract.imageViewerShareGetContextMethod] = configMethods[3]
+                staged[ImageSharingContract.imageViewerShareIsDialogField] = configFields[0]
+                staged[ImageSharingContract.imageViewerShareItemField] = configFields[1]
+            }
         }
-        val itemView = scanSubStep("ImageViewerNativeShareHook.ItemView", logger, ImageViewerShareScanSymbols()) {
-            scanItemView(candidates, cl, logger)
+        scanSubStepInto("ImageViewerNativeShareHook.ItemView", logger, output) { staged ->
+            val match = ScanReflection.runRules(cl, listOf(ImageViewerShareItemViewRule()), logger, "imageViewerShareItemView")
+                ?: return@scanSubStepInto
+            val itemViewMethods = unpackScanParts(match.methodName, 2)
+            staged[ImageSharingContract.imageViewerShareItemViewClass] = match.className
+            staged[ImageSharingContract.imageViewerShareItemNameByResMethod] = itemViewMethods[0]
+            staged[ImageSharingContract.imageViewerShareItemNameByTextMethod] = itemViewMethods[1]
         }
-        val icon = scanSubStep("ImageViewerNativeShareHook.Icon", logger, ImageViewerShareScanSymbols()) {
-            scanIcon(context, cl, logger)
+        scanSubStepInto("ImageViewerNativeShareHook.Icon", logger, output) { staged ->
+            staged[ImageSharingContract.imageViewerShareIconResId] =
+                ImageViewerShareIconSymbolScanner.scanHostButtonResource(context, cl, logger)
         }
-
-        return ImageViewerShareScanSymbols(
-            shareTrackBuilderClass = shareTrack.shareTrackBuilderClass,
-            shareTrackBuildUrlMethod = shareTrack.shareTrackBuildUrlMethod,
-            shareTrackAppendQueryMethod = shareTrack.shareTrackAppendQueryMethod,
-            itemClass = item.itemClass,
-            itemTitleField = item.itemTitleField,
-            itemContentField = item.itemContentField,
-            itemLinkUrlField = item.itemLinkUrlField,
-            itemImageUriField = item.itemImageUriField,
-            itemImageUrlField = item.itemImageUrlField,
-            itemLocalFileField = item.itemLocalFileField,
-            configClass = config.configClass,
-            addOutsideMethod = config.addOutsideMethod,
-            getRequestDataMethod = config.getRequestDataMethod,
-            setRequestDataMethod = config.setRequestDataMethod,
-            getContextMethod = config.getContextMethod,
-            isDialogField = config.isDialogField,
-            itemField = config.itemField,
-            itemViewClass = itemView.itemViewClass,
-            itemNameByResMethod = itemView.itemNameByResMethod,
-            itemNameByTextMethod = itemView.itemNameByTextMethod,
-            iconResId = icon.iconResId,
-        )
     }
-
-    private fun scanShareTrack(
-        candidates: List<String>,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): ImageViewerShareScanSymbols {
-        val match = ScanReflection.runRules(
-            candidates,
-            cl,
-            listOf(ShareTrackUrlBuilderRule()),
-            logger,
-            "shareTrack",
-        ) ?: return ImageViewerShareScanSymbols()
-
-        val parts = match.methodName.split(",")
-        return ImageViewerShareScanSymbols(
-            shareTrackBuilderClass = match.className,
-            shareTrackBuildUrlMethod = parts.getOrNull(0)?.ifBlank { null },
-            shareTrackAppendQueryMethod = parts.getOrNull(1)?.ifBlank { null },
-        )
-    }
-
-    private fun scanItem(cl: ClassLoader, logger: ScanLogger?): ImageViewerShareScanSymbols {
-        val match = ScanReflection.runRules(
-            listOf(SHARE_ITEM_CLASS),
-            cl,
-            listOf(ImageViewerShareItemRule()),
-            logger,
-            "imageViewerShareItem",
-        ) ?: return ImageViewerShareScanSymbols()
-
-        val itemFields = unpackScanParts(match.fieldName, 6)
-        return ImageViewerShareScanSymbols(
-            itemClass = match.className,
-            itemTitleField = itemFields[0],
-            itemContentField = itemFields[1],
-            itemLinkUrlField = itemFields[2],
-            itemImageUriField = itemFields[3],
-            itemImageUrlField = itemFields[4],
-            itemLocalFileField = itemFields[5],
-        )
-    }
-
-    private fun scanConfig(
-        candidates: List<String>,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-        shareItemClass: String,
-    ): ImageViewerShareScanSymbols {
-        val match = ScanReflection.runRules(
-            candidates,
-            cl,
-            listOf(ImageViewerShareConfigRule(shareItemClass)),
-            logger,
-            "imageViewerShareConfig",
-        ) ?: return ImageViewerShareScanSymbols()
-
-        val configMethods = unpackScanParts(match.methodName, 4)
-        val configFields = unpackScanParts(match.fieldName, 2)
-        return ImageViewerShareScanSymbols(
-            configClass = match.className,
-            addOutsideMethod = configMethods[0],
-            getRequestDataMethod = configMethods[1],
-            setRequestDataMethod = configMethods[2],
-            getContextMethod = configMethods[3],
-            isDialogField = configFields[0],
-            itemField = configFields[1],
-        )
-    }
-
-    private fun scanItemView(
-        candidates: List<String>,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): ImageViewerShareScanSymbols {
-        val match = ScanReflection.runRules(
-            candidates,
-            cl,
-            listOf(ImageViewerShareItemViewRule()),
-            logger,
-            "imageViewerShareItemView",
-        ) ?: return ImageViewerShareScanSymbols()
-
-        val itemViewMethods = unpackScanParts(match.methodName, 2)
-        return ImageViewerShareScanSymbols(
-            itemViewClass = match.className,
-            itemNameByResMethod = itemViewMethods[0],
-            itemNameByTextMethod = itemViewMethods[1],
-        )
-    }
-
-    private fun scanIcon(
-        context: Context,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): ImageViewerShareScanSymbols {
-        val iconResId = ImageViewerShareIconSymbolScanner.scanHostButtonResource(
-            context = context,
-            cl = cl,
-            logger = logger,
-        )
-        return ImageViewerShareScanSymbols(iconResId = iconResId)
-    }
-
 }

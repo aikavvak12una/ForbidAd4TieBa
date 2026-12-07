@@ -2,7 +2,6 @@ package com.forbidad4tieba.hook.symbol.contract
 
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.has
-import com.forbidad4tieba.hook.symbol.model.CollectionSearchScanSymbols
 import com.forbidad4tieba.hook.symbol.model.CollectionSearchSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
@@ -51,33 +50,9 @@ object CollectionContract : SymbolContract("Collection") {
     }
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val collectionScan = runScanStep(
-            "CollectionSearchHook",
-            logger,
-            scanErrors,
-            CollectionSearchScanSymbols(),
-        ) {
-            CollectionSearchSymbolScanner.scan(context, cl, logger)
+        runScanInto("CollectionSearchHook", output) { staged ->
+            CollectionSearchSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[CollectionContract.collectionPresenterField] = collectionScan.presenterField
-        output[CollectionContract.collectionPresenterListSetterMethod] = collectionScan.presenterListSetterMethod
-        output[CollectionContract.collectionPresenterListSetterMethodSpec] = collectionScan.presenterListSetterMethodSpec
-        output[CollectionContract.collectionPresenterAdapterField] = collectionScan.presenterAdapterField
-        output[CollectionContract.collectionModelField] = collectionScan.modelField
-        output[CollectionContract.collectionModelListGetterMethod] = collectionScan.modelListGetterMethod
-        output[CollectionContract.collectionModelListGetterMethodSpec] = collectionScan.modelListGetterMethodSpec
-        output[CollectionContract.collectionModelParseMethod] = collectionScan.modelParseMethod
-        output[CollectionContract.collectionModelParseMethodSpec] = collectionScan.modelParseMethodSpec
-        output[CollectionContract.collectionModelListField] = collectionScan.modelListField
-        output[CollectionContract.collectionFragmentDisplayListField] = collectionScan.fragmentDisplayListField
-        output[CollectionContract.collectionActivityNavControllerField] = collectionScan.activityNavControllerField
-        output[CollectionContract.collectionNavBarField] = collectionScan.navBarField
-        output[CollectionContract.collectionAdapterShowFooterMethod] = collectionScan.adapterShowFooterMethod
-        output[CollectionContract.collectionAdapterLoadingMethod] = collectionScan.adapterLoadingMethod
-        output[CollectionContract.collectionAdapterHasMoreMethod] = collectionScan.adapterHasMoreMethod
-        output[CollectionContract.collectionEditModeMethod] = collectionScan.editModeMethod
     }
 
     fun resolveCollectionSearchSymbols(

@@ -7,7 +7,6 @@ import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.SettingsScanSymbols
 import com.forbidad4tieba.hook.symbol.model.SettingsMenuSymbols
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.scan.SettingsSymbolScanner
@@ -21,18 +20,9 @@ object SettingsContract : SymbolContract("Settings") {
     val settingsContainerField = text("settingsContainerField")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-        val settingsScan = runScanStep(
-            "SettingsMenuHook",
-            logger,
-            scanErrors,
-            SettingsScanSymbols(),
-        ) {
-            SettingsSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+        runScanInto("SettingsMenuHook", output) { staged ->
+            SettingsSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[SettingsContract.settingsClass] = settingsScan.settingsClass
-        output[SettingsContract.settingsInitMethod] = settingsScan.initMethod
-        output[SettingsContract.settingsContainerField] = settingsScan.containerField
     }
 
     internal override fun points(symbols: HookSymbols): List<HookPointStatus> = SymbolPointCollector().apply {

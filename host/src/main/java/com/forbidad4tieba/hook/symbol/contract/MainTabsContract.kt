@@ -6,7 +6,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.MainTabBottomScanSymbols
 import com.forbidad4tieba.hook.symbol.model.MainTabBottomSymbols
 import com.forbidad4tieba.hook.symbol.scan.MainTabBottomSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
@@ -24,23 +23,9 @@ object MainTabsContract : SymbolContract("MainTabs") {
     val mainTabStructureFragmentField = text("mainTabStructureFragmentField")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val mainTabBottomScan = runScanStep(
-            "MainTabBottomHook",
-            logger,
-            scanErrors,
-            MainTabBottomScanSymbols(),
-        ) {
-            MainTabBottomSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+        runScanInto("MainTabBottomHook", output) { staged ->
+            MainTabBottomSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[MainTabsContract.mainTabDataClass] = mainTabBottomScan.dataClass
-        output[MainTabsContract.mainTabAddMethod] = mainTabBottomScan.addMethod
-        output[MainTabsContract.mainTabGetListMethod] = mainTabBottomScan.getListMethod
-        output[MainTabsContract.mainTabDelegateGetStructureMethod] = mainTabBottomScan.delegateGetStructureMethod
-        output[MainTabsContract.mainTabStructureTypeField] = mainTabBottomScan.structureTypeField
-        output[MainTabsContract.mainTabStructureDynamicIconField] = mainTabBottomScan.structureDynamicIconField
-        output[MainTabsContract.mainTabStructureFragmentField] = mainTabBottomScan.structureFragmentField
     }
 
     fun resolveMainTabBottomSymbols(

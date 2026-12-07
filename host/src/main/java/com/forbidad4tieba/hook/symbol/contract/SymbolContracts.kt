@@ -63,9 +63,12 @@ internal object SymbolContracts {
         ReplyVisibilityContract,
     )
 
-    init {
-        val keys = all.flatMap { it.fields }.map { it.cacheKey }
-        require(keys.size == keys.distinct().size) { "A cached symbol has multiple owners" }
+    val allFields: List<SymbolField<*>> = all.flatMap { it.fields }
+
+    val fieldsByKey: Map<String, SymbolField<*>> = HashMap<String, SymbolField<*>>(allFields.size * 2).apply {
+        for (field in allFields) {
+            require(put(field.cacheKey, field) == null) { "A cached symbol has multiple owners: ${field.cacheKey}" }
+        }
     }
 
     private val pointOwners = all.flatMap { it.pointOwners }.sortedByDescending { it.pattern.length }

@@ -4,18 +4,16 @@ import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.AgreeServerResponseLogSymbols
+import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
 
 object AgreeServerResponseLogHook {
     private const val TAG = "[AgreeServerResponseLogHook]"
-    private const val MAX_LOG_CONTENT_CHARS = 8192
-    private const val MAX_LOG_CHUNKS = 3
-
-    @Volatile private var hooked = false
+    private val hooked = AtomicBoolean(false)
 
     internal fun hook(targets: AgreeServerResponseLogSymbols) {
         val mod = XposedCompat.module ?: return
-        if (!tryMarkHooked()) return
+        if (!hooked.compareAndSet(false, true)) return
         try {
             RuntimeHooks.builder(mod, targets.decodeLogicMethod, "AgreeServerResponseLogHook", "hook:targets.decodeLogicMethod").intercept { chain ->
                 val result = chain.proceed()
@@ -25,7 +23,7 @@ object AgreeServerResponseLogHook {
                         if (json == null) {
                             XposedCompat.logD("$TAG decoded agree response: retJson=null")
                         } else {
-                            logResponse(json)
+                            XposedCompat.logDChunked(TAG, "summary=${buildSummary(json)} response=$json")
                         }
                     } catch (t: Throwable) {
                         XposedCompat.logD("$TAG log failed: ${t.message}")
@@ -38,113 +36,49 @@ object AgreeServerResponseLogHook {
                     "${targets.decodeLogicMethod.declaringClass.name}.${targets.decodeLogicMethod.name}(int,JSONObject)",
             )
         } catch (t: Throwable) {
-            resetHooked()
+            hooked.set(false)
             XposedCompat.log("$TAG install FAILED: ${t.message}")
             XposedCompat.log(t)
         }
     }
 
-    private fun logResponse(json: JSONObject) {
-        val summary = buildSummary(json)
-        logLong("$TAG summary=$summary response=$json")
-    }
-
     private fun buildSummary(json: JSONObject): JSONObject {
         val summary = JSONObject()
-        copyKeys(
-            target = summary,
-            source = json,
-            keys = arrayOf("errno", "errmsg", "error_code", "error_msg", "logid", "server_time", "time"),
-        )
+        copyJsonKeys(summary, json, "errno", "errmsg", "error_code", "error_msg", "logid", "server_time", "time")
 
-        val error = json.optJSONObject("error")
-        if (error != null) {
-            val errorSummary = JSONObject()
-            copyKeys(errorSummary, error, arrayOf("errno", "errmsg", "error_code", "error_msg", "error_user_msg"))
-            summary.put("error", errorSummary)
+        json.optJSONObject("error")?.let { error ->
+            summary.put(
+                "error",
+                JSONObject().also { copyJsonKeys(it, error, "errno", "errmsg", "error_code", "error_msg", "error_user_msg") },
+            )
         }
 
-        val data = json.optJSONObject("data")
-        if (data != null) {
+        json.optJSONObject("data")?.let { data ->
             val dataSummary = JSONObject()
-            copyKeys(
-                target = dataSummary,
-                source = data,
-                keys = arrayOf("toast", "toast_msg", "toastMsg", "is_first_agree"),
-            )
-            val agree = data.optJSONObject("agree")
-            if (agree != null) {
-                val agreeSummary = JSONObject()
-                copyKeys(
-                    target = agreeSummary,
-                    source = agree,
-                    keys = arrayOf(
-                        "agree_num",
-                        "disagree_num",
-                        "diff_agree_num",
-                        "agree_type",
-                        "has_agree",
-                        "score",
-                        "is_first_agree",
-                    ),
-                )
-                dataSummary.put("agree", agreeSummary)
-            }
-            if (data.has("contri_info")) {
+            copyJsonKeys(dataSummary, data, "toast", "toast_msg", "toastMsg", "is_first_agree")
+            data.optJSONObject("agree")?.let { agree ->
                 dataSummary.put(
-                    "contri_info",
-                    if (data.isNull("contri_info")) JSONObject.NULL else data.opt("contri_info"),
+                    "agree",
+                    JSONObject().also {
+                        copyJsonKeys(
+                            it, agree,
+                            "agree_num", "disagree_num", "diff_agree_num",
+                            "agree_type", "has_agree", "score", "is_first_agree",
+                        )
+                    },
                 )
             }
+            copyJsonKeys(dataSummary, data, "contri_info")
             summary.put("data", dataSummary)
         }
 
         return summary
     }
+}
 
-    private fun copyKeys(target: JSONObject, source: JSONObject, keys: Array<String>) {
-        keys.forEach { key -> putIfPresent(target, key, source) }
-    }
-
-    private fun putIfPresent(target: JSONObject, key: String, source: JSONObject) {
-        if (!source.has(key)) return
+internal fun copyJsonKeys(target: JSONObject, source: JSONObject, vararg keys: String) {
+    for (key in keys) {
+        if (!source.has(key)) continue
         target.put(key, if (source.isNull(key)) JSONObject.NULL else source.opt(key))
-    }
-
-    private fun logLong(msg: String) {
-        val rawContent = if (msg.startsWith(TAG)) msg.substring(TAG.length).trimStart() else msg
-        val content = if (rawContent.length > MAX_LOG_CONTENT_CHARS) {
-            rawContent.take(MAX_LOG_CONTENT_CHARS) + "...[truncated ${rawContent.length - MAX_LOG_CONTENT_CHARS} chars]"
-        } else {
-            rawContent
-        }
-        val chunkPrefix = "$TAG "
-        val maxContent = 3900 - chunkPrefix.length - 12
-        if (content.length <= maxContent) {
-            XposedCompat.logD("$chunkPrefix$content")
-            return
-        }
-
-        val totalParts = ((content.length + maxContent - 1) / maxContent).coerceAtMost(MAX_LOG_CHUNKS)
-        var offset = 0
-        var part = 1
-        while (offset < content.length && part <= MAX_LOG_CHUNKS) {
-            val end = (offset + maxContent).coerceAtMost(content.length)
-            XposedCompat.logD("$chunkPrefix[$part/$totalParts] ${content.substring(offset, end)}")
-            offset = end
-            part++
-        }
-    }
-
-    private fun tryMarkHooked(): Boolean {
-        synchronized(this) {
-            if (hooked) return false
-            hooked = true
-            return true
-        }
-    }
-
-    private fun resetHooked() {
-        synchronized(this) { hooked = false }
     }
 }

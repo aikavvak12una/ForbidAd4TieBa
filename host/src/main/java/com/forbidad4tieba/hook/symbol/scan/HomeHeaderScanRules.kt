@@ -9,7 +9,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal class SearchBoxSetHintRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf(StableTiebaHookPoints.TB_SEARCH_BOX_VIEW_CLASS)
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
@@ -24,7 +24,7 @@ internal class SearchBoxSetHintRule : ScanRule() {
 }
 
 internal class HomeSearchBoxOwnerRule(private val ownerClassName: String, private val searchBoxClassName: String) : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) = listOf(ownerClassName)
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) = listOf(ownerClassName)
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
         if (cls.name != ownerClassName) return null
@@ -46,7 +46,7 @@ internal class HomeSearchBoxOwnerRule(private val ownerClassName: String, privat
 }
 
 internal class HomeTopBarRightSlotRule(private val targetClassName: String) : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) = listOf(targetClassName)
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) = listOf(targetClassName)
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
         if (cls.name != targetClassName || !ViewGroup::class.java.isAssignableFrom(cls)) return null

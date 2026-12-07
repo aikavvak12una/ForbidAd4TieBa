@@ -14,207 +14,81 @@ object CrashReportBlockHook {
     private const val TAG = "[CrashReportBlockHook]"
     private val installed = AtomicBoolean(false)
 
-    private data class MethodTarget(
-        val className: String,
+    private class MethodTarget(
         val methodName: String,
-        val returnValue: Any?,
+        val returnValue: Any? = null,
         val parameterTypeNames: List<String> = emptyList(),
-        val staticMethod: Boolean,
+        val staticMethod: Boolean = true,
     )
 
-    private val CRASH_REPORT_TARGETS = arrayOf(
-        MethodTarget(
-            className = "com.baidu.searchbox.logsystem.basic.Loki",
-            methodName = "init",
-            returnValue = null,
-            parameterTypeNames = listOf(
-                "android.content.Context",
-                "com.baidu.searchbox.logsystem.basic.javacrash.BaseUncaughtExceptionHandler",
+    private class TargetGroup(val className: String, val targets: List<MethodTarget>)
+
+    private val TARGET_GROUPS = arrayOf(
+        TargetGroup(
+            "com.baidu.searchbox.logsystem.basic.Loki",
+            listOf(
+                MethodTarget("init", parameterTypeNames = listOf("android.content.Context", "com.baidu.searchbox.logsystem.basic.javacrash.BaseUncaughtExceptionHandler")),
+                MethodTarget("initService", parameterTypeNames = listOf("com.baidu.searchbox.logsystem.basic.LogSystemProcessor")),
+                MethodTarget("retryUpload", parameterTypeNames = listOf("android.content.Context")),
+                MethodTarget("setEnableNativeJavaStacktrace", parameterTypeNames = listOf("boolean")),
             ),
-            staticMethod = true,
         ),
-        MethodTarget(
-            className = "com.baidu.searchbox.logsystem.basic.Loki",
-            methodName = "initService",
-            returnValue = null,
-            parameterTypeNames = listOf("com.baidu.searchbox.logsystem.basic.LogSystemProcessor"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.searchbox.logsystem.basic.Loki",
-            methodName = "retryUpload",
-            returnValue = null,
-            parameterTypeNames = listOf("android.content.Context"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.searchbox.logsystem.basic.Loki",
-            methodName = "setEnableNativeJavaStacktrace",
-            returnValue = null,
-            parameterTypeNames = listOf("boolean"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZwCrashpad",
-            methodName = "doInitGeneric",
-            returnValue = null,
-            parameterTypeNames = listOf("android.content.Context", "java.lang.String"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZwCrashpad",
-            methodName = "setEnabled",
-            returnValue = null,
-            parameterTypeNames = listOf("boolean"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZwCrashpad",
-            methodName = "setCollectJavaStackTraceEnabled",
-            returnValue = null,
-            parameterTypeNames = listOf("boolean"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZwCrashpad",
-            methodName = "setCrashKeyValue",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.String", "java.lang.String"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZwCrashpad",
-            methodName = "setCuid",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.String"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZwCrashpad",
-            methodName = "setEmulator",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.String"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZwCrashpad",
-            methodName = "setStatisticParam",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.String"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZeusLogUploader",
-            methodName = "UploadLogDirectory",
-            returnValue = false,
-            parameterTypeNames = listOf(
-                "java.lang.String",
-                "java.lang.String",
-                "boolean",
-                "com.baidu.crashpad.ZeusLogUploader\$OnFinishedListener",
+        TargetGroup(
+            "com.baidu.crashpad.ZwCrashpad",
+            listOf(
+                MethodTarget("doInitGeneric", parameterTypeNames = listOf("android.content.Context", "java.lang.String")),
+                MethodTarget("setEnabled", parameterTypeNames = listOf("boolean")),
+                MethodTarget("setCollectJavaStackTraceEnabled", parameterTypeNames = listOf("boolean")),
+                MethodTarget("setCrashKeyValue", parameterTypeNames = listOf("java.lang.String", "java.lang.String")),
+                MethodTarget("setCuid", parameterTypeNames = listOf("java.lang.String")),
+                MethodTarget("setEmulator", parameterTypeNames = listOf("java.lang.String")),
+                MethodTarget("setStatisticParam", parameterTypeNames = listOf("java.lang.String")),
             ),
-            staticMethod = true,
         ),
-        MethodTarget(
-            className = "com.baidu.crashpad.ZeusLogUploader",
-            methodName = "setEnabled",
-            returnValue = null,
-            parameterTypeNames = listOf("boolean"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.webkit.sdk.dumper.ZeusCrashHandler",
-            methodName = "init",
-            returnValue = null,
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.webkit.sdk.dumper.ZeusCrashHandler",
-            methodName = "logException",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.Throwable"),
-            staticMethod = false,
-        ),
-        MethodTarget(
-            className = "com.baidu.webkit.sdk.dumper.ZeusCrashHandler",
-            methodName = "onJavaCrash",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.Thread", "java.lang.Throwable"),
-            staticMethod = false,
-        ),
-        MethodTarget(
-            className = "com.baidu.webkit.sdk.dumper.ZeusLogUploader",
-            methodName = "UploadLogDirectory",
-            returnValue = false,
-            parameterTypeNames = listOf(
-                "java.lang.String",
-                "java.lang.String",
-                "boolean",
-                "com.baidu.webkit.sdk.dumper.ZeusLogUploader\$OnFinishedListener",
+        TargetGroup(
+            "com.baidu.crashpad.ZeusLogUploader",
+            listOf(
+                MethodTarget("UploadLogDirectory", returnValue = false, parameterTypeNames = listOf("java.lang.String", "java.lang.String", "boolean", "com.baidu.crashpad.ZeusLogUploader\$OnFinishedListener")),
+                MethodTarget("setEnabled", parameterTypeNames = listOf("boolean")),
             ),
-            staticMethod = true,
         ),
-        MethodTarget(
-            className = "com.baidu.webkit.sdk.dumper.ZeusLogUploader",
-            methodName = "setEnabled",
-            returnValue = null,
-            parameterTypeNames = listOf("boolean"),
-            staticMethod = true,
+        TargetGroup(
+            "com.baidu.webkit.sdk.dumper.ZeusCrashHandler",
+            listOf(
+                MethodTarget("init"),
+                MethodTarget("logException", parameterTypeNames = listOf("java.lang.Throwable"), staticMethod = false),
+                MethodTarget("onJavaCrash", parameterTypeNames = listOf("java.lang.Thread", "java.lang.Throwable"), staticMethod = false),
+            ),
         ),
-        MethodTarget(
-            className = "com.yy.sdk.crashreportbaidu.CrashHandler",
-            methodName = "init",
-            returnValue = null,
-            parameterTypeNames = listOf("*"),
-            staticMethod = true,
+        TargetGroup(
+            "com.baidu.webkit.sdk.dumper.ZeusLogUploader",
+            listOf(
+                MethodTarget("UploadLogDirectory", returnValue = false, parameterTypeNames = listOf("java.lang.String", "java.lang.String", "boolean", "com.baidu.webkit.sdk.dumper.ZeusLogUploader\$OnFinishedListener")),
+                MethodTarget("setEnabled", parameterTypeNames = listOf("boolean")),
+            ),
         ),
-        MethodTarget(
-            className = "com.yy.sdk.crashreportbaidu.CrashHandler",
-            methodName = "initNativeHandler",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.String"),
-            staticMethod = true,
+        TargetGroup(
+            "com.yy.sdk.crashreportbaidu.CrashHandler",
+            listOf(
+                MethodTarget("init", parameterTypeNames = listOf("*")),
+                MethodTarget("initNativeHandler", parameterTypeNames = listOf("java.lang.String")),
+            ),
         ),
-        MethodTarget(
-            className = "com.baidu.disasterrecovery.jnicrash.NativeCrashCapture",
-            methodName = "init",
-            returnValue = null,
-            parameterTypeNames = listOf("android.content.Context", "*", "boolean"),
-            staticMethod = true,
+        TargetGroup(
+            "com.baidu.disasterrecovery.jnicrash.NativeCrashCapture",
+            listOf(
+                MethodTarget("init", parameterTypeNames = listOf("android.content.Context", "*", "boolean")),
+                MethodTarget("beginNativeCrash"),
+                MethodTarget("uncaughtNativeCrash", parameterTypeNames = listOf("java.lang.String", "int", "int")),
+            ),
         ),
-        MethodTarget(
-            className = "com.baidu.disasterrecovery.jnicrash.NativeCrashCapture",
-            methodName = "beginNativeCrash",
-            returnValue = null,
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "com.baidu.disasterrecovery.jnicrash.NativeCrashCapture",
-            methodName = "uncaughtNativeCrash",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.String", "int", "int"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "org.chromium.base.JavaExceptionReporter",
-            methodName = "installHandler",
-            returnValue = null,
-            parameterTypeNames = listOf("boolean"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "org.chromium.base.JavaExceptionReporter",
-            methodName = "reportException",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.Throwable"),
-            staticMethod = true,
-        ),
-        MethodTarget(
-            className = "org.chromium.base.JavaExceptionReporter",
-            methodName = "reportStackTrace",
-            returnValue = null,
-            parameterTypeNames = listOf("java.lang.String"),
-            staticMethod = true,
+        TargetGroup(
+            "org.chromium.base.JavaExceptionReporter",
+            listOf(
+                MethodTarget("installHandler", parameterTypeNames = listOf("boolean")),
+                MethodTarget("reportException", parameterTypeNames = listOf("java.lang.Throwable")),
+                MethodTarget("reportStackTrace", parameterTypeNames = listOf("java.lang.String")),
+            ),
         ),
     )
 
@@ -227,15 +101,20 @@ object CrashReportBlockHook {
         }
 
         var totalInstalled = 0
-        for (target in CRASH_REPORT_TARGETS) {
-            val clazz = MemberAccess.findClassOrNull(target.className, cl) ?: continue
-            val method = resolveExactMethod(clazz, target, cl) ?: continue
-            try {
-                method.isAccessible = true
-                RuntimeHooks.builder(mod, method, "CrashReportBlockHook", "hook:method").intercept { target.returnValue }
-                totalInstalled++
-            } catch (t: Throwable) {
-                XposedCompat.logD { "$TAG hook ${target.className}.${target.methodName} skipped: ${t.message}" }
+        for (group in TARGET_GROUPS) {
+            val clazz = MemberAccess.findClassOrNull(group.className, cl) ?: continue
+            var declaredMethods: Array<Method>? = null
+            for (target in group.targets) {
+                val method = resolveExactMethod(clazz, group.className, target, cl) {
+                    declaredMethods ?: clazz.declaredMethods.also { declaredMethods = it }
+                } ?: continue
+                try {
+                    method.isAccessible = true
+                    RuntimeHooks.builder(mod, method, "CrashReportBlockHook", "hook:method").intercept { target.returnValue }
+                    totalInstalled++
+                } catch (t: Throwable) {
+                    XposedCompat.logD { "$TAG hook ${group.className}.${target.methodName} skipped: ${t.message}" }
+                }
             }
         }
 
@@ -255,35 +134,62 @@ object CrashReportBlockHook {
         }
     }
 
-    private fun resolveExactMethod(clazz: Class<*>, target: MethodTarget, cl: ClassLoader): Method? {
-        val parameterTypes = target.parameterTypeNames.map { typeName ->
-            if (typeName == "*") return@map null
-            resolveClass(typeName, cl) ?: run {
-                XposedCompat.logD { "$TAG parameter class NOT FOUND: ${target.className}.${target.methodName} $typeName" }
-                return null
+    private inline fun resolveExactMethod(
+        clazz: Class<*>,
+        className: String,
+        target: MethodTarget,
+        cl: ClassLoader,
+        declaredMethods: () -> Array<Method>,
+    ): Method? {
+        var hasWildcard = false
+        val parameterTypes = Array<Class<*>?>(target.parameterTypeNames.size) { index ->
+            val typeName = target.parameterTypeNames[index]
+            if (typeName == "*") {
+                hasWildcard = true
+                null
+            } else {
+                resolveClass(typeName, cl) ?: run {
+                    XposedCompat.logD { "$TAG parameter class NOT FOUND: $className.${target.methodName} $typeName" }
+                    return null
+                }
             }
-        }.toTypedArray()
-        val method = if (target.parameterTypeNames.any { it == "*" }) {
-            clazz.declaredMethods.singleOrNull { candidate ->
-                candidate.name == target.methodName &&
-                    candidate.parameterTypes.size == parameterTypes.size &&
-                    candidate.parameterTypes.zip(parameterTypes).all { (actual, expected) ->
-                        expected == null || actual == expected
+        }
+        val method = if (hasWildcard) {
+            var matched: Method? = null
+            for (candidate in declaredMethods()) {
+                if (candidate.name != target.methodName) continue
+                val actual = candidate.parameterTypes
+                if (actual.size != parameterTypes.size) continue
+                var allMatch = true
+                for (i in actual.indices) {
+                    val expected = parameterTypes[i]
+                    if (expected != null && actual[i] != expected) {
+                        allMatch = false
+                        break
                     }
-            } ?: run {
-                XposedCompat.logD { "$TAG method NOT FOUND: ${target.className}.${target.methodName}" }
+                }
+                if (!allMatch) continue
+                if (matched != null) {
+                    matched = null
+                    break
+                }
+                matched = candidate
+            }
+            matched ?: run {
+                XposedCompat.logD { "$TAG method NOT FOUND: $className.${target.methodName}" }
                 return null
             }
         } else {
             try {
-                clazz.getDeclaredMethod(target.methodName, *parameterTypes.requireNoNulls())
+                @Suppress("UNCHECKED_CAST")
+                clazz.getDeclaredMethod(target.methodName, *(parameterTypes as Array<Class<*>>))
             } catch (_: NoSuchMethodException) {
-                XposedCompat.logD { "$TAG method NOT FOUND: ${target.className}.${target.methodName}" }
+                XposedCompat.logD { "$TAG method NOT FOUND: $className.${target.methodName}" }
                 return null
             }
         }
         if (Modifier.isStatic(method.modifiers) != target.staticMethod) {
-            XposedCompat.logD { "$TAG method skipped: static mismatch ${target.className}.${target.methodName}" }
+            XposedCompat.logD { "$TAG method skipped: static mismatch $className.${target.methodName}" }
             return null
         }
         return method

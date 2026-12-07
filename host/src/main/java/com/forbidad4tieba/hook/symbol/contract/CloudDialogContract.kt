@@ -54,5 +54,4 @@ object CloudDialogContract : SymbolContract("CloudDialog") {
     }.build()
 
     internal override val pointOwners = listOf(PointOwner("CloudDialog.", true, listOf(HookFeatureKey.BLOCK_AD_CLOUD_DIALOGS)))
-    internal override val candidateClasses = listOf(CloudDialogCodec.MANAGER, CloudDialogCodec.DATA, CloudDialogCodec.STRATEGY)
 }

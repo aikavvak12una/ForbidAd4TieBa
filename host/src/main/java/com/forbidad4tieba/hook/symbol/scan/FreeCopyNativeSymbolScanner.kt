@@ -7,12 +7,10 @@ import android.webkit.WebView
 import android.widget.TextView
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.contract.FreeCopyContract
 import com.forbidad4tieba.hook.symbol.dexkit.DexKitSemanticScanner
 import com.forbidad4tieba.hook.symbol.model.DexFreeCopyMethodMatch
-import com.forbidad4tieba.hook.symbol.model.FreeCopyLongPressScanSymbols
-import com.forbidad4tieba.hook.symbol.model.FreeCopyNativeScanSymbols
-import com.forbidad4tieba.hook.symbol.model.FreeCopyTitleLongPressScanSymbols
-import com.forbidad4tieba.hook.symbol.model.FreeCopyWebViewLongPressScanSymbols
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -37,15 +35,17 @@ internal object FreeCopyNativeSymbolScanner {
         context: Context,
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): FreeCopyNativeScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         val postDataClass = ScanReflection.safeFindClass(StableTiebaHookPoints.PB_POST_DATA_CLASS, cl)
             ?: run {
                 log(logger, "freeCopyNative: PostData class missing")
-                return FreeCopyNativeScanSymbols()
+                return
             }
+        output[FreeCopyContract.freeCopyPostDataClass] = postDataClass.name
         val methods = scanSubStep("FreeCopyHook.Native.PostDataMethods", logger, null) {
             postDataClass.declaredMethods.toList()
-        } ?: return FreeCopyNativeScanSymbols(postDataClass = postDataClass.name)
+        } ?: return
 
         val postParser = selectParser(
             methods = methods,
@@ -87,35 +87,33 @@ internal object FreeCopyNativeSymbolScanner {
             )
         }
 
-        return FreeCopyNativeScanSymbols(
-            postDataClass = postDataClass.name,
-            copyMethodSpec = copyMethod?.let(::encodeMethodSpec),
-            postParseMethodSpec = postParser?.let(::encodeMethodSpec),
-            subPostParseMethodSpec = subPostParser?.let(::encodeMethodSpec),
-        )
+        output[FreeCopyContract.freeCopyPostCopyMethodSpec] = copyMethod?.let(::encodeMethodSpec)
+        output[FreeCopyContract.freeCopyPostParseMethodSpec] = postParser?.let(::encodeMethodSpec)
+        output[FreeCopyContract.freeCopySubPostParseMethodSpec] = subPostParser?.let(::encodeMethodSpec)
     }
 
     fun scanLongPress(
         context: Context,
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): FreeCopyLongPressScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         val sourcePaths = appSourcePaths(context)
         if (sourcePaths.isEmpty()) {
             log(logger, "freeCopyLongPress: apk source path unavailable")
-            return FreeCopyLongPressScanSymbols()
+            return
         }
         val matches = DexKitSemanticScanner.scanFreeCopyPostLongPress(sourcePaths, logger)
         if (matches.isEmpty()) {
             log(logger, "freeCopyLongPress: no structurally verified entry")
-            return FreeCopyLongPressScanSymbols()
+            return
         }
         val richTextViewClass = ScanReflection.safeFindClass(
             StableTiebaHookPoints.TB_RICH_TEXT_VIEW_CLASS,
             cl,
         ) ?: run {
             log(logger, "freeCopyLongPress: rich text view class missing")
-            return FreeCopyLongPressScanSymbols()
+            return
         }
 
         val methods = matches.mapNotNull { match ->
@@ -163,11 +161,10 @@ internal object FreeCopyNativeSymbolScanner {
                 ::describeMethod,
             )
         }
-        return FreeCopyLongPressScanSymbols(
-            richTextViewClass = richTextViewClass.name,
-            methodSpecs = methods.map(::encodeClassMethodSpec).distinct(),
-            postFloorMethodSpec = postFloorMethod?.let(::encodeMethodSpec),
-        )
+        output[FreeCopyContract.freeCopyRichTextViewClass] = richTextViewClass.name
+        output[FreeCopyContract.freeCopyPostLongPressMethodSpecs] =
+            methods.map(::encodeClassMethodSpec).distinct().takeIf { it.isNotEmpty() }
+        output[FreeCopyContract.freeCopyPostFloorMethodSpec] = postFloorMethod?.let(::encodeMethodSpec)
     }
 
     fun scanTitleLongPress(
@@ -175,15 +172,16 @@ internal object FreeCopyNativeSymbolScanner {
         cl: ClassLoader,
         postFloorMethodSpec: String?,
         logger: ScanLogger?,
-    ): FreeCopyTitleLongPressScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         val floorSpec = postFloorMethodSpec?.takeIf { it.isNotBlank() } ?: run {
             log(logger, "freeCopyTitleLongPress: floor accessor unavailable")
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         val sourcePaths = appSourcePaths(context)
         if (sourcePaths.isEmpty()) {
             log(logger, "freeCopyTitleLongPress: apk source path unavailable")
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         val compatibleMatches = DexKitSemanticScanner
             .scanFreeCopyPostTitleLongPress(sourcePaths, cl, logger)
@@ -195,22 +193,22 @@ internal object FreeCopyNativeSymbolScanner {
         ) { candidate ->
             candidate.ownerClassName + "[" + candidate.textFieldName + "]" +
                 "->" + candidate.pageDataClassName + "." + candidate.postDataMethodSpec
-        } ?: return FreeCopyTitleLongPressScanSymbols()
+        } ?: return
 
         val ownerClass = ScanReflection.safeFindClass(match.ownerClassName, cl) ?: run {
             log(logger, "freeCopyTitleLongPress: owner missing ${match.ownerClassName}")
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         val pageDataClass = ScanReflection.safeFindClass(match.pageDataClassName, cl) ?: run {
             log(logger, "freeCopyTitleLongPress: page data missing ${match.pageDataClassName}")
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         val postDataClass = ScanReflection.safeFindClass(
             StableTiebaHookPoints.PB_POST_DATA_CLASS,
             cl,
         ) ?: run {
             log(logger, "freeCopyTitleLongPress: PostData class missing")
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         val ownerMethods = scanSubStep(
             "FreeCopyHook.TitleLongPress.OwnerMethods",
@@ -230,7 +228,7 @@ internal object FreeCopyNativeSymbolScanner {
             !validBindMethodSpecs.containsAll(match.bindMethodSpecs)
         ) {
             log(logger, "freeCopyTitleLongPress: bind method signature mismatch")
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         val titleContainerFields = scanSubStep(
             "FreeCopyHook.TitleLongPress.ContainerField",
@@ -248,7 +246,7 @@ internal object FreeCopyNativeSymbolScanner {
                 "freeCopyTitleLongPress: container fields=" +
                     titleContainerFields.map { field -> field.name },
             )
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         val titleContainerField = titleContainerFields.single()
         val titleTextField = scanSubStep(
@@ -261,7 +259,7 @@ internal object FreeCopyNativeSymbolScanner {
             TextView::class.java.isAssignableFrom(field.type)
         } ?: run {
             log(logger, "freeCopyTitleLongPress: title TextView field mismatch")
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         val postDataMethod = resolveMethodBySpec(pageDataClass, match.postDataMethodSpec)
             ?.takeIf { method ->
@@ -270,19 +268,18 @@ internal object FreeCopyNativeSymbolScanner {
                     method.parameterTypes.isEmpty()
             } ?: run {
             log(logger, "freeCopyTitleLongPress: first-floor PostData method mismatch")
-            return FreeCopyTitleLongPressScanSymbols()
+            return
         }
         log(
             logger,
             "freeCopyTitleLongPress: ${match.evidence}, methods=${validBindMethods.size}, " +
                 "container=${titleContainerField.type.name}",
         )
-        return FreeCopyTitleLongPressScanSymbols(
-            bindMethodSpecs = validBindMethods.map(::encodeClassMethodSpec),
-            containerField = titleContainerField.name,
-            textField = titleTextField.name,
-            postDataMethodSpec = encodeMethodSpec(postDataMethod),
-        )
+        output[FreeCopyContract.freeCopyTitleBindMethodSpecs] =
+            validBindMethods.map(::encodeClassMethodSpec).takeIf { it.isNotEmpty() }
+        output[FreeCopyContract.freeCopyTitleContainerField] = titleContainerField.name
+        output[FreeCopyContract.freeCopyTitleTextField] = titleTextField.name
+        output[FreeCopyContract.freeCopyTitlePostDataMethodSpec] = encodeMethodSpec(postDataMethod)
     }
 
     fun scanWebViewLongPress(
@@ -290,24 +287,25 @@ internal object FreeCopyNativeSymbolScanner {
         cl: ClassLoader,
         postFloorMethodSpec: String?,
         logger: ScanLogger?,
-    ): FreeCopyWebViewLongPressScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         val floorSpec = postFloorMethodSpec?.takeIf { it.isNotBlank() } ?: run {
             log(logger, "freeCopyWebViewLongPress: floor accessor unavailable")
-            return FreeCopyWebViewLongPressScanSymbols()
+            return
         }
         val postDataClass = ScanReflection.safeFindClass(
             StableTiebaHookPoints.PB_POST_DATA_CLASS,
             cl,
         ) ?: run {
             log(logger, "freeCopyWebViewLongPress: PostData class missing")
-            return FreeCopyWebViewLongPressScanSymbols()
+            return
         }
         val ownerClass = ScanReflection.safeFindClass(
             StableTiebaHookPoints.PB_COMMON_WEB_VIEW_CLASS,
             cl,
         ) ?: run {
             log(logger, "freeCopyWebViewLongPress: PbCommonWebView class missing")
-            return FreeCopyWebViewLongPressScanSymbols()
+            return
         }
         val ownerMethods = scanSubStep(
             "FreeCopyHook.WebViewLongPress.OwnerMethods",
@@ -340,7 +338,7 @@ internal object FreeCopyNativeSymbolScanner {
         ) { candidate ->
             describeMethod(candidate.wrapperGetter) + "->" +
                 describeMethod(candidate.innerWebViewGetter)
-        } ?: return FreeCopyWebViewLongPressScanSymbols()
+        } ?: return
 
         val bindingCandidates = ownerMethods.asSequence()
             .filter { method ->
@@ -383,12 +381,12 @@ internal object FreeCopyNativeSymbolScanner {
         ) { candidate ->
             describeMethod(candidate.bindMethod) + "->" +
                 describeMethod(candidate.pageDataGetter)
-        } ?: return FreeCopyWebViewLongPressScanSymbols()
+        } ?: return
 
         val sourcePaths = appSourcePaths(context)
         if (sourcePaths.isEmpty()) {
             log(logger, "freeCopyWebViewLongPress: apk source path unavailable")
-            return FreeCopyWebViewLongPressScanSymbols()
+            return
         }
         val firstFloorPostGetter = selectDexMethod(
             ownerClass = binding.postDataOwnerClass,
@@ -401,7 +399,7 @@ internal object FreeCopyNativeSymbolScanner {
             ),
             logger = logger,
             tag = "FreeCopyHook.WebViewLongPress.FirstFloorPostGetter",
-        ) ?: return FreeCopyWebViewLongPressScanSymbols()
+        ) ?: return
         log(
             logger,
             "freeCopyWebViewLongPress: bind=${describeMethod(binding.bindMethod)}, " +
@@ -409,14 +407,12 @@ internal object FreeCopyNativeSymbolScanner {
                 "${describeMethod(webViewGetter.innerWebViewGetter)}, " +
                 "post=${describeMethod(firstFloorPostGetter)}",
         )
-        return FreeCopyWebViewLongPressScanSymbols(
-            bindMethodSpec = encodeMethodSpec(binding.bindMethod),
-            webViewGetterMethodSpec = encodeMethodSpec(webViewGetter.wrapperGetter),
-            innerWebViewGetterMethodSpec =
-                encodeMethodSpec(webViewGetter.innerWebViewGetter),
-            pageDataGetterMethodSpec = encodeMethodSpec(binding.pageDataGetter),
-            firstFloorPostGetterMethodSpec = encodeMethodSpec(firstFloorPostGetter),
-        )
+        output[FreeCopyContract.freeCopyWebViewBindMethodSpec] = encodeMethodSpec(binding.bindMethod)
+        output[FreeCopyContract.freeCopyWebViewGetterMethodSpec] = encodeMethodSpec(webViewGetter.wrapperGetter)
+        output[FreeCopyContract.freeCopyInnerWebViewGetterMethodSpec] =
+            encodeMethodSpec(webViewGetter.innerWebViewGetter)
+        output[FreeCopyContract.freeCopyWebViewPageDataGetterMethodSpec] = encodeMethodSpec(binding.pageDataGetter)
+        output[FreeCopyContract.freeCopyWebViewFirstFloorPostGetterMethodSpec] = encodeMethodSpec(firstFloorPostGetter)
     }
 
     private fun selectParser(

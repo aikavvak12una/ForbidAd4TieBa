@@ -4,7 +4,6 @@ import android.view.View
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.has
-import com.forbidad4tieba.hook.symbol.model.ForumBottomSheetScanSymbols
 import com.forbidad4tieba.hook.symbol.model.ForumNativeTopShiftSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
@@ -22,18 +21,9 @@ object ForumTopShiftContract : SymbolContract("ForumTopShift") {
     val forumBottomSheetInitScrollMethod = text("forumBottomSheetInitScrollMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val forumBottomSheetScan = runScanStep(
-            "ForumNativeTopShiftBlockHook",
-            logger,
-            scanErrors,
-            ForumBottomSheetScanSymbols(),
-        ) {
-            ForumBottomSheetSymbolScanner.scan(cl, logger)
+        runScanInto("ForumNativeTopShiftBlockHook", output) { staged ->
+            ForumBottomSheetSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[ForumTopShiftContract.forumBottomSheetViewClass] = forumBottomSheetScan.viewClass
-        output[ForumTopShiftContract.forumBottomSheetInitScrollMethod] = forumBottomSheetScan.initScrollMethod
     }
 
     fun resolveForumNativeTopShiftSymbols(

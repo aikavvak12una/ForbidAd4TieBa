@@ -11,12 +11,9 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.PlainUrlBrowserHelperScanSymbols
 import com.forbidad4tieba.hook.symbol.model.PlainUrlBrowserHelperSymbols
-import com.forbidad4tieba.hook.symbol.model.PlainUrlClickableSpanScanSymbols
 import com.forbidad4tieba.hook.symbol.model.PlainUrlClickableSpanSymbols
 import com.forbidad4tieba.hook.symbol.model.PlainUrlMessageDataSymbols
-import com.forbidad4tieba.hook.symbol.model.PlainUrlMessageDispatchScanSymbols
 import com.forbidad4tieba.hook.symbol.model.PlainUrlMessageDispatchSymbols
 import com.forbidad4tieba.hook.symbol.scan.PlainUrlBrowserHelperSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.PlainUrlClickableSpanSymbolScanner
@@ -51,54 +48,15 @@ object PlainUrlContract : SymbolContract("PlainUrl") {
     val plainUrlBrowserHelperStartWebActivityMethod = text("plainUrlBrowserHelperStartWebActivityMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val plainUrlSpanScan = runScanStep(
-            "PlainUrlDirectBrowserHook.Direct",
-            logger,
-            scanErrors,
-            PlainUrlClickableSpanScanSymbols(),
-        ) {
-            PlainUrlClickableSpanSymbolScanner.scan(context, candidatesWithWhitelist, cl, logger)
+        runScanInto("PlainUrlDirectBrowserHook.Direct", output) { staged ->
+            PlainUrlClickableSpanSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        val plainUrlMessageScan = runScanStep(
-            "PlainUrlDirectBrowserHook.Message",
-            logger,
-            scanErrors,
-            PlainUrlMessageDispatchScanSymbols(),
-        ) {
-            PlainUrlMessageSymbolScanner.scan(cl, logger)
+        runScanInto("PlainUrlDirectBrowserHook.Message", output) { staged ->
+            PlainUrlMessageSymbolScanner.scan(cl, logger, staged)
         }
-
-        val plainUrlBrowserHelperScan = runScanStep(
-            "PlainUrlDirectBrowserHook.BrowserHelper",
-            logger,
-            scanErrors,
-            PlainUrlBrowserHelperScanSymbols(),
-        ) {
-            PlainUrlBrowserHelperSymbolScanner.scan(cl, logger)
+        runScanInto("PlainUrlDirectBrowserHook.BrowserHelper", output) { staged ->
+            PlainUrlBrowserHelperSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[PlainUrlContract.plainUrlClickableSpanClass] = plainUrlSpanScan.className
-        output[PlainUrlContract.plainUrlClickableSpanOnClickMethod] = plainUrlSpanScan.onClickMethod
-        output[PlainUrlContract.plainUrlClickableSpanOnClickOwnerClasses] = plainUrlSpanScan.onClickOwnerClasses
-        output[PlainUrlContract.plainUrlClickableSpanTypeField] = plainUrlSpanScan.typeField
-        output[PlainUrlContract.plainUrlClickableSpanUrlField] = plainUrlSpanScan.urlField
-        output[PlainUrlContract.plainUrlClickableSpanTextField] = plainUrlSpanScan.textField
-        output[PlainUrlContract.plainUrlMessageManagerClass] = plainUrlMessageScan.messageManagerClass
-        output[PlainUrlContract.plainUrlMessageDispatchMethod] = plainUrlMessageScan.dispatchMethod
-        output[PlainUrlContract.plainUrlResponsedMessageClass] = plainUrlMessageScan.responsedMessageClass
-        output[PlainUrlContract.plainUrlResponsedMessageGetCmdMethod] = plainUrlMessageScan.getCmdMethod
-        output[PlainUrlContract.plainUrlCustomResponsedMessageClass] = plainUrlMessageScan.customResponsedMessageClass
-        output[PlainUrlContract.plainUrlCustomResponsedMessageGetDataMethod] = plainUrlMessageScan.getDataMethod
-        output[PlainUrlContract.plainUrlApplicationClass] = plainUrlMessageScan.applicationClass
-        output[PlainUrlContract.plainUrlApplicationGetInstMethod] = plainUrlMessageScan.getInstMethod
-        output[PlainUrlContract.plainUrlMessageDataClass] = plainUrlMessageScan.dataClass
-        output[PlainUrlContract.plainUrlMessageDataTypeField] = plainUrlMessageScan.typeField
-        output[PlainUrlContract.plainUrlMessageDataUrlField] = plainUrlMessageScan.urlField
-        output[PlainUrlContract.plainUrlMessageDataTextField] = plainUrlMessageScan.textField
-        output[PlainUrlContract.plainUrlBrowserHelperClass] = plainUrlBrowserHelperScan.browserHelperClass
-        output[PlainUrlContract.plainUrlBrowserHelperStartWebActivityMethod] = plainUrlBrowserHelperScan.startWebActivityMethod
     }
 
     private const val PLAIN_URL_CLICK_MESSAGE_CMD = 2001332

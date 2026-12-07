@@ -8,10 +8,11 @@ import java.security.MessageDigest
 import java.util.WeakHashMap
 
 internal object TiebaAccountIdentity {
+    private val ACCOUNT_ID_REGEX = Regex("[1-9][0-9]{0,23}")
     private val methodCache = WeakHashMap<ClassLoader, Method>()
 
     fun accountIdSha256(accountId: String): String {
-        require(Regex("[1-9][0-9]{0,23}").matches(accountId))
+        require(ACCOUNT_ID_REGEX.matches(accountId))
         return MessageDigest.getInstance("SHA-256")
             .digest(accountId.toByteArray(Charsets.UTF_8))
             .toLowerHex()

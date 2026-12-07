@@ -1,9 +1,8 @@
 package com.forbidad4tieba.hook.symbol.scan
 
-import com.forbidad4tieba.hook.contracts.Diagnostics
-import com.forbidad4tieba.hook.symbol.model.*
-
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.contract.FeedContract
+import com.forbidad4tieba.hook.symbol.model.*
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
@@ -11,10 +10,10 @@ import java.lang.reflect.Modifier
 internal object RecommendCardSymbolScanner {
     private const val RECOMMEND_CARD_VIEW_CLASS = "com.baidu.tieba.feed.component.RecommendCardView"
 
-    fun scanNestedData(cl: ClassLoader, logger: ScanLogger?): RecommendCardNestedDataScanSymbols {
+    fun scanNestedData(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val viewClass = safeFindClass(RECOMMEND_CARD_VIEW_CLASS, cl) ?: run {
             log(logger, "recommendCard nestedData: class not found: $RECOMMEND_CARD_VIEW_CLASS")
-            return RecommendCardNestedDataScanSymbols()
+            return
         }
         val candidates = ArrayList<RecommendCardNestedDataCandidate>(4)
         val bindMethods = declaredMethods("RecommendCardView", viewClass, logger)
@@ -26,7 +25,7 @@ internal object RecommendCardSymbolScanner {
                 method.parameterTypes.size == 1 &&
                 !method.parameterTypes[0].isPrimitive &&
                 method.parameterTypes[0].name.startsWith("com.baidu.tieba.")
-            } ?: return RecommendCardNestedDataScanSymbols()
+            } ?: return
         for (bindMethod in bindMethods) {
             val stateClass = bindMethod.parameterTypes[0]
             val stateFields = instanceFields("State", stateClass, logger) ?: continue
@@ -55,7 +54,7 @@ internal object RecommendCardSymbolScanner {
         }
 
         val distinct = candidates.distinctBy { "${it.stateClassName}.${it.nestedDataMethodName}:${it.listFieldName}" }
-        return when (distinct.size) {
+        when (distinct.size) {
             1 -> {
                 val match = distinct.single()
                 log(
@@ -64,25 +63,17 @@ internal object RecommendCardSymbolScanner {
                         "$RECOMMEND_CARD_VIEW_CLASS.${match.bindMethodName} -> " +
                         "${match.stateClassName}.${match.nestedDataMethodName}()[${match.nestedDataClassName}.${match.listFieldName}]",
                 )
-                RecommendCardNestedDataScanSymbols(
-                    nestedDataMethod = match.nestedDataMethodName,
-                    nestedDataListField = match.listFieldName,
-                )
+                output[FeedContract.feedRecommendCardNestedDataMethod] = match.nestedDataMethodName
+                output[FeedContract.feedRecommendCardNestedDataListField] = match.listFieldName
             }
-            0 -> {
-                log(logger, "recommendCard nestedData not found")
-                RecommendCardNestedDataScanSymbols()
-            }
-            else -> {
-                log(
-                    logger,
-                    "recommendCard nestedData not unique: " +
-                        distinct.joinToString(";") {
-                            "${it.stateClassName}.${it.nestedDataMethodName}[${it.nestedDataClassName}.${it.listFieldName}]"
-                        },
-                )
-                RecommendCardNestedDataScanSymbols()
-            }
+            0 -> log(logger, "recommendCard nestedData not found")
+            else -> log(
+                logger,
+                "recommendCard nestedData not unique: " +
+                    distinct.joinToString(";") {
+                        "${it.stateClassName}.${it.nestedDataMethodName}[${it.nestedDataClassName}.${it.listFieldName}]"
+                    },
+            )
         }
     }
 

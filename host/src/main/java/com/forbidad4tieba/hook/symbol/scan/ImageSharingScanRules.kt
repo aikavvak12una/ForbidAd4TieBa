@@ -7,7 +7,7 @@ import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Modifier
 
 internal class ShareTrackUrlBuilderRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         ScanDexQueries.classesUsingStrings(logger, "sfc=", "client_type=2")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
@@ -30,7 +30,7 @@ internal class ShareTrackUrlBuilderRule : ScanRule() {
 
 /** ShareItem exposes public protocol fields. Missing fields stay missing instead of using another String. */
 internal class ImageViewerShareItemRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf("com.baidu.tbadk.coreExtra.share.ShareItem")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
@@ -44,7 +44,7 @@ internal class ImageViewerShareItemRule : ScanRule() {
 }
 
 internal class ImageViewerShareConfigRule(private val shareItemClassName: String) : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf("com.baidu.tbadk.core.atomData.ShareDialogConfig")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
@@ -69,7 +69,7 @@ internal class ImageViewerShareConfigRule(private val shareItemClassName: String
 }
 
 internal class ImageViewerShareItemViewRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf("com.baidu.tieba.sharesdk.view.ShareDialogItemView")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {

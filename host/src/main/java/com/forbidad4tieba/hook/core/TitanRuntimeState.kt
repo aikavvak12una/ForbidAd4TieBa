@@ -15,6 +15,9 @@ object TitanRuntimeState {
     private const val PATCH_INFO_PATH = "assets/patchinfo"
     private const val LOADER_MANAGER_CLASS = "com.baidu.titan.sdk.loader.LoaderManager"
 
+    @Volatile
+    private var cachedPatchMeta: CachedPatchMeta? = null
+
     fun buildFingerprint(context: Context): String {
         return snapshot(context).fingerprint()
     }
@@ -33,10 +36,12 @@ object TitanRuntimeState {
         val appCtx = context.applicationContext ?: context
         val baseDir = File(appCtx.applicationInfo.dataDir, TITAN_DIR)
         val headFile = File(baseDir, HEAD_FILE)
-        val headLength = if (headFile.exists()) headFile.length() else -1L
-        val headLastModified = if (headFile.exists()) headFile.lastModified() else -1L
+        val headIsFile = headFile.isFile
+        val headExists = headIsFile || headFile.exists()
+        val headLength = if (headExists) headFile.length() else -1L
+        val headLastModified = if (headExists) headFile.lastModified() else -1L
 
-        if (!headFile.isFile) {
+        if (!headIsFile) {
             return Snapshot(
                 headExists = false,
                 headLength = headLength,
@@ -67,15 +72,19 @@ object TitanRuntimeState {
         }
 
         val patchFile = File(File(File(baseDir, PATCHES_DIR), head.patchHash), PATCH_FILE)
-        val patchMetaResult = readPatchMeta(patchFile)
+        val patchIsFile = patchFile.isFile
+        val patchExists = patchIsFile || patchFile.exists()
+        val patchFileLength = if (patchExists) patchFile.length() else -1L
+        val patchFileLastModified = if (patchExists) patchFile.lastModified() else -1L
+        val patchMetaResult = readPatchMeta(patchFile, patchIsFile, patchFileLength, patchFileLastModified)
         return Snapshot(
             headExists = true,
             headLength = headLength,
             headLastModified = headLastModified,
             headSha256 = sha256(headContent),
             head = head,
-            patchFileLength = if (patchFile.exists()) patchFile.length() else -1L,
-            patchFileLastModified = if (patchFile.exists()) patchFile.lastModified() else -1L,
+            patchFileLength = patchFileLength,
+            patchFileLastModified = patchFileLastModified,
             patchStatusExists = patchFile.parentFile?.let { File(it, "status").isFile } ?: false,
             patchMeta = patchMetaResult.meta,
             patchMetaError = patchMetaResult.error,
@@ -97,9 +106,20 @@ object TitanRuntimeState {
         }
     }
 
-    private fun readPatchMeta(patchFile: File): PatchMetaResult {
-        if (!patchFile.isFile) return PatchMetaResult(error = "missing")
-        return try {
+    private fun readPatchMeta(
+        patchFile: File,
+        isFile: Boolean,
+        length: Long,
+        lastModified: Long,
+    ): PatchMetaResult {
+        if (!isFile) return PatchMetaResult(error = "missing")
+        val path = patchFile.path
+        cachedPatchMeta?.let { cached ->
+            if (cached.path == path && cached.length == length && cached.lastModified == lastModified) {
+                return cached.result
+            }
+        }
+        val result = try {
             ZipFile(patchFile).use { zip ->
                 val entry = zip.getEntry(PATCH_INFO_PATH) ?: return PatchMetaResult(error = "entryMissing")
                 val content = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -108,6 +128,8 @@ object TitanRuntimeState {
         } catch (t: Throwable) {
             PatchMetaResult(error = t.javaClass.simpleName)
         }
+        cachedPatchMeta = CachedPatchMeta(path, length, lastModified, result)
+        return result
     }
 
     private fun parsePatchMeta(content: String): PatchMeta? {
@@ -248,6 +270,13 @@ object TitanRuntimeState {
     private data class PatchMetaResult(
         val meta: PatchMeta? = null,
         val error: String? = null,
+    )
+
+    private class CachedPatchMeta(
+        val path: String,
+        val length: Long,
+        val lastModified: Long,
+        val result: PatchMetaResult,
     )
 
     private data class LoaderState(

@@ -1,7 +1,8 @@
 package com.forbidad4tieba.hook.symbol.scan
 
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.PlainUrlMessageDataScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.PlainUrlContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.PlainUrlMessageDataSymbols
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.luckypray.dexkit.DexKitBridge
@@ -24,16 +25,16 @@ internal object PlainUrlMessageDataSymbolScanner {
 
     internal data class Roles(val typeField: String, val urlField: String, val textField: String)
 
-    fun scan(cl: ClassLoader, logger: ScanLogger?): PlainUrlMessageDataScanSymbols =
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         ScanDexQueries.query(TAG, logger) { bridge ->
-            val session = HookSymbolScanSession.get() ?: return@query PlainUrlMessageDataScanSymbols()
-            val source = session.dexKitBridge(session.sourcePaths, logger) ?: return@query PlainUrlMessageDataScanSymbols()
-            if (source.bridge !== bridge) return@query PlainUrlMessageDataScanSymbols()
-            PlainUrlDexOperands(source.sourcePath).use { operands -> scan(bridge, operands, cl, logger) }
-        } ?: PlainUrlMessageDataScanSymbols()
+            val session = HookSymbolScanSession.get() ?: return@query Unit
+            val source = session.dexKitBridge(session.sourcePaths, logger) ?: return@query Unit
+            if (source.bridge !== bridge) return@query Unit
+            PlainUrlDexOperands(source.sourcePath).use { operands -> scan(bridge, operands, cl, logger, output) }
+        }
+    }
 
-    private fun scan(bridge: DexKitBridge, operands: PlainUrlDexOperands, cl: ClassLoader, logger: ScanLogger?): PlainUrlMessageDataScanSymbols {
-        val empty = PlainUrlMessageDataScanSymbols()
+    private fun scan(bridge: DexKitBridge, operands: PlainUrlDexOperands, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val producers = bridge.findMethod(FindMethod.create().searchPackages("com.baidu")
             .matcher(MethodMatcher.create().name("onClick").usingNumbers(COMMAND))).filter {
             !Modifier.isStatic(it.modifiers) && it.returnTypeName == "void" &&
@@ -51,7 +52,7 @@ internal object PlainUrlMessageDataSymbolScanner {
                     navigationArguments(method, owner, operands)?.let { method.descriptor to it }
                 }
             }.toMap()
-        if (constructors.isEmpty() || navigation.isEmpty()) return empty
+        if (constructors.isEmpty() || navigation.isEmpty()) return
         val candidates = constructors.groupBy { it.declaredClassName }.mapNotNull { (owner, producerConstructors) ->
             val fields = bridge.getClassData(owner)?.fields.orEmpty().filter {
                 it.declaredClassName == owner && !Modifier.isStatic(it.modifiers)
@@ -70,18 +71,21 @@ internal object PlainUrlMessageDataSymbolScanner {
             }.distinct()
             if (roles.isEmpty()) return@mapNotNull null
             // Conflicting consumers invalidate this payload instead of silently selecting one.
-            val selected = selectRoles(roles, logger) ?: return empty
+            val selected = selectRoles(roles, logger) ?: return
             owner to selected
         }
-        val (owner, roles) = uniqueSemanticCandidate("$TAG.Payload", candidates, logger) ?: return empty
+        val (owner, roles) = uniqueSemanticCandidate("$TAG.Payload", candidates, logger) ?: return
         val fields = bridge.getClassData(owner)?.fields.orEmpty().associateBy { it.descriptor }
         val type = fields.getValue(roles.typeField)
         val url = fields.getValue(roles.urlField)
         val text = fields.getValue(roles.textField)
-        if (restore(cl, owner, type.fieldName, url.fieldName, text.fieldName) == null) return empty
+        if (restore(cl, owner, type.fieldName, url.fieldName, text.fieldName) == null) return
         HookSymbolScanDiagnostics.log(logger, "$TAG matched: $owner fields=${type.fieldName}/${url.fieldName}/${text.fieldName} " +
             "evidence=command-producer/constructor-write/navigation-registers")
-        return PlainUrlMessageDataScanSymbols(owner, type.fieldName, url.fieldName, text.fieldName)
+        output[PlainUrlContract.plainUrlMessageDataClass] = owner
+        output[PlainUrlContract.plainUrlMessageDataTypeField] = type.fieldName
+        output[PlainUrlContract.plainUrlMessageDataUrlField] = url.fieldName
+        output[PlainUrlContract.plainUrlMessageDataTextField] = text.fieldName
     }
 
     private fun navigationArguments(method: MethodData, owner: String, operands: PlainUrlDexOperands): PlainUrlNavigationOperands.Arguments? {

@@ -6,7 +6,6 @@ import com.forbidad4tieba.hook.symbol.contract.CacheTargetValidation.TAG
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.has
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.listTarget
 import com.forbidad4tieba.hook.symbol.model.ForumPageAdBlockSymbols
-import com.forbidad4tieba.hook.symbol.model.ForumPageAdScanSymbols
 import com.forbidad4tieba.hook.symbol.model.ForumPageAdSymbolReadiness
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
@@ -24,12 +23,6 @@ import java.lang.reflect.Modifier
 
 /** Owns the cached descriptors and host rules for this capability. */
 object ForumPageAdContract : SymbolContract("ForumPageAd") {
-    internal override val candidateClasses = listOf(
-        "com.baidu.tieba.forum.controller.ForumDialogController",
-        "com.baidu.tieba.forum.controller.GameFloatingBarController",
-        "com.baidu.tieba.forum.hybrid.biz.BusinessPromotBiz",
-    )
-
     val forumResponseDataClass = text("forumResponseDataClass")
     val forumResponseParserMethod = text("forumResponseParserMethod")
     val forumResponseAdFields = texts("forumResponseAdFields", preserveEmpty = false)
@@ -53,38 +46,9 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
     val forumBusinessPromotJumpMethod = text("forumBusinessPromotJumpMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-        var forumPageAdScan = ForumPageAdScanSymbols()
-
-        forumPageAdScan = runScanStep(
-            "ForumPageAdBlockHook",
-            logger,
-            scanErrors,
-            ForumPageAdScanSymbols(),
-        ) {
-            ForumPageAdSymbolScanner.scan(context, candidatesWithWhitelist, cl, logger)
+        runScanInto("ForumPageAdBlockHook", output) { staged ->
+            ForumPageAdSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[ForumPageAdContract.forumResponseDataClass] = forumPageAdScan.responseDataClass
-        output[ForumPageAdContract.forumResponseParserMethod] = forumPageAdScan.responseParserMethod
-        output[ForumPageAdContract.forumResponseAdFields] = forumPageAdScan.responseAdFields.takeIf { it.isNotEmpty() }
-        output[ForumPageAdContract.forumPageMapperClass] = forumPageAdScan.mapperClass
-        output[ForumPageAdContract.forumBottomDataMapperMethod] = forumPageAdScan.bottomDataMapperMethod
-        output[ForumPageAdContract.forumBottomDataClass] = forumPageAdScan.bottomDataClass
-        output[ForumPageAdContract.forumBusinessPromotSetterMethod] = forumPageAdScan.businessPromotSetterMethod
-        output[ForumPageAdContract.forumPrivatePopSetterMethod] = forumPageAdScan.privatePopSetterMethod
-        output[ForumPageAdContract.forumSpriteBubbleSetterMethod] = forumPageAdScan.spriteBubbleSetterMethod
-        output[ForumPageAdContract.forumMaskPopSetterMethod] = forumPageAdScan.maskPopSetterMethod
-        output[ForumPageAdContract.forumBottomGameBarMapperMethod] = forumPageAdScan.bottomGameBarMapperMethod
-        output[ForumPageAdContract.forumRainMapperClass] = forumPageAdScan.rainMapperClass
-        output[ForumPageAdContract.forumRainMapperMethod] = forumPageAdScan.rainMapperMethod
-        output[ForumPageAdContract.forumRainDataClass] = forumPageAdScan.rainDataClass
-        output[ForumPageAdContract.forumDialogControllerClass] = forumPageAdScan.dialogControllerClass
-        output[ForumPageAdContract.forumBusinessPromotShowMethod] = forumPageAdScan.businessPromotShowMethod
-        output[ForumPageAdContract.forumGameFloatingBarControllerClass] = forumPageAdScan.gameFloatingBarControllerClass
-        output[ForumPageAdContract.forumGameFloatingBarShowMethod] = forumPageAdScan.gameFloatingBarShowMethod
-        output[ForumPageAdContract.forumGameFloatingBarField] = forumPageAdScan.gameFloatingBarField
-        output[ForumPageAdContract.forumBusinessPromotBizClass] = forumPageAdScan.businessPromotBizClass
-        output[ForumPageAdContract.forumBusinessPromotJumpMethod] = forumPageAdScan.businessPromotJumpMethod
     }
 
     fun resolveForumPageAdBlockSymbols(

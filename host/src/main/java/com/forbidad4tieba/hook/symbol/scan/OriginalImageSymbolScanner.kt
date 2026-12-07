@@ -4,6 +4,7 @@ import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.content.Context
 import android.view.ViewGroup
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.contract.OriginalImageContract
 import com.forbidad4tieba.hook.symbol.dexkit.DexKitSemanticScanner
 import com.forbidad4tieba.hook.symbol.model.*
 import java.lang.reflect.Field
@@ -17,7 +18,7 @@ internal object OriginalImageSymbolScanner {
     private const val SHARED_PREF_HELPER_CLASS = "com.baidu.tbadk.core.sharedPref.SharedPrefHelper"
     private const val TB_MD5_CLASS = "com.baidu.tbadk.core.util.TbMd5"
 
-    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): OriginalImageScanSymbols {
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
     val adapterClass = safeFindClass(IMAGE_PAGER_ADAPTER_CLASS, cl)
     val urlDragClass = safeFindClass(URL_DRAG_IMAGE_VIEW_CLASS, cl)
     val dataClass = safeFindClass(IMAGE_URL_DATA_CLASS, cl)
@@ -118,34 +119,31 @@ internal object OriginalImageSymbolScanner {
             method.parameterTypes[0] == String::class.java
     }?.name
 
-    val result = OriginalImageScanSymbols(
-        pagerAdapterClass = adapterClass?.name,
-        urlDragImageViewClass = urlDragClass?.name,
-        dataClass = dataClass?.name,
-        setPrimaryItemMethod = setPrimaryItemMethod,
-        setAssistUrlMethod = setAssistUrlMethod,
-        assistDataMethod = assistDataMethod,
-        originTextMethod = originTextMethod,
-        showButtonField = showButtonField,
-        blockedField = blockedField,
-        originalProcessField = originalProcessField,
-        originalUrlField = originalUrlField,
-        sharedPrefHelperClass = sharedPrefClass?.name,
-        sharedPrefGetInstanceMethod = sharedPrefGetInstanceMethod,
-        sharedPrefPutBooleanMethod = sharedPrefPutBooleanMethod,
-        md5Class = md5Class?.name,
-        md5Method = md5Method,
-        primaryReadyMethod = originalMethods?.primaryReadyMethod,
-        triggerMethod = originalMethods?.triggerMethod,
-        directStartMethod = originalMethods?.directStartMethod,
-    )
+    output[OriginalImageContract.origImagePagerAdapterClass] = adapterClass?.name
+    output[OriginalImageContract.origImageUrlDragImageViewClass] = urlDragClass?.name
+    output[OriginalImageContract.origImageDataClass] = dataClass?.name
+    output[OriginalImageContract.origImageSetPrimaryItemMethod] = setPrimaryItemMethod
+    output[OriginalImageContract.origImageSetAssistUrlMethod] = setAssistUrlMethod
+    output[OriginalImageContract.origImageAssistDataMethod] = assistDataMethod
+    output[OriginalImageContract.origImageOriginTextMethod] = originTextMethod
+    output[OriginalImageContract.origImageShowButtonField] = showButtonField
+    output[OriginalImageContract.origImageBlockedField] = blockedField
+    output[OriginalImageContract.origImageOriginalProcessField] = originalProcessField
+    output[OriginalImageContract.origImageOriginalUrlField] = originalUrlField
+    output[OriginalImageContract.origImageSharedPrefHelperClass] = sharedPrefClass?.name
+    output[OriginalImageContract.origImageSharedPrefGetInstanceMethod] = sharedPrefGetInstanceMethod
+    output[OriginalImageContract.origImageSharedPrefPutBooleanMethod] = sharedPrefPutBooleanMethod
+    output[OriginalImageContract.origImageMd5Class] = md5Class?.name
+    output[OriginalImageContract.origImageMd5Method] = md5Method
+    output[OriginalImageContract.origImagePrimaryReadyMethod] = originalMethods?.primaryReadyMethod
+    output[OriginalImageContract.origImageTriggerMethod] = originalMethods?.triggerMethod
+    output[OriginalImageContract.origImageDirectStartMethod] = originalMethods?.directStartMethod
     log(
         logger,
-        "origImage symbols: view=${result.urlDragImageViewClass}.${result.triggerMethod}, " +
-            "setAssist=${result.setAssistUrlMethod}, " +
-            "data={${result.showButtonField},${result.blockedField},${result.originalProcessField},${result.originalUrlField}}",
+        "origImage symbols: view=${urlDragClass?.name}.${originalMethods?.triggerMethod}, " +
+            "setAssist=$setAssistUrlMethod, " +
+            "data={$showButtonField,$blockedField,$originalProcessField,$originalUrlField}",
     )
-    return result
 }
 
     internal fun validateDexMethodMatch(

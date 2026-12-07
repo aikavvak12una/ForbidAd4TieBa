@@ -5,7 +5,8 @@ import android.content.Context
 import android.widget.BaseAdapter
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.CollectionSearchScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.CollectionContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.FieldData
@@ -27,15 +28,19 @@ internal object CollectionSearchSymbolScanner {
     private const val INTERCEPTABLE = "com.baidu.titan.sdk.runtime.Interceptable"
     private const val INTERCEPT_RESULT = "com.baidu.titan.sdk.runtime.InterceptResult"
 
-    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): CollectionSearchScanSymbols =
-        scanSubStep(TAG, logger, CollectionSearchScanSymbols()) {
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        scanSubStepInto(TAG, logger, output) { staged ->
             val info = context.applicationInfo
             val paths = listOfNotNull(info?.sourceDir) + info?.splitSourceDirs.orEmpty()
-            HookSymbolScanSession.withDexKitBridge(paths, logger) { scan(it.bridge, cl, logger) }
-                ?: CollectionSearchScanSymbols().also { issue("Bridge", "DexKit bridge unavailable", logger) }
+            val ran = HookSymbolScanSession.withDexKitBridge(paths, logger) {
+                scan(it.bridge, cl, logger, staged)
+                true
+            }
+            if (ran != true) issue("Bridge", "DexKit bridge unavailable", logger)
         }
+    }
 
-    private fun scan(bridge: DexKitBridge, cl: ClassLoader, logger: ScanLogger?): CollectionSearchScanSymbols {
+    private fun scan(bridge: DexKitBridge, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val click = role("ItemClick", logger) {
             sdkMethod(bridge, FRAGMENT, "onItemClick", "void", logger,
                 "android.widget.AdapterView", VIEW, "int", "long")
@@ -50,25 +55,29 @@ internal object CollectionSearchSymbolScanner {
         val footer = if (presenter != null && model != null) {
             role("Footer", logger) { footer(bridge, presenter, model, logger) } ?: Footer()
         } else Footer()
-        return CollectionSearchScanSymbols(
-            presenterField = presenter?.field?.fieldName,
-            presenterListSetterMethod = presenter?.setter?.methodName,
-            presenterListSetterMethodSpec = presenter?.setter?.spec(),
-            presenterAdapterField = presenter?.adapter?.fieldName,
-            modelField = model?.field?.fieldName,
-            modelListGetterMethod = model?.getter?.methodName,
-            modelListGetterMethodSpec = model?.getter?.spec(),
-            modelParseMethod = parser?.methodName,
-            modelParseMethodSpec = parser?.spec(),
-            modelListField = model?.list?.fieldName,
-            fragmentDisplayListField = displayList?.fieldName,
-            activityNavControllerField = navigation?.controller?.fieldName,
-            navBarField = navigation?.bar?.fieldName,
-            adapterShowFooterMethod = footer.show?.method?.methodName,
-            adapterLoadingMethod = footer.loading?.method?.methodName,
-            adapterHasMoreMethod = footer.more?.method?.methodName,
-            editModeMethod = editMode?.methodName,
-        ).also { HookSymbolScanDiagnostics.log(logger, "$TAG $it") }
+        output[CollectionContract.collectionPresenterField] = presenter?.field?.fieldName
+        output[CollectionContract.collectionPresenterListSetterMethod] = presenter?.setter?.methodName
+        output[CollectionContract.collectionPresenterListSetterMethodSpec] = presenter?.setter?.spec()
+        output[CollectionContract.collectionPresenterAdapterField] = presenter?.adapter?.fieldName
+        output[CollectionContract.collectionModelField] = model?.field?.fieldName
+        output[CollectionContract.collectionModelListGetterMethod] = model?.getter?.methodName
+        output[CollectionContract.collectionModelListGetterMethodSpec] = model?.getter?.spec()
+        output[CollectionContract.collectionModelParseMethod] = parser?.methodName
+        output[CollectionContract.collectionModelParseMethodSpec] = parser?.spec()
+        output[CollectionContract.collectionModelListField] = model?.list?.fieldName
+        output[CollectionContract.collectionFragmentDisplayListField] = displayList?.fieldName
+        output[CollectionContract.collectionActivityNavControllerField] = navigation?.controller?.fieldName
+        output[CollectionContract.collectionNavBarField] = navigation?.bar?.fieldName
+        output[CollectionContract.collectionAdapterShowFooterMethod] = footer.show?.method?.methodName
+        output[CollectionContract.collectionAdapterLoadingMethod] = footer.loading?.method?.methodName
+        output[CollectionContract.collectionAdapterHasMoreMethod] = footer.more?.method?.methodName
+        output[CollectionContract.collectionEditModeMethod] = editMode?.methodName
+        HookSymbolScanDiagnostics.log(
+            logger,
+            "$TAG presenter=${presenter?.field?.fieldName}.${presenter?.setter?.methodName} " +
+                "model=${model?.field?.fieldName}.${model?.getter?.methodName} parser=${parser?.methodName} " +
+                "nav=${navigation?.bar?.fieldName}",
+        )
     }
 
     private data class Model(val field: FieldData, val getter: MethodData, val list: FieldData)

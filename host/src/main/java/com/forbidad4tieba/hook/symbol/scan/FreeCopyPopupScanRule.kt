@@ -16,7 +16,7 @@ internal class FreeCopyPopupRule(
         } == true
     },
 ) : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         ScanDexQueries.classesWithFieldType("com.baidu.tbadk.core.dialog.RoundLinearLayout", logger)
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {

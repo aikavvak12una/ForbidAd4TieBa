@@ -7,7 +7,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.PbCommentInteractionScanSymbols
 import com.forbidad4tieba.hook.symbol.model.PbGestureScaleSymbols
 import com.forbidad4tieba.hook.symbol.scan.PbCommentInteractionSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
@@ -23,23 +22,9 @@ object PbGestureScaleContract : SymbolContract("PbGestureScale") {
     val pbGestureScaleListenerOnScaleMethod = text("pbGestureScaleListenerOnScaleMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val pbCommentInteractionScan = once(PbCommentInteractionSymbolScanner) {
-runScanStep(
-            "PbCommentInteractionHooks",
-            logger,
-            scanErrors,
-            PbCommentInteractionScanSymbols(),
-        ) {
-            PbCommentInteractionSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+        runScanInto("PbCommentInteractionHooks", output) { staged ->
+            PbCommentInteractionSymbolScanner.scan(cl, logger, staged)
         }
-        }
-
-        output[PbGestureScaleContract.pbGestureScaleManagerClass] = pbCommentInteractionScan.gestureScaleManagerClass
-        output[PbGestureScaleContract.pbGestureScaleDispatchMethod] = pbCommentInteractionScan.gestureScaleDispatchMethod
-        output[PbGestureScaleContract.pbGestureScaleListenerSetterMethod] = pbCommentInteractionScan.gestureScaleListenerSetterMethod
-        output[PbGestureScaleContract.pbGestureScaleListenerClass] = pbCommentInteractionScan.gestureScaleListenerClass
-        output[PbGestureScaleContract.pbGestureScaleListenerOnScaleMethod] = pbCommentInteractionScan.gestureScaleListenerOnScaleMethod
     }
 
     fun resolvePbGestureScaleSymbols(

@@ -41,6 +41,8 @@ object ConfigManager {
 
     @Volatile private var prefsListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
+    private var cachedUserSettings: UserSettings? = null
+
     @Synchronized
     internal fun updateRuntimeSettings(update: (SettingsSnapshot) -> SettingsSnapshot) {
         replaceSettingsSnapshot(update(settingsSnapshot))
@@ -60,7 +62,7 @@ object ConfigManager {
             TabCustomizationPreferences.ensureInitialized(localPrefs)
 
             RemoteEnvironmentState.initialize(appCtx, localPrefs)
-            refreshUserSettingsSnapshot(localPrefs)
+            refreshUserSettingsSnapshot(localPrefs, reloadUserSettings = true)
             ensurePrefsListener(localPrefs)
         }
     }
@@ -75,7 +77,7 @@ object ConfigManager {
         if (prefs == null && context != null) init(context)
         synchronized(this) {
             val p = prefs ?: return
-            refreshUserSettingsSnapshot(p)
+            refreshUserSettingsSnapshot(p, reloadUserSettings = true)
         }
     }
 
@@ -89,7 +91,7 @@ object ConfigManager {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { sharedPrefs, _ ->
             synchronized(this@ConfigManager) {
                 if (prefs !== sharedPrefs) return@OnSharedPreferenceChangeListener
-                replaceSettingsSnapshot(buildSettingsSnapshot(sharedPrefs))
+                replaceSettingsSnapshot(buildSettingsSnapshot(sharedPrefs, reloadUserSettings = true))
             }
         }
         prefsListener = listener
@@ -160,24 +162,31 @@ object ConfigManager {
             prefsListener = null
             prefs = null
             appContext = null
+            cachedUserSettings = null
             settingsSnapshot = SettingsSnapshot.bootstrap()
             settingsSnapshotVersion++
         }
         init(context.applicationContext ?: context)
     }
 
-    private fun refreshUserSettingsSnapshot(p: SharedPreferences) {
-        replaceSettingsSnapshot(buildSettingsSnapshot(p))
+    private fun refreshUserSettingsSnapshot(p: SharedPreferences, reloadUserSettings: Boolean) {
+        replaceSettingsSnapshot(buildSettingsSnapshot(p, reloadUserSettings))
     }
 
-    private fun buildSettingsSnapshot(p: SharedPreferences): SettingsSnapshot {
+    private fun buildSettingsSnapshot(p: SharedPreferences, reloadUserSettings: Boolean): SettingsSnapshot {
+        val userSettings = if (!reloadUserSettings) {
+            cachedUserSettings ?: UserSettingsReader.read(p).also { cachedUserSettings = it }
+        } else {
+            UserSettingsReader.read(p).also { cachedUserSettings = it }
+        }
         val evaluation = EffectiveSettingsPolicy.derive(
-            UserSettingsReader.read(p),
+            userSettings,
             HostCapabilities(scanFeatureAvailability),
             RemoteSettingsPolicy(restrictedFeatureUnlockBlockedByRemote),
         )
         evaluation.normalizedBottomTabs?.let { normalized ->
             TabPreferences.saveBottomTabSelection(p, normalized)
+            cachedUserSettings = null
         }
         return evaluation.snapshot
     }
@@ -203,7 +212,7 @@ object ConfigManager {
         refreshRuntime: Boolean = false,
     ) {
         if (featureStatusMap.isEmpty()) return
-        scanFeatureAvailability = featureStatusMap.mapValues { (_, status) ->
+        val nextAvailability = featureStatusMap.mapValues { (_, status) ->
             when (status.state) {
                 HookFeatureState.FULL,
                 HookFeatureState.HARD_CODED,
@@ -213,9 +222,18 @@ object ConfigManager {
                 else -> ScanFeatureAvailabilityState.UNKNOWN
             }
         }
+        scanFeatureAvailability = nextAvailability
 
         if (refreshRuntime) {
-            refreshRuntimeSettings(context)
+            val initializedNow = prefs == null
+            if (initializedNow) {
+                init(context)
+            } else {
+                synchronized(this) {
+                    val p = prefs ?: return
+                    refreshUserSettingsSnapshot(p, reloadUserSettings = false)
+                }
+            }
         }
     }
 

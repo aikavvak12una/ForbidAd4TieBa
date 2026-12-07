@@ -5,7 +5,6 @@ import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.has
 import com.forbidad4tieba.hook.symbol.model.AutoSignInHybridNativeProxySymbols
 import com.forbidad4tieba.hook.symbol.model.AutoSignInNetworkSymbols
-import com.forbidad4tieba.hook.symbol.model.AutoSignInScanSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
@@ -40,33 +39,9 @@ object AutoSignInContract : SymbolContract("AutoSignIn") {
     val autoSignInHybridTaskDoInBackgroundMethod = text("autoSignInHybridTaskDoInBackgroundMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val autoSignInScan = runScanStep(
-            "AutoSignInManager",
-            logger,
-            scanErrors,
-            AutoSignInScanSymbols(),
-        ) {
-            AutoSignInSymbolScanner.scan(cl, logger)
+        runScanInto("AutoSignInManager", output) { staged ->
+            AutoSignInSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[AutoSignInContract.autoSignInNetworkClass] = autoSignInScan.networkClass
-        output[AutoSignInContract.autoSignInNetworkConstructorSpec] = autoSignInScan.networkConstructorSpec
-        output[AutoSignInContract.autoSignInNetworkAddPostDataMethod] = autoSignInScan.addPostDataMethod
-        output[AutoSignInContract.autoSignInNetworkPostNetDataMethod] = autoSignInScan.postNetDataMethod
-        output[AutoSignInContract.autoSignInNetworkSetNeedTbsMethod] = autoSignInScan.setNeedTbsMethod
-        output[AutoSignInContract.autoSignInNetworkSetNeedSigMethod] = autoSignInScan.setNeedSigMethod
-        output[AutoSignInContract.autoSignInTbConfigClass] = autoSignInScan.tbConfigClass
-        output[AutoSignInContract.autoSignInServerAddressField] = autoSignInScan.serverAddressField
-        output[AutoSignInContract.autoSignInCoreApplicationClass] = autoSignInScan.coreApplicationClass
-        output[AutoSignInContract.autoSignInCurrentAccountMethod] = autoSignInScan.currentAccountMethod
-        output[AutoSignInContract.autoSignInHybridProxyClass] = autoSignInScan.hybridProxyClass
-        output[AutoSignInContract.autoSignInHybridProxyConstructorSpec] = autoSignInScan.hybridProxyConstructorSpec
-        output[AutoSignInContract.autoSignInHybridJsBridgeClass] = autoSignInScan.hybridJsBridgeClass
-        output[AutoSignInContract.autoSignInHybridNativeNetworkProxyMethod] = autoSignInScan.hybridNativeNetworkProxyMethod
-        output[AutoSignInContract.autoSignInHybridTaskClass] = autoSignInScan.hybridTaskClass
-        output[AutoSignInContract.autoSignInHybridTaskConstructorSpec] = autoSignInScan.hybridTaskConstructorSpec
-        output[AutoSignInContract.autoSignInHybridTaskDoInBackgroundMethod] = autoSignInScan.hybridTaskDoInBackgroundMethod
     }
 
     fun resolveAutoSignInNetworkSymbols(cl: ClassLoader, symbols: HookSymbols): AutoSignInNetworkSymbols =

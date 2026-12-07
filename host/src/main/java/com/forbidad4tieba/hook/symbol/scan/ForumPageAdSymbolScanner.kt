@@ -1,20 +1,21 @@
 package com.forbidad4tieba.hook.symbol.scan
 
-import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.content.Context
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.contract.ForumPageAdContract
 import com.forbidad4tieba.hook.symbol.dexkit.DexKitSemanticScanner
-import com.forbidad4tieba.hook.symbol.model.ForumPageAdScanSymbols
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
-import java.lang.reflect.Constructor
+import org.luckypray.dexkit.query.FindField
+import org.luckypray.dexkit.query.FindMethod
+import org.luckypray.dexkit.query.matchers.FieldMatcher
+import org.luckypray.dexkit.query.matchers.MethodMatcher
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal object ForumPageAdSymbolScanner {
     private const val DIALOG_CONTROLLER_CLASS = "com.baidu.tieba.forum.controller.ForumDialogController"
-    private const val GAME_FLOATING_BAR_CONTROLLER_CLASS =
-        "com.baidu.tieba.forum.controller.GameFloatingBarController"
     private const val BUSINESS_PROMOT_BIZ_CLASS = "com.baidu.tieba.forum.hybrid.biz.BusinessPromotBiz"
 
     private const val I_RESPONSE_DATA_CLASS = "com.baidu.tbadk.mvc.data.IResponseData"
@@ -22,6 +23,10 @@ internal object ForumPageAdSymbolScanner {
     private const val MIN_RESPONSE_AD_FIELD_COUNT = 4
     private const val MIN_BOTTOM_AD_SETTER_COUNT = 3
     private const val MIN_DATA_RES_FIELD_SCORE = 6
+    private const val MIN_PARSER_METHOD_SCORE_GAP = 3
+    private const val MIN_RESPONSE_PATH_SCORE_GAP = 4
+    private const val MIN_BOTTOM_SETTER_COUNT_GAP = 1
+    private const val RESPONSE_AD_FIELD_WEIGHT = 100
 
     private const val DATA_RES_BUSINESS_PROMOT_FIELD = "business_promot"
     private const val DATA_RES_PRIVATE_POP_FIELD = "bawutask_pop"
@@ -44,13 +49,12 @@ internal object ForumPageAdSymbolScanner {
 
     fun scan(
         context: Context,
-        candidates: List<String>,
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): ForumPageAdScanSymbols {
-        val classNames = (preferredClassNames() + candidates).distinct()
+        output: HookSymbolsBuilder,
+    ) {
         val response = step("responseData", logger, null as ResponsePath?) {
-            resolveResponsePath(classNames, cl, logger)
+            resolveResponsePath(context, cl, logger)
         }
         val dataResClass = response?.dataResClass
         if (dataResClass == null) {
@@ -58,7 +62,7 @@ internal object ForumPageAdSymbolScanner {
         }
         val protoTypes = resolveProtoFieldTypes(dataResClass, logger)
         val bottom = step("bottomData", logger, null as BottomPath?) {
-            dataResClass?.let { resolveBottomPath(classNames, cl, it, protoTypes, logger) }
+            dataResClass?.let { resolveBottomPath(context, cl, it, protoTypes, logger) }
         }
         val rain = step("rain", logger, null as ForumRainSymbolScanner.ScanPath?) {
             ForumRainSymbolScanner.scan(cl, logger)
@@ -79,33 +83,31 @@ internal object ForumPageAdSymbolScanner {
             resolveBusinessPromotBizPath(context, protoTypes.businessPromotClass, cl, logger)
         }
 
-        return ForumPageAdScanSymbols(
-            responseDataClass = response?.dataClass?.name,
-            responseParserMethod = response?.parserMethod?.name,
-            responseAdFields = response?.adFields.orEmpty().map { it.name },
-            mapperClass = bottom?.mapperClass?.name ?: rain?.headerMapperClass?.name,
-            bottomDataMapperMethod = bottom?.mapperMethod?.name,
-            bottomDataClass = bottom?.dataClass?.name,
-            businessPromotSetterMethod = bottom?.businessPromotSetter?.name,
-            privatePopSetterMethod = bottom?.privatePopSetter?.name,
-            spriteBubbleSetterMethod = bottom?.spriteBubbleSetter?.name,
-            maskPopSetterMethod = bottom?.maskPopSetter?.name,
-            bottomGameBarMapperMethod = gameBar?.name,
-            rainMapperClass = rain?.converter?.declaringClass?.name,
-            rainMapperMethod = rain?.converter?.name,
-            rainDataClass = rain?.converter?.returnType?.name,
-            dialogControllerClass = dialog?.controllerClass?.name,
-            businessPromotShowMethod = dialog?.businessPromotShowMethod?.name,
-            gameFloatingBarControllerClass = floating?.controllerClass?.name,
-            gameFloatingBarShowMethod = floating?.showMethod?.name,
-            gameFloatingBarField = floating?.floatingBarField?.name,
-            businessPromotBizClass = businessBiz?.bizClass?.name,
-            businessPromotJumpMethod = businessBiz?.jumpMethod?.name,
-        )
+        output[ForumPageAdContract.forumResponseDataClass] = response?.dataClass?.name
+        output[ForumPageAdContract.forumResponseParserMethod] = response?.parserMethod?.name
+        output[ForumPageAdContract.forumResponseAdFields] = response?.adFields?.map { it.name }?.takeIf { it.isNotEmpty() }
+        output[ForumPageAdContract.forumPageMapperClass] = bottom?.mapperClass?.name ?: rain?.headerMapperClass?.name
+        output[ForumPageAdContract.forumBottomDataMapperMethod] = bottom?.mapperMethod?.name
+        output[ForumPageAdContract.forumBottomDataClass] = bottom?.dataClass?.name
+        output[ForumPageAdContract.forumBusinessPromotSetterMethod] = bottom?.businessPromotSetter?.name
+        output[ForumPageAdContract.forumPrivatePopSetterMethod] = bottom?.privatePopSetter?.name
+        output[ForumPageAdContract.forumSpriteBubbleSetterMethod] = bottom?.spriteBubbleSetter?.name
+        output[ForumPageAdContract.forumMaskPopSetterMethod] = bottom?.maskPopSetter?.name
+        output[ForumPageAdContract.forumBottomGameBarMapperMethod] = gameBar?.name
+        output[ForumPageAdContract.forumRainMapperClass] = rain?.converter?.declaringClass?.name
+        output[ForumPageAdContract.forumRainMapperMethod] = rain?.converter?.name
+        output[ForumPageAdContract.forumRainDataClass] = rain?.converter?.returnType?.name
+        output[ForumPageAdContract.forumDialogControllerClass] = dialog?.controllerClass?.name
+        output[ForumPageAdContract.forumBusinessPromotShowMethod] = dialog?.businessPromotShowMethod?.name
+        output[ForumPageAdContract.forumGameFloatingBarControllerClass] = floating?.controllerClass?.name
+        output[ForumPageAdContract.forumGameFloatingBarShowMethod] = floating?.showMethod?.name
+        output[ForumPageAdContract.forumGameFloatingBarField] = floating?.floatingBarField?.name
+        output[ForumPageAdContract.forumBusinessPromotBizClass] = businessBiz?.bizClass?.name
+        output[ForumPageAdContract.forumBusinessPromotJumpMethod] = businessBiz?.jumpMethod?.name
     }
 
     private fun resolveResponsePath(
-        candidates: List<String>,
+        context: Context,
         cl: ClassLoader,
         logger: ScanLogger?,
     ): ResponsePath? {
@@ -113,10 +115,30 @@ internal object ForumPageAdSymbolScanner {
             log(logger, "forumPageAd.response: IResponseData class not found: $I_RESPONSE_DATA_CLASS")
             return null
         }
+        // Any class carrying >= MIN_RESPONSE_AD_FIELD_COUNT of the 9 specs must carry at least one of the first 6.
+        val anchorCount = responseFieldSpecs.size - MIN_RESPONSE_AD_FIELD_COUNT + 1
+        val candidateNames = HookSymbolScanSession.withDexKitBridge(ScanDexQueries.sourcePaths(context), logger) { scan ->
+            val found = LinkedHashSet<String>()
+            for (spec in responseFieldSpecs.take(anchorCount)) {
+                val fields = step("responseField.${spec.name}", logger, emptyList()) {
+                    scan.bridge.findField(
+                        FindField.create()
+                            .searchPackages(*ScanCandidateCollector.searchPackages)
+                            .matcher(FieldMatcher.create().name(spec.name)),
+                    )
+                }
+                for (field in fields) {
+                    val owner = field.declaredClassName
+                    if (ScanCandidateCollector.isCandidateClassName(owner)) found.add(owner)
+                }
+            }
+            found.toList()
+        }.orEmpty()
+
         val matches = ArrayList<ResponsePath>()
         var skippedByReflection = 0
         var firstReflectionError: String? = null
-        for (className in candidates) {
+        for (className in candidateNames) {
             try {
                 val clazz = safeFindClass(className, cl) ?: continue
                 if (!iResponseDataClass.isAssignableFrom(clazz)) continue
@@ -154,23 +176,24 @@ internal object ForumPageAdSymbolScanner {
                 !method.parameterTypes[0].isArray
         } ?: return null
         if (candidates.isEmpty()) return null
-        val ranked = candidates
-            .mapNotNull { method ->
-                val fieldScore = scoreDataResClass(method.parameterTypes[0], logger)
-                if (fieldScore < MIN_DATA_RES_FIELD_SCORE) return@mapNotNull null
-                ParserCandidate(
-                    method = method,
-                    score = fieldScore + if (method.name == "parserProtobuf") 3 else 0,
-                )
-            }
-            .sortedByDescending { it.score }
-        val best = ranked.firstOrNull() ?: return null
-        val second = ranked.getOrNull(1)
-        if (second == null || best.score > second.score) {
-            return best.method
+        val ranked = candidates.mapNotNull { method ->
+            val fieldScore = scoreDataResClass(method.parameterTypes[0], logger)
+            if (fieldScore < MIN_DATA_RES_FIELD_SCORE) return@mapNotNull null
+            ParserCandidate(
+                method = method,
+                score = fieldScore + if (method.name == "parserProtobuf") 3 else 0,
+            )
         }
-        log(logger, "forumPageAd.response: parser missing or ambiguous in ${clazz.name}")
-        return null
+        if (ranked.isEmpty()) return null
+        return selectUniqueScoredCandidate(
+            tag = "forumPageAd.response.parser.${clazz.name}",
+            candidates = ranked,
+            minimumScore = MIN_DATA_RES_FIELD_SCORE,
+            minimumGap = MIN_PARSER_METHOD_SCORE_GAP,
+            logger = logger,
+            score = { it.score },
+            describe = { "${it.method.name}(${it.method.parameterTypes[0].simpleName})" },
+        )?.method
     }
 
     private fun bestResponsePath(matches: List<ResponsePath>, logger: ScanLogger?): ResponsePath? {
@@ -178,22 +201,15 @@ internal object ForumPageAdSymbolScanner {
             log(logger, "forumPageAd.response: no validated response parser found")
             return null
         }
-        val ranked = matches.sortedWith(
-            compareByDescending<ResponsePath> { it.adFields.size }
-                .thenByDescending { it.dataResScore },
-        )
-        val best = ranked.first()
-        val ambiguous = ranked.drop(1).firstOrNull {
-            it.adFields.size == best.adFields.size && it.dataResScore == best.dataResScore
-        }
-        if (ambiguous != null) {
-            log(
-                logger,
-                "forumPageAd.response: ambiguous candidates=" +
-                    ranked.take(4).joinToString(",") { "${it.dataClass.name}:${it.adFields.size}/${it.dataResScore}" },
-            )
-            return null
-        }
+        val best = selectUniqueScoredCandidate(
+            tag = "forumPageAd.response",
+            candidates = matches,
+            minimumScore = MIN_RESPONSE_AD_FIELD_COUNT * RESPONSE_AD_FIELD_WEIGHT + MIN_DATA_RES_FIELD_SCORE,
+            minimumGap = MIN_RESPONSE_PATH_SCORE_GAP,
+            logger = logger,
+            score = { it.adFields.size * RESPONSE_AD_FIELD_WEIGHT + it.dataResScore },
+            describe = { "${it.dataClass.name}:${it.adFields.size}/${it.dataResScore}" },
+        ) ?: return null
         log(
             logger,
             "forumPageAd.response: ${best.dataClass.name}.${best.parserMethod.name} " +
@@ -204,7 +220,7 @@ internal object ForumPageAdSymbolScanner {
     }
 
     private fun resolveBottomPath(
-        candidates: List<String>,
+        context: Context,
         cl: ClassLoader,
         dataResClass: Class<*>,
         protoTypes: ProtoFieldTypes,
@@ -221,10 +237,24 @@ internal object ForumPageAdSymbolScanner {
             return null
         }
 
+        val candidateNames = HookSymbolScanSession.withDexKitBridge(ScanDexQueries.sourcePaths(context), logger) { scan ->
+            step("bottomMapperDex", logger, emptyList()) {
+                scan.bridge.findMethod(
+                    FindMethod.create()
+                        .searchPackages(*ScanCandidateCollector.searchPackages)
+                        .matcher(MethodMatcher.create().paramTypes(dataResClass.name)),
+                ).filter { method ->
+                    Modifier.isStatic(method.modifiers) &&
+                        method.returnTypeName != "void" &&
+                        ScanCandidateCollector.isCandidateClassName(method.declaredClassName)
+                }.map { it.declaredClassName }.distinct()
+            }
+        }.orEmpty()
+
         val matches = ArrayList<BottomPath>()
         var skippedByReflection = 0
         var firstReflectionError: String? = null
-        for (className in candidates) {
+        for (className in candidateNames) {
             try {
                 val mapperClass = safeFindClass(className, cl) ?: continue
                 val mapperMethods = declaredMethods("bottom.mapper.${mapperClass.name}", mapperClass, logger)
@@ -236,10 +266,11 @@ internal object ForumPageAdSymbolScanner {
                     } ?: continue
                 for (method in mapperMethods) {
                     val dataClass = method.returnType
-                    val businessPromotSetter = resolveSetter(dataClass, protoTypes.businessPromotClass, logger)
-                    val privatePopSetter = resolveSetter(dataClass, protoTypes.privatePopClass, logger)
-                    val spriteBubbleSetter = resolveSetter(dataClass, protoTypes.spriteBubbleClass, logger)
-                    val maskPopSetter = resolveSetter(dataClass, protoTypes.popInfoClass, logger)
+                    val dataMethods = declaredMethods("setter.${dataClass.name}", dataClass, logger) ?: continue
+                    val businessPromotSetter = resolveSetter(dataMethods, protoTypes.businessPromotClass)
+                    val privatePopSetter = resolveSetter(dataMethods, protoTypes.privatePopClass)
+                    val spriteBubbleSetter = resolveSetter(dataMethods, protoTypes.spriteBubbleClass)
+                    val maskPopSetter = resolveSetter(dataMethods, protoTypes.popInfoClass)
                     val setterCount = listOf(
                         businessPromotSetter,
                         privatePopSetter,
@@ -267,20 +298,19 @@ internal object ForumPageAdSymbolScanner {
         }
         logReflectionSkips(logger, "forumPageAd.bottom", skippedByReflection, firstReflectionError)
 
-        val ranked = matches.sortedByDescending { it.setterCount }
-        val best = ranked.firstOrNull() ?: run {
+        if (matches.isEmpty()) {
             log(logger, "forumPageAd.bottom: no validated bottom mapper found")
             return null
         }
-        val ambiguous = ranked.drop(1).firstOrNull { it.setterCount == best.setterCount }
-        if (ambiguous != null) {
-            log(
-                logger,
-                "forumPageAd.bottom: ambiguous candidates=" +
-                    ranked.take(4).joinToString(",") { "${it.mapperClass.name}.${it.mapperMethod.name}:${it.setterCount}" },
-            )
-            return null
-        }
+        val best = selectUniqueScoredCandidate(
+            tag = "forumPageAd.bottom",
+            candidates = matches,
+            minimumScore = MIN_BOTTOM_AD_SETTER_COUNT,
+            minimumGap = MIN_BOTTOM_SETTER_COUNT_GAP,
+            logger = logger,
+            score = { it.setterCount },
+            describe = { "${it.mapperClass.name}.${it.mapperMethod.name}" },
+        ) ?: return null
         log(
             logger,
             "forumPageAd.bottom: ${best.mapperClass.name}.${best.mapperMethod.name} -> ${best.dataClass.name} " +
@@ -297,7 +327,7 @@ internal object ForumPageAdSymbolScanner {
         logger: ScanLogger?,
     ): Method? {
         // This method is cached by name under the bottom/header mapper owner.
-        return HookSymbolScanSession.withDexKitBridge(appSourcePaths(context), logger) {
+        return HookSymbolScanSession.withDexKitBridge(ScanDexQueries.sourcePaths(context), logger) {
             ForumPageAdSemanticScanner.bottomGameBar(it.bridge, mapperClass.name, dataResClass.name, logger)
                 ?.getMethodInstance(cl)?.also { method ->
                     check(method.declaringClass == mapperClass && Modifier.isStatic(method.modifiers) &&
@@ -340,7 +370,7 @@ internal object ForumPageAdSymbolScanner {
         cl: ClassLoader,
         logger: ScanLogger?,
     ): FloatingBarPath? {
-        val sourcePaths = appSourcePaths(context)
+        val sourcePaths = ScanDexQueries.sourcePaths(context)
         if (sourcePaths.isEmpty()) {
             log(logger, "forumPageAd.floatingBarDex: no app source paths")
             return null
@@ -393,7 +423,7 @@ internal object ForumPageAdSymbolScanner {
             log(logger, "forumPageAd.biz: BusinessPromot type not inferred")
             return null
         }
-        val resolved = HookSymbolScanSession.withDexKitBridge(appSourcePaths(context), logger) {
+        val resolved = HookSymbolScanSession.withDexKitBridge(ScanDexQueries.sourcePaths(context), logger) {
             ForumPageAdSemanticScanner.businessPromotJump(it.bridge, bizClass.name, businessPromotClass.name, logger)
                 ?.getMethodInstance(cl)
         } ?: return null
@@ -407,15 +437,12 @@ internal object ForumPageAdSymbolScanner {
         dataResClass: Class<*>?,
         logger: ScanLogger?,
     ): ProtoFieldTypes {
-        val businessPromotClass =
-            resolveDataResFieldType(dataResClass, DATA_RES_BUSINESS_PROMOT_FIELD, logger)
-        val privatePopClass =
-            resolveDataResFieldType(dataResClass, DATA_RES_PRIVATE_POP_FIELD, logger)
-        val spriteBubbleClass =
-            resolveDataResFieldType(dataResClass, DATA_RES_SPRITE_BUBBLE_FIELD, logger)
-        val popInfoClass =
-            resolveDataResFieldType(dataResClass, DATA_RES_MASK_POP_FIELD, logger)
-                ?: resolveDataResFieldType(dataResClass, DATA_RES_ENTER_POP_FIELD, logger)
+        val fields = dataResClass?.let { declaredFields("proto.${it.name}", it, logger) }
+        fun fieldType(fieldName: String): Class<*>? = fields?.firstOrNull { it.name == fieldName }?.type
+        val businessPromotClass = fieldType(DATA_RES_BUSINESS_PROMOT_FIELD)
+        val privatePopClass = fieldType(DATA_RES_PRIVATE_POP_FIELD)
+        val spriteBubbleClass = fieldType(DATA_RES_SPRITE_BUBBLE_FIELD)
+        val popInfoClass = fieldType(DATA_RES_MASK_POP_FIELD) ?: fieldType(DATA_RES_ENTER_POP_FIELD)
         if (dataResClass != null) {
             log(
                 logger,
@@ -468,53 +495,15 @@ internal object ForumPageAdSymbolScanner {
         return score
     }
 
-    private fun resolveDataResFieldType(
-        dataResClass: Class<*>?,
-        fieldName: String,
-        logger: ScanLogger?,
-    ): Class<*>? {
-        if (dataResClass == null) return null
-        return declaredFields("proto.${dataResClass.name}", dataResClass, logger)
-            ?.firstOrNull { it.name == fieldName }
-            ?.type
-    }
-
-    private fun collectMapperClasses(
-        preferredMapperClass: Class<*>?,
-        candidates: List<String>,
-        cl: ClassLoader,
-    ): List<Class<*>> {
-        val out = ArrayList<Class<*>>()
-        val seen = HashSet<String>()
-
-        fun add(clazz: Class<*>) {
-            if (seen.add(clazz.name)) out += clazz
-        }
-
-        preferredMapperClass?.let(::add)
-        for (className in candidates) {
-            if (seen.contains(className)) continue
-            val clazz = safeFindClass(className, cl) ?: continue
-            add(clazz)
-        }
-        return out
-    }
-
-    private fun resolveSetter(clazz: Class<*>, paramClass: Class<*>?, logger: ScanLogger?): Method? {
+    private fun resolveSetter(methods: List<Method>, paramClass: Class<*>?): Method? {
         if (paramClass == null) return null
-        return declaredMethods("setter.${clazz.name}", clazz, logger)?.singleOrNull { method ->
+        return methods.singleOrNull { method ->
             !Modifier.isStatic(method.modifiers) &&
                 method.returnType == Void.TYPE &&
                 method.parameterTypes.size == 1 &&
                 method.parameterTypes[0] == paramClass
         }
     }
-
-    private fun preferredClassNames(): List<String> = listOf(
-        DIALOG_CONTROLLER_CLASS,
-        GAME_FLOATING_BAR_CONTROLLER_CLASS,
-        BUSINESS_PROMOT_BIZ_CLASS,
-    )
 
     private inline fun <T> step(
         name: String,
@@ -537,11 +526,6 @@ internal object ForumPageAdSymbolScanner {
             clazz.declaredFields.toList()
         }
 
-    private fun declaredConstructors(label: String, clazz: Class<*>, logger: ScanLogger?): List<Constructor<*>>? =
-        step("$label.constructors", logger, null) {
-            clazz.declaredConstructors.toList()
-        }
-
     private fun safeFindClass(name: String, cl: ClassLoader): Class<*>? =
         ScanReflection.safeFindClass(name, cl)
 
@@ -550,15 +534,6 @@ internal object ForumPageAdSymbolScanner {
 
     private fun isIntType(type: Class<*>): Boolean =
         ScanReflection.isIntType(type)
-
-    private fun appSourcePaths(context: Context): List<String> {
-        return buildList {
-            context.applicationInfo?.sourceDir?.takeIf { it.isNotBlank() }?.let(::add)
-            context.applicationInfo?.splitSourceDirs?.forEach { path ->
-                if (!path.isNullOrBlank()) add(path)
-            }
-        }.distinct()
-    }
 
     private fun log(logger: ScanLogger?, line: String) {
         HookSymbolScanDiagnostics.log(logger, line)

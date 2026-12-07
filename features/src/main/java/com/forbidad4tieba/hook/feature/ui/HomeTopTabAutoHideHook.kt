@@ -44,20 +44,13 @@ object HomeTopTabAutoHideHook {
     private val appBarExpandedStates = Collections.synchronizedMap(WeakHashMap<ViewGroup, Boolean>())
     private val appBarOffsetControllers = Collections.synchronizedMap(WeakHashMap<ViewGroup, AppBarOffsetController>())
     private val homeViewPagers = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
-    private val methodCache = ConcurrentHashMap<Class<*>, ScrollFlagMethods>()
-    private val methodMissCache = ConcurrentHashMap.newKeySet<Class<*>>()
-    private val behaviorMethodCache = ConcurrentHashMap<Class<*>, BehaviorMethods>()
-    private val behaviorMethodMissCache = ConcurrentHashMap.newKeySet<Class<*>>()
-    private val offsetMethodCache = ConcurrentHashMap<Class<*>, OffsetMethods>()
-    private val offsetMethodMissCache = ConcurrentHashMap.newKeySet<Class<*>>()
-    private val expandedMethodCache = ConcurrentHashMap<Class<*>, Method>()
-    private val expandedMethodMissCache = ConcurrentHashMap.newKeySet<Class<*>>()
-    private val totalScrollRangeMethodCache = ConcurrentHashMap<Class<*>, Method>()
-    private val totalScrollRangeMethodMissCache = ConcurrentHashMap.newKeySet<Class<*>>()
-    private val offsetChangedMethodCache = ConcurrentHashMap<Class<*>, Method>()
-    private val offsetChangedMethodMissCache = ConcurrentHashMap.newKeySet<Class<*>>()
-    private val dependentDispatchMethodCache = ConcurrentHashMap<Class<*>, Method>()
-    private val dependentDispatchMethodMissCache = ConcurrentHashMap.newKeySet<Class<*>>()
+    internal val scrollFlagCache = ClassLookupCache<ScrollFlagMethods>()
+    internal val behaviorCache = ClassLookupCache<BehaviorMethods>()
+    internal val offsetCache = ClassLookupCache<OffsetMethods>()
+    internal val expandedCache = ClassLookupCache<Method>()
+    internal val totalScrollRangeCache = ClassLookupCache<Method>()
+    internal val offsetChangedCache = ClassLookupCache<Method>()
+    internal val dependentDispatchCache = ClassLookupCache<Method>()
     private val locationScratchLocal = ThreadLocal<IntArray>()
     private val applyErrorLogged = AtomicBoolean(false)
     private val behaviorErrorLogged = AtomicBoolean(false)
@@ -653,118 +646,47 @@ object HomeTopTabAutoHideHook {
         offsetChangedMethod(clazz)
     }
 
-    private fun expandedMethod(clazz: Class<*>): Method? {
-        expandedMethodCache[clazz]?.let { return it }
-        if (expandedMethodMissCache.contains(clazz)) return null
-        return try {
-            val method = clazz.getMethod(METHOD_SET_EXPANDED, java.lang.Boolean.TYPE, java.lang.Boolean.TYPE)
-                .apply { isAccessible = true }
-            expandedMethodCache[clazz] = method
-            method
-        } catch (_: Throwable) {
-            expandedMethodMissCache.add(clazz)
-            null
-        }
+    private fun expandedMethod(clazz: Class<*>): Method? = expandedCache.getOrResolve(clazz) {
+        clazz.getMethod(METHOD_SET_EXPANDED, java.lang.Boolean.TYPE, java.lang.Boolean.TYPE)
+            .apply { isAccessible = true }
     }
 
-    private fun offsetMethods(clazz: Class<*>): OffsetMethods? {
-        offsetMethodCache[clazz]?.let { return it }
-        if (offsetMethodMissCache.contains(clazz)) return null
-        return try {
-            val methods = OffsetMethods(
-                getTopAndBottomOffset = clazz.getMethod("getTopAndBottomOffset").apply { isAccessible = true },
-                setTopAndBottomOffset = clazz.getMethod(
-                    "setTopAndBottomOffset",
-                    java.lang.Integer.TYPE,
-                ).apply { isAccessible = true },
-            )
-            offsetMethodCache[clazz] = methods
-            methods
-        } catch (_: Throwable) {
-            offsetMethodMissCache.add(clazz)
-            null
-        }
+    private fun offsetMethods(clazz: Class<*>): OffsetMethods? = offsetCache.getOrResolve(clazz) {
+        OffsetMethods(
+            getTopAndBottomOffset = clazz.getMethod("getTopAndBottomOffset").apply { isAccessible = true },
+            setTopAndBottomOffset = clazz.getMethod("setTopAndBottomOffset", java.lang.Integer.TYPE)
+                .apply { isAccessible = true },
+        )
     }
 
-    private fun totalScrollRangeMethod(clazz: Class<*>): Method? {
-        totalScrollRangeMethodCache[clazz]?.let { return it }
-        if (totalScrollRangeMethodMissCache.contains(clazz)) return null
-        return try {
-            val method = clazz.getMethod("getTotalScrollRange").apply { isAccessible = true }
-            totalScrollRangeMethodCache[clazz] = method
-            method
-        } catch (_: Throwable) {
-            totalScrollRangeMethodMissCache.add(clazz)
-            null
-        }
+    private fun totalScrollRangeMethod(clazz: Class<*>): Method? = totalScrollRangeCache.getOrResolve(clazz) {
+        clazz.getMethod("getTotalScrollRange").apply { isAccessible = true }
     }
 
-    private fun offsetChangedMethod(clazz: Class<*>): Method? {
-        offsetChangedMethodCache[clazz]?.let { return it }
-        if (offsetChangedMethodMissCache.contains(clazz)) return null
-        return try {
-            val method = clazz.getMethod("onOffsetChanged", java.lang.Integer.TYPE).apply {
-                isAccessible = true
-            }
-            offsetChangedMethodCache[clazz] = method
-            method
-        } catch (_: Throwable) {
-            offsetChangedMethodMissCache.add(clazz)
-            null
-        }
+    private fun offsetChangedMethod(clazz: Class<*>): Method? = offsetChangedCache.getOrResolve(clazz) {
+        clazz.getMethod("onOffsetChanged", java.lang.Integer.TYPE).apply { isAccessible = true }
     }
 
-    private fun dependentDispatchMethod(clazz: Class<*>): Method? {
-        dependentDispatchMethodCache[clazz]?.let { return it }
-        if (dependentDispatchMethodMissCache.contains(clazz)) return null
-        return try {
-            val method = clazz.getMethod("dispatchDependentViewsChanged", View::class.java).apply {
-                isAccessible = true
-            }
-            dependentDispatchMethodCache[clazz] = method
-            method
-        } catch (_: Throwable) {
-            dependentDispatchMethodMissCache.add(clazz)
-            null
-        }
+    private fun dependentDispatchMethod(clazz: Class<*>): Method? = dependentDispatchCache.getOrResolve(clazz) {
+        clazz.getMethod("dispatchDependentViewsChanged", View::class.java).apply { isAccessible = true }
     }
 
-    private fun behaviorMethods(clazz: Class<*>): BehaviorMethods? {
-        behaviorMethodCache[clazz]?.let { return it }
-        if (behaviorMethodMissCache.contains(clazz)) return null
-        return try {
-            val loader = clazz.classLoader ?: throw ClassNotFoundException(COORDINATOR_LAYOUT_BEHAVIOR_CLASS)
-            val behaviorClass = MemberAccess.findClassOrNull(COORDINATOR_LAYOUT_BEHAVIOR_CLASS, loader)
-                ?: throw ClassNotFoundException(COORDINATOR_LAYOUT_BEHAVIOR_CLASS)
-            val setBehavior = clazz.getMethod("setBehavior", behaviorClass)
-            val getBehavior = clazz.getMethod("getBehavior")
-            setBehavior.isAccessible = true
-            getBehavior.isAccessible = true
-            val methods = BehaviorMethods(setBehavior, getBehavior)
-            behaviorMethodCache[clazz] = methods
-            methods
-        } catch (_: Throwable) {
-            behaviorMethodMissCache.add(clazz)
-            null
-        }
+    private fun behaviorMethods(clazz: Class<*>): BehaviorMethods? = behaviorCache.getOrResolve(clazz) {
+        val loader = clazz.classLoader ?: throw ClassNotFoundException(COORDINATOR_LAYOUT_BEHAVIOR_CLASS)
+        val behaviorClass = MemberAccess.findClassOrNull(COORDINATOR_LAYOUT_BEHAVIOR_CLASS, loader)
+            ?: throw ClassNotFoundException(COORDINATOR_LAYOUT_BEHAVIOR_CLASS)
+        BehaviorMethods(
+            setBehavior = clazz.getMethod("setBehavior", behaviorClass).apply { isAccessible = true },
+            getBehavior = clazz.getMethod("getBehavior").apply { isAccessible = true },
+        )
     }
 
-    private fun scrollFlagMethods(clazz: Class<*>): ScrollFlagMethods? {
-        methodCache[clazz]?.let { return it }
-        if (methodMissCache.contains(clazz)) return null
-        return try {
-            val methods = ScrollFlagMethods(
-                getScrollFlags = clazz.getMethod("getScrollFlags").apply { isAccessible = true },
-                setScrollFlags = clazz.getMethod("setScrollFlags", java.lang.Integer.TYPE).apply {
-                    isAccessible = true
-                },
-            )
-            methodCache[clazz] = methods
-            methods
-        } catch (_: Throwable) {
-            methodMissCache.add(clazz)
-            null
-        }
+    private fun scrollFlagMethods(clazz: Class<*>): ScrollFlagMethods? = scrollFlagCache.getOrResolve(clazz) {
+        ScrollFlagMethods(
+            getScrollFlags = clazz.getMethod("getScrollFlags").apply { isAccessible = true },
+            setScrollFlags = clazz.getMethod("setScrollFlags", java.lang.Integer.TYPE)
+                .apply { isAccessible = true },
+        )
     }
 
     private fun resolveRuntimeTargets(cl: ClassLoader): RuntimeTargets {
@@ -821,17 +743,40 @@ object HomeTopTabAutoHideHook {
         synchronized(this) { hooked = false }
     }
 
-    private data class ScrollFlagMethods(
+    internal class ClassLookupCache<T : Any> {
+        private val entries = ConcurrentHashMap<Class<*>, Any>()
+
+        @Suppress("UNCHECKED_CAST")
+        internal inline fun getOrResolve(clazz: Class<*>, resolve: () -> T): T? {
+            entries[clazz]?.let { return if (it === MISSING) null else it as T }
+            return try {
+                resolve().also { entries[clazz] = it }
+            } catch (_: Throwable) {
+                entries[clazz] = MISSING
+                null
+            }
+        }
+
+        internal fun cached(clazz: Class<*>): Any? = entries[clazz]?.takeIf { it !== MISSING }
+        internal fun isMissed(clazz: Class<*>): Boolean = entries[clazz] === MISSING
+        internal fun clear() = entries.clear()
+
+        companion object {
+            private val MISSING = Any()
+        }
+    }
+
+    internal data class ScrollFlagMethods(
         val getScrollFlags: Method,
         val setScrollFlags: Method,
     )
 
-    private data class BehaviorMethods(
+    internal data class BehaviorMethods(
         val setBehavior: Method,
         val getBehavior: Method,
     )
 
-    private data class OffsetMethods(
+    internal data class OffsetMethods(
         val getTopAndBottomOffset: Method,
         val setTopAndBottomOffset: Method,
     )

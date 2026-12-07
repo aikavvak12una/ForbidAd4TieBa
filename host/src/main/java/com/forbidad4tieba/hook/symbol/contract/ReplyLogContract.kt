@@ -18,23 +18,9 @@ object ReplyLogContract : SymbolContract("ReplyLog") {
     val replyServerResponseResultJsonField = text("replyServerResponseResultJsonField")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-        var replyServerResponseClass: String? = null
-
-        var replyServerResponseDecodeMethod: String? = null
-
-        var replyServerResponseResultJsonField: String? = null
-
-        runScanStep("ReplyServerResponseLogHook", logger, scanErrors, Unit) {
-            ReplyVisibilityProbeSymbolScanner.scanReplyServerResponseLog(cl, logger)?.let { scan ->
-                replyServerResponseClass = scan.responseClass
-                replyServerResponseDecodeMethod = scan.decodeMethod
-                replyServerResponseResultJsonField = scan.resultJsonField
-            }
+        runScanInto("ReplyServerResponseLogHook", output) { staged ->
+            ReplyVisibilityProbeSymbolScanner.scanReplyServerResponseLog(cl, logger, staged)
         }
-
-        output[ReplyLogContract.replyServerResponseClass] = replyServerResponseClass
-        output[ReplyLogContract.replyServerResponseDecodeMethod] = replyServerResponseDecodeMethod
-        output[ReplyLogContract.replyServerResponseResultJsonField] = replyServerResponseResultJsonField
     }
 
     fun resolveReplyServerResponseLogSymbols(

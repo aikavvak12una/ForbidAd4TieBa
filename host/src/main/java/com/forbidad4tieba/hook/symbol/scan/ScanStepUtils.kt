@@ -2,10 +2,24 @@ package com.forbidad4tieba.hook.symbol.scan
 
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
+
+internal inline fun scanSubStepInto(
+    tag: String,
+    logger: ScanLogger?,
+    output: HookSymbolsBuilder,
+    block: (HookSymbolsBuilder) -> Unit,
+) {
+    val staged = HookSymbolsBuilder()
+    scanSubStep(tag, logger, Unit) {
+        block(staged)
+        output.mergeFrom(staged)
+    }
+}
 
 internal inline fun <T> scanSubStep(
     tag: String,

@@ -688,86 +688,135 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
                     database.insertOrThrow("users", null, values)
                 }
             }
-            batch.media.forEach { media ->
-                val existing = readMediaInternal(media.key)
-                val merged = existing?.mergedWith(media) ?: media
-                val values = ContentValues().apply {
-                    put("rel_path", merged.relPath)
-                    put("is_original", if (merged.original) 1 else 0)
-                    put("preview_rel_path", merged.previewRelPath)
-                    put("byte_size", merged.byteSize)
-                    put("preview_byte_size", merged.previewByteSize)
-                    put("gallery_rel_path", merged.galleryRelPath)
-                    put("gallery_byte_size", merged.galleryByteSize)
-                }
-                if (existing == null) {
-                    values.put("media_key", media.key)
-                    database.insertOrThrow("media", null, values)
+            if (batch.media.isNotEmpty()) {
+                val existingMedia = if (batch.media.size > 1) {
+                    readMediaBatchInternal(batch.media.mapTo(LinkedHashSet(batch.media.size)) { it.key })
                 } else {
-                    database.update("media", values, "media_key = ?", arrayOf(media.key))
+                    null
+                }
+                batch.media.forEach { media ->
+                    val existing = if (existingMedia != null) existingMedia[media.key] else readMediaInternal(media.key)
+                    val merged = existing?.mergedWith(media) ?: media
+                    val values = ContentValues().apply {
+                        put("rel_path", merged.relPath)
+                        put("is_original", if (merged.original) 1 else 0)
+                        put("preview_rel_path", merged.previewRelPath)
+                        put("byte_size", merged.byteSize)
+                        put("preview_byte_size", merged.previewByteSize)
+                        put("gallery_rel_path", merged.galleryRelPath)
+                        put("gallery_byte_size", merged.galleryByteSize)
+                    }
+                    if (existing == null) {
+                        values.put("media_key", media.key)
+                        database.insertOrThrow("media", null, values)
+                    } else {
+                        database.update("media", values, "media_key = ?", arrayOf(media.key))
+                    }
+                    existingMedia?.put(media.key, merged)
                 }
             }
-            batch.avatars.forEach { avatar ->
-                val values = ContentValues().apply {
-                    put("avatar_key", avatar.key)
-                    put("rel_path", avatar.relPath)
-                    put("byte_size", avatar.byteSize)
-                }
-                if (database.update("avatars", values, "avatar_key = ?", arrayOf(avatar.key)) == 0) {
-                    database.insertOrThrow("avatars", null, values)
+            if (batch.avatars.isNotEmpty()) {
+                database.compileStatement("UPDATE avatars SET rel_path = ?, byte_size = ? WHERE avatar_key = ?").use { updateAvatar ->
+                    database.compileStatement("INSERT INTO avatars(avatar_key, rel_path, byte_size) VALUES (?, ?, ?)").use { insertAvatar ->
+                        batch.avatars.forEach { avatar ->
+                            updateAvatar.bindString(1, avatar.relPath)
+                            updateAvatar.bindLong(2, avatar.byteSize)
+                            updateAvatar.bindString(3, avatar.key)
+                            if (updateAvatar.executeUpdateDelete() == 0) {
+                                insertAvatar.bindString(1, avatar.key)
+                                insertAvatar.bindString(2, avatar.relPath)
+                                insertAvatar.bindLong(3, avatar.byteSize)
+                                insertAvatar.executeInsert()
+                            }
+                        }
+                    }
                 }
             }
             if (generationId != null) {
                 val generationArg = generationId.toString()
-                batch.posts.forEach { post ->
-                    val existing = readPostMetaInternal(generationId, post.postId)
-                    if (existing == null) {
-                        val values = ContentValues().apply {
-                            put("generation_id", generationId)
-                            put("post_id", post.postId)
-                            put("floor", post.floor)
-                            put("created_at", post.createdAt)
-                            if (post.authorId != null) put("author_id", post.authorId) else putNull("author_id")
-                            put("agree_num", post.agreeNum)
-                            put("post_proto", post.proto)
-                            post.portable?.let { put("portable_json", it) }
-                            put("updated_at", batch.updatedAt)
-                        }
-                        database.insertOrThrow("posts", null, values)
+                if (batch.posts.isNotEmpty()) {
+                    val existingPosts = if (batch.posts.size > 1) {
+                        readPostMetaBatchInternal(generationId, batch.posts.mapTo(LinkedHashSet(batch.posts.size)) { it.postId })
                     } else {
-                        val replaceMetadata = shouldReplacePostMetadata(existing.floor, post.floor)
-                        val values = ContentValues().apply {
-                            if (replaceMetadata) {
+                        null
+                    }
+                    batch.posts.forEach { post ->
+                        val existing = if (existingPosts != null) existingPosts[post.postId] else readPostMetaInternal(generationId, post.postId)
+                        if (existing == null) {
+                            val values = ContentValues().apply {
+                                put("generation_id", generationId)
+                                put("post_id", post.postId)
                                 put("floor", post.floor)
-                                if (post.createdAt > 0) put("created_at", post.createdAt)
-                            }
-                            put("post_proto", post.proto)
-                            post.portable?.let { put("portable_json", it) }
-                            if (post.authorId != null && (replaceMetadata || existing.authorId == null)) {
-                                put("author_id", post.authorId)
-                            }
-                            if (post.agreeNum > existing.agreeNum) {
+                                put("created_at", post.createdAt)
+                                if (post.authorId != null) put("author_id", post.authorId) else putNull("author_id")
                                 put("agree_num", post.agreeNum)
+                                put("post_proto", post.proto)
+                                post.portable?.let { put("portable_json", it) }
+                                put("updated_at", batch.updatedAt)
                             }
-                            put("updated_at", batch.updatedAt)
+                            database.insertOrThrow("posts", null, values)
+                            existingPosts?.put(
+                                post.postId,
+                                NativeOfflineArchiveDb.KnownPostState(
+                                    floor = post.floor,
+                                    authorId = post.authorId,
+                                    agreeNum = post.agreeNum,
+                                ),
+                            )
+                        } else {
+                            val replaceMetadata = shouldReplacePostMetadata(existing.floor, post.floor)
+                            val nextFloor = if (replaceMetadata) post.floor else existing.floor
+                            val nextAuthorId = if (post.authorId != null && (replaceMetadata || existing.authorId == null)) {
+                                post.authorId
+                            } else {
+                                existing.authorId
+                            }
+                            val nextAgreeNum = maxOf(existing.agreeNum, post.agreeNum)
+                            val values = ContentValues().apply {
+                                if (replaceMetadata) {
+                                    put("floor", post.floor)
+                                    if (post.createdAt > 0) put("created_at", post.createdAt)
+                                }
+                                put("post_proto", post.proto)
+                                post.portable?.let { put("portable_json", it) }
+                                if (post.authorId != null && (replaceMetadata || existing.authorId == null)) {
+                                    put("author_id", post.authorId)
+                                }
+                                if (post.agreeNum > existing.agreeNum) {
+                                    put("agree_num", post.agreeNum)
+                                }
+                                put("updated_at", batch.updatedAt)
+                            }
+                            database.update(
+                                "posts",
+                                values,
+                                "generation_id = ? AND post_id = ?",
+                                arrayOf(generationArg, post.postId.toString()),
+                            )
+                            existingPosts?.put(
+                                post.postId,
+                                NativeOfflineArchiveDb.KnownPostState(
+                                    floor = nextFloor,
+                                    authorId = nextAuthorId,
+                                    agreeNum = nextAgreeNum,
+                                ),
+                            )
                         }
-                        database.update(
-                            "posts",
-                            values,
-                            "generation_id = ? AND post_id = ?",
-                            arrayOf(generationArg, post.postId.toString()),
-                        )
                     }
                 }
                 batch.hotPages.forEach { NativeOfflineArchiveHotOrder.applyPage(database, generationId, it) }
-                batch.subfloorMetas.forEach { meta ->
-                    val values = ContentValues().apply {
-                        put("generation_id", generationId)
-                        put("parent_post_id", meta.parentPostId)
-                        put("meta_proto", meta.metaProto)
-                        put("updated_at", meta.updatedAt)
+                if (batch.subfloorMetas.isNotEmpty()) {
+                    database.compileStatement(
+                        "INSERT OR REPLACE INTO subfloor_meta(generation_id, parent_post_id, meta_proto, updated_at) VALUES (?, ?, ?, ?)",
+                    ).use { stmt ->
+                        batch.subfloorMetas.forEach { meta ->
+                            stmt.bindLong(1, generationId)
+                            stmt.bindLong(2, meta.parentPostId)
+                            stmt.bindBlob(3, meta.metaProto)
+                            stmt.bindLong(4, meta.updatedAt)
+                            stmt.executeInsert()
+                        }
                     }
-                    database.insertWithOnConflict("subfloor_meta", null, values, SQLiteDatabase.CONFLICT_REPLACE)
                 }
                 batch.subposts.forEach { subpost ->
                     val values = ContentValues().apply {
@@ -798,28 +847,35 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
                     }
                 }
                 batch.subfloorHotPages.forEach { NativeOfflineArchiveSubfloorOrder.applyPage(database, generationId, it) }
-                batch.threadMediaKeys.forEach { key ->
-                    val values = ContentValues().apply {
-                        put("generation_id", generationId)
-                        put("media_key", key)
+                if (batch.threadMediaKeys.isNotEmpty()) {
+                    database.compileStatement("INSERT OR IGNORE INTO thread_media(generation_id, media_key) VALUES (?, ?)").use { stmt ->
+                        batch.threadMediaKeys.forEach { mediaKey ->
+                            stmt.bindLong(1, generationId)
+                            stmt.bindString(2, mediaKey)
+                            stmt.executeInsert()
+                        }
                     }
-                    database.insertWithOnConflict("thread_media", null, values, SQLiteDatabase.CONFLICT_IGNORE)
                 }
-                batch.threadAvatarKeys.forEach { key ->
-                    val values = ContentValues().apply {
-                        put("generation_id", generationId)
-                        put("avatar_key", key)
+                if (batch.threadAvatarKeys.isNotEmpty()) {
+                    database.compileStatement("INSERT OR IGNORE INTO thread_avatars(generation_id, avatar_key) VALUES (?, ?)").use { stmt ->
+                        batch.threadAvatarKeys.forEach { avatarKey ->
+                            stmt.bindLong(1, generationId)
+                            stmt.bindString(2, avatarKey)
+                            stmt.executeInsert()
+                        }
                     }
-                    database.insertWithOnConflict("thread_avatars", null, values, SQLiteDatabase.CONFLICT_IGNORE)
                 }
-                val userIdsToLink = LinkedHashSet<Long>(batch.threadUserIds)
-                batch.users.forEach { userIdsToLink += it.userId }
-                userIdsToLink.forEach { uid ->
-                    val values = ContentValues().apply {
-                        put("generation_id", generationId)
-                        put("user_id", uid)
+                if (batch.threadUserIds.isNotEmpty() || batch.users.isNotEmpty()) {
+                    val userIdsToLink = LinkedHashSet<Long>(batch.threadUserIds.size + batch.users.size)
+                    userIdsToLink.addAll(batch.threadUserIds)
+                    batch.users.forEach { userIdsToLink += it.userId }
+                    database.compileStatement("INSERT OR IGNORE INTO thread_users(generation_id, user_id) VALUES (?, ?)").use { stmt ->
+                        userIdsToLink.forEach { uid ->
+                            stmt.bindLong(1, generationId)
+                            stmt.bindLong(2, uid)
+                            stmt.executeInsert()
+                        }
                     }
-                    database.insertWithOnConflict("thread_users", null, values, SQLiteDatabase.CONFLICT_IGNORE)
                 }
             if (batch.defaultSortType != null || header == null || batch.firstSaveInfo != null || batch.lastSaveInfo != null) {
                 val touch = ContentValues().apply {
@@ -911,40 +967,89 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
         }
     }
 
+    private fun readMediaBatchInternal(keys: Set<String>): HashMap<String, NativeOfflineArchiveDb.MediaRecord> {
+        val result = HashMap<String, NativeOfflineArchiveDb.MediaRecord>(keys.size)
+        keys.chunked(800).forEach { chunk ->
+            database.rawQuery(
+                "SELECT $MEDIA_COLUMNS FROM media m WHERE m.media_key IN (${chunk.placeholders()})",
+                chunk.toTypedArray(),
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val record = readMediaRow(cursor)
+                    result[record.key] = record
+                }
+            }
+        }
+        return result
+    }
+
+    private fun readPostMetaBatchInternal(
+        generationId: Long,
+        postIds: Set<Long>,
+    ): HashMap<Long, NativeOfflineArchiveDb.KnownPostState> {
+        val result = HashMap<Long, NativeOfflineArchiveDb.KnownPostState>(postIds.size)
+        val genArg = generationId.toString()
+        postIds.chunked(800).forEach { chunk ->
+            val args = Array(chunk.size + 1) { index -> if (index == 0) genArg else chunk[index - 1].toString() }
+            database.rawQuery(
+                "SELECT post_id, floor, author_id, agree_num FROM posts WHERE generation_id = ? AND post_id IN (${chunk.placeholders()})",
+                args,
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    result[cursor.getLong(0)] = NativeOfflineArchiveDb.KnownPostState(
+                        floor = cursor.getInt(1),
+                        authorId = if (cursor.isNull(2)) null else cursor.getLong(2),
+                        agreeNum = cursor.getLong(3),
+                    )
+                }
+            }
+        }
+        return result
+    }
+
     private fun collectAndPurgeOrphans(orphanMedia: MutableList<String>, orphanAvatars: MutableList<String>) {
-        val unreferencedMediaKeys = ArrayList<String>()
+        var hasOrphanMedia = false
         database.rawQuery(
             """
-            SELECT m.media_key, m.rel_path, m.preview_rel_path, m.gallery_rel_path
+            SELECT m.rel_path, m.preview_rel_path, m.gallery_rel_path
             FROM media m
             WHERE NOT EXISTS (SELECT 1 FROM thread_media tm WHERE tm.media_key = m.media_key)
             """.trimIndent(),
             null,
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                unreferencedMediaKeys += cursor.getString(0)
-                orphanMedia.addAll(setOfNotNull(cursor.getString(1), cursor.getString(2), cursor.getString(3)))
+                hasOrphanMedia = true
+                val primary = cursor.getString(0)
+                val preview = cursor.getString(1)
+                val gallery = cursor.getString(2)
+                if (primary != null) orphanMedia += primary
+                if (preview != null && preview != primary) orphanMedia += preview
+                if (gallery != null && gallery != primary && gallery != preview) orphanMedia += gallery
             }
         }
-        unreferencedMediaKeys.forEach { key ->
-            database.delete("media", "media_key = ?", arrayOf(key))
+        if (hasOrphanMedia) {
+            database.execSQL(
+                "DELETE FROM media WHERE NOT EXISTS (SELECT 1 FROM thread_media tm WHERE tm.media_key = media.media_key)",
+            )
         }
-        val unreferencedAvatarKeys = ArrayList<String>()
+        var hasOrphanAvatars = false
         database.rawQuery(
             """
-            SELECT a.avatar_key, a.rel_path
+            SELECT a.rel_path
             FROM avatars a
             WHERE NOT EXISTS (SELECT 1 FROM thread_avatars ta WHERE ta.avatar_key = a.avatar_key)
             """.trimIndent(),
             null,
         ).use { cursor ->
             while (cursor.moveToNext()) {
-                unreferencedAvatarKeys += cursor.getString(0)
-                orphanAvatars += cursor.getString(1)
+                hasOrphanAvatars = true
+                orphanAvatars += cursor.getString(0)
             }
         }
-        unreferencedAvatarKeys.forEach { key ->
-            database.delete("avatars", "avatar_key = ?", arrayOf(key))
+        if (hasOrphanAvatars) {
+            database.execSQL(
+                "DELETE FROM avatars WHERE NOT EXISTS (SELECT 1 FROM thread_avatars ta WHERE ta.avatar_key = avatars.avatar_key)",
+            )
         }
         database.execSQL(
             """

@@ -3,26 +3,21 @@ package com.forbidad4tieba.hook.symbol.scan
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.FeedTemplateScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.FeedContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal object FeedTemplateSymbolScanner {
-    fun scan(
-        candidates: List<String>,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): FeedTemplateScanSymbols {
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val feedKeyMatch = ScanReflection.runRules(
-            candidates,
             cl,
             listOf(FeedTemplateKeyRule()),
             logger,
             "feedKey",
         )
         val feedLoadMoreMatch = ScanReflection.runRules(
-            candidates,
             cl,
             listOf(FeedTemplateLoadMoreRule()),
             logger,
@@ -31,11 +26,9 @@ internal object FeedTemplateSymbolScanner {
         if (feedLoadMoreMatch == null) {
             logFeedLoadMoreDiagnostics(cl, logger)
         }
-        return FeedTemplateScanSymbols(
-            keyMethod = feedKeyMatch?.methodName,
-            payloadMethod = feedKeyMatch?.fieldName?.takeIf { it.isNotBlank() },
-            loadMoreMethod = feedLoadMoreMatch?.methodName,
-        )
+        output[FeedContract.feedTemplateKeyMethod] = feedKeyMatch?.methodName
+        output[FeedContract.feedTemplatePayloadMethod] = feedKeyMatch?.fieldName?.takeIf { it.isNotBlank() }
+        output[FeedContract.feedTemplateLoadMoreMethod] = feedLoadMoreMatch?.methodName
     }
 
     private fun logFeedLoadMoreDiagnostics(cl: ClassLoader, logger: ScanLogger?) {

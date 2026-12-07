@@ -9,7 +9,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.MineTabWebBlockScanSymbols
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.scan.WebAdBlockSymbolScanner
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
@@ -22,20 +21,9 @@ object MineTabWebContract : SymbolContract("MineTabWeb") {
     val mineTabWebGetInnerWebViewMethod = text("mineTabWebGetInnerWebViewMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val mineTabWebBlockScan = runScanStep(
-            "MineTabWebBlockHook",
-            logger,
-            scanErrors,
-            MineTabWebBlockScanSymbols(),
-        ) {
-            WebAdBlockSymbolScanner.scanMineTab(cl, logger)
+        runScanInto("MineTabWebBlockHook", output) { staged ->
+            WebAdBlockSymbolScanner.scanMineTab(cl, logger, staged)
         }
-
-        output[MineTabWebContract.mineTabWebViewClass] = mineTabWebBlockScan.webViewClass
-        output[MineTabWebContract.mineTabWebLoadUrlMethod] = mineTabWebBlockScan.loadUrlMethod
-        output[MineTabWebContract.mineTabWebGetUrlMethod] = mineTabWebBlockScan.getUrlMethod
-        output[MineTabWebContract.mineTabWebGetInnerWebViewMethod] = mineTabWebBlockScan.getInnerWebViewMethod
     }
 
     internal override fun capabilities(symbols: HookSymbols): Map<String, HookFeatureStatus> {

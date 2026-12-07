@@ -7,7 +7,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal class FeedTemplateKeyRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?): List<String> {
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?): List<String> {
         val holder = ScanReflection.safeFindClass("com.baidu.tieba.feed.list.TemplateAdapter\$TemplateVH", cl) ?: return emptyList()
         return holder.declaredFields.map { it.type }.filter { it.isInterface }.map { it.name }.distinct()
     }
@@ -36,7 +36,7 @@ internal class FeedTemplateLoadMoreRule(
         } == true
     },
 ) : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf(StableTiebaHookPoints.FEED_TEMPLATE_ADAPTER_CLASS)
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
@@ -60,7 +60,7 @@ internal class FeedCardBindRule(
         } == true
     },
 ) : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf("com.baidu.tieba.feed.card.FeedCardView")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
@@ -82,7 +82,7 @@ internal class FeedCardBindRule(
 }
 
 internal class FeedHeadParamsFieldRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf("com.baidu.tieba.feed.component.uistate.CardHeadUiState")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {

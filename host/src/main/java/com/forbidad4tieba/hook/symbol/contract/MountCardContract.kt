@@ -5,7 +5,6 @@ import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.MountCardLinkLayoutScanSymbols
 import com.forbidad4tieba.hook.symbol.model.MountCardLinkLayoutSymbols
 import com.forbidad4tieba.hook.symbol.scan.MountCardLinkSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
@@ -21,21 +20,9 @@ object MountCardContract : SymbolContract("MountCard") {
     val mountCardLinkInfoGetUrlMethod = text("mountCardLinkInfoGetUrlMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val mountCardLinkScan = runScanStep(
-            "PlainUrlDirectBrowserHook.MountCard",
-            logger,
-            scanErrors,
-            MountCardLinkLayoutScanSymbols(),
-        ) {
-            MountCardLinkSymbolScanner.scan(cl, logger)
+        runScanInto("PlainUrlDirectBrowserHook.MountCard", output) { staged ->
+            MountCardLinkSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[MountCardContract.mountCardLinkLayoutClass] = mountCardLinkScan.layoutClass
-        output[MountCardContract.mountCardLinkLayoutOnClickMethod] = mountCardLinkScan.onClickMethod
-        output[MountCardContract.mountCardLinkLayoutDataField] = mountCardLinkScan.dataField
-        output[MountCardContract.mountCardLinkInfoDataClass] = mountCardLinkScan.dataClass
-        output[MountCardContract.mountCardLinkInfoGetUrlMethod] = mountCardLinkScan.getUrlMethod
     }
 
     fun resolveMountCardLinkLayoutSymbols(

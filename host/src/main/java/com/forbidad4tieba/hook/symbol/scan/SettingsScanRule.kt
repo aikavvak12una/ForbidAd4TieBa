@@ -8,7 +8,7 @@ import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Modifier
 
 internal class SettingsLevel1Rule(private val navClass: Class<*>) : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         ScanDexQueries.classesUsingStrings(logger, "settingContainer")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {

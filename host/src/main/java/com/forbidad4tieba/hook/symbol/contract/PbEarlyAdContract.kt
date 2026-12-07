@@ -9,7 +9,6 @@ import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.PbEarlyAdBlockMethodSymbols
 import com.forbidad4tieba.hook.symbol.model.PbEarlyAdBlockSymbols
-import com.forbidad4tieba.hook.symbol.model.PbEarlyAdInsertScanSymbols
 import com.forbidad4tieba.hook.symbol.scan.PbEarlyAdInsertSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
@@ -17,34 +16,13 @@ import java.lang.reflect.Modifier
 
 /** Owns the cached descriptors and host rules for this capability. */
 object PbEarlyAdContract : SymbolContract("PbEarlyAd") {
-    internal override val candidateClasses = listOf(
-        PB_AD_INSERT_CLASS,
-    )
-
     val pbEarlyAdInsertClass = text("pbEarlyAdInsertClass")
     val pbEarlyAdInsertMethodSpecs = texts("pbEarlyAdInsertMethodSpecs", preserveEmpty = false)
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-        var pbEarlyAdInsertClass: String? = null
-
-        var pbEarlyAdInsertMethodSpecs: List<String>? = null
-
-        val pbEarlyAdInsertScan = runScanStep(
-            "PbEarlyAdBlockHook",
-            logger,
-            scanErrors,
-            PbEarlyAdInsertScanSymbols(null, emptyList()),
-        ) {
-            PbEarlyAdInsertSymbolScanner.scan(cl, logger)
+        runScanInto("PbEarlyAdBlockHook", output) { staged ->
+            PbEarlyAdInsertSymbolScanner.scan(cl, logger, staged)
         }
-
-        if (pbEarlyAdInsertScan.className != null && pbEarlyAdInsertScan.methodSpecs.isNotEmpty()) {
-            pbEarlyAdInsertClass = pbEarlyAdInsertScan.className
-            pbEarlyAdInsertMethodSpecs = pbEarlyAdInsertScan.methodSpecs
-        }
-
-        output[PbEarlyAdContract.pbEarlyAdInsertClass] = pbEarlyAdInsertClass
-        output[PbEarlyAdContract.pbEarlyAdInsertMethodSpecs] = pbEarlyAdInsertMethodSpecs
     }
 
     fun resolvePbEarlyAdBlockSymbols(

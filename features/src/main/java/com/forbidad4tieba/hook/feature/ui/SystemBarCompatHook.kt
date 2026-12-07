@@ -79,6 +79,10 @@ object SystemBarCompatHook {
         resolveFrameworkResourceIds(app)
         installWindowHooks()
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
+                rememberActivityWindow(activity)
+            }
+
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 rememberActivityWindow(activity)
                 applyIfNeeded(activity)
@@ -125,20 +129,24 @@ object SystemBarCompatHook {
 
     private fun installWindowHooks() {
         val mod = XposedCompat.module ?: return
-        runCatching {
-            val getWindowMethod = Activity::class.java.getDeclaredMethod("getWindow")
-            getWindowMethod.isAccessible = true
-            RuntimeHooks.builder(mod, getWindowMethod, "SystemBarCompatHook", "installWindowHooks:getWindowMethod").intercept { chain ->
-                val result = chain.proceed()
-                val activity = chain.thisObject as? Activity
-                val window = result as? Window
-                if (activity != null && window != null) {
-                    rememberActivityWindow(activity, window)
+        // On API 29+, ActivityLifecycleCallbacks.onActivityPreCreated runs after Activity.attach()
+        // and before Activity.onCreate(), avoiding a global Activity.getWindow() hook on every call.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            runCatching {
+                val getWindowMethod = Activity::class.java.getDeclaredMethod("getWindow")
+                getWindowMethod.isAccessible = true
+                RuntimeHooks.builder(mod, getWindowMethod, "SystemBarCompatHook", "installWindowHooks:getWindowMethod").intercept { chain ->
+                    val result = chain.proceed()
+                    val activity = chain.thisObject as? Activity
+                    val window = result as? Window
+                    if (activity != null && window != null) {
+                        rememberActivityWindow(activity, window)
+                    }
+                    result
                 }
-                result
+            }.onFailure { t ->
+                logFirstError("getWindow hook failed: ${t.message}")
             }
-        }.onFailure { t ->
-            logFirstError("getWindow hook failed: ${t.message}")
         }
         runCatching {
             Class.forName("com.android.internal.policy.PhoneWindow", false, ClassLoader.getSystemClassLoader())
@@ -202,7 +210,12 @@ object SystemBarCompatHook {
     }
 
     private fun forgetActivityWindow(activity: Activity) {
+        val window = activity.window
         synchronized(windowActivities) {
+            if (window != null && windowActivities[window]?.get() === activity) {
+                windowActivities.remove(window)
+                return
+            }
             val iterator = windowActivities.entries.iterator()
             while (iterator.hasNext()) {
                 if (iterator.next().value.get() === activity) iterator.remove()
@@ -340,6 +353,7 @@ object SystemBarCompatHook {
             state.height = currentHeight
         }
         val targetBottom = state.bottom + insetBottom
+        var paddingChanged = false
         if (
             view.paddingLeft != state.left ||
             view.paddingTop != state.top ||
@@ -347,6 +361,7 @@ object SystemBarCompatHook {
             view.paddingBottom != targetBottom
         ) {
             view.setPadding(state.left, state.top, state.right, targetBottom)
+            paddingChanged = true
         }
         if (lp == null) return
         if (state.height > 0) {
@@ -355,7 +370,7 @@ object SystemBarCompatHook {
                 lp.height = targetHeight
                 view.layoutParams = lp
             }
-        } else {
+        } else if (paddingChanged) {
             view.requestLayout()
         }
     }

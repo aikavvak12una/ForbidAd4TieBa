@@ -6,7 +6,7 @@ import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Modifier
 
 internal class PbGestureScaleRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         ScanDexQueries.classesWithFieldType(ScaleGestureDetector::class.java.name, logger)
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {

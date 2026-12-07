@@ -1,6 +1,5 @@
 package com.forbidad4tieba.hook.symbol.model
 
-import com.forbidad4tieba.hook.symbol.contract.SymbolContracts
 import com.forbidad4tieba.hook.symbol.contract.SymbolField
 import org.json.JSONObject
 
@@ -8,7 +7,18 @@ import org.json.JSONObject
 internal class HookSymbolsBuilder {
     private val values = LinkedHashMap<SymbolField<*>, Any?>()
 
-    operator fun <T> set(field: SymbolField<T>, value: T) { values[field] = value }
+    @Suppress("UNCHECKED_CAST")
+    operator fun <T> get(field: SymbolField<T>): T =
+        if (values.containsKey(field)) values[field] as T else field.default
+
+    operator fun <T> set(field: SymbolField<T>, value: T) {
+        if (value == field.default) values.remove(field) else values[field] = value
+    }
+
+    fun mergeFrom(other: HookSymbolsBuilder) {
+        values.putAll(other.values)
+    }
+
     internal fun <T> read(field: SymbolField<T>, json: JSONObject) { this[field] = field.decode(json) }
 
     var scanSupportState: String = ScanSupportState.UNKNOWN
@@ -22,7 +32,7 @@ internal class HookSymbolsBuilder {
     var dexKitRuleVersion: Int = HookSymbols.DEXKIT_RULE_VERSION
 
     fun build(): HookSymbols = HookSymbols(
-        SymbolContracts.all.flatMap { it.fields }.associateWith { if (values.containsKey(it)) values[it] else it.default },
+        if (values.isEmpty()) emptyMap() else LinkedHashMap(values),
         buildScanMeta(),
     )
 

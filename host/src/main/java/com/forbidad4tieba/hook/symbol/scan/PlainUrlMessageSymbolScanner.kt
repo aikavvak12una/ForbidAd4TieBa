@@ -1,9 +1,8 @@
 package com.forbidad4tieba.hook.symbol.scan
 
-import com.forbidad4tieba.hook.contracts.Diagnostics
-import com.forbidad4tieba.hook.symbol.model.*
-
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.contract.PlainUrlContract
+import com.forbidad4tieba.hook.symbol.model.*
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
@@ -18,41 +17,37 @@ internal object PlainUrlMessageSymbolScanner {
     private const val GET_DATA_METHOD = "getData"
     private const val GET_INST_METHOD = "getInst"
 
-    fun scan(cl: ClassLoader, logger: ScanLogger?): PlainUrlMessageDispatchScanSymbols {
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val messageManagerClass = safeFindClass(MESSAGE_MANAGER_CLASS, cl) ?: run {
             log(logger, "plainUrlMessage: class not found: $MESSAGE_MANAGER_CLASS")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
         val responsedMessageClass = safeFindClass(RESPONSED_MESSAGE_CLASS, cl) ?: run {
             log(logger, "plainUrlMessage: class not found: $RESPONSED_MESSAGE_CLASS")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
         val customResponsedMessageClass = safeFindClass(CUSTOM_RESPONSED_MESSAGE_CLASS, cl) ?: run {
             log(logger, "plainUrlMessage: class not found: $CUSTOM_RESPONSED_MESSAGE_CLASS")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
         val applicationClass = safeFindClass(APPLICATION_CLASS, cl) ?: run {
             log(logger, "plainUrlMessage: class not found: $APPLICATION_CLASS")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
         if (!responsedMessageClass.isAssignableFrom(customResponsedMessageClass)) {
             log(logger, "plainUrlMessage: CustomResponsedMessage hierarchy mismatch")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
-        val messageManagerMethods = declaredMethods("MessageManager", messageManagerClass, logger)
-            ?: return PlainUrlMessageDispatchScanSymbols()
-        val responsedMessageMethods = declaredMethods("ResponsedMessage", responsedMessageClass, logger)
-            ?: return PlainUrlMessageDispatchScanSymbols()
-        val customResponsedMessageMethods = declaredMethods("CustomResponsedMessage", customResponsedMessageClass, logger)
-            ?: return PlainUrlMessageDispatchScanSymbols()
-        val applicationMethods = declaredMethods("TbadkCoreApplication", applicationClass, logger)
-            ?: return PlainUrlMessageDispatchScanSymbols()
+        val messageManagerMethods = declaredMethods("MessageManager", messageManagerClass, logger) ?: return
+        val responsedMessageMethods = declaredMethods("ResponsedMessage", responsedMessageClass, logger) ?: return
+        val customResponsedMessageMethods = declaredMethods("CustomResponsedMessage", customResponsedMessageClass, logger) ?: return
+        val applicationMethods = declaredMethods("TbadkCoreApplication", applicationClass, logger) ?: return
 
         val dispatchMethod = messageManagerMethods.singleOrNull { method ->
             ScanReflection.isPlainUrlMessageDispatchMethod(method, responsedMessageClass)
         } ?: run {
             log(logger, "plainUrlMessage: dispatchResponsedMessage(ResponsedMessage) not found")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
         val getCmdMethod = responsedMessageMethods.singleOrNull { method ->
             method.name == GET_CMD_METHOD &&
@@ -61,7 +56,7 @@ internal object PlainUrlMessageSymbolScanner {
                 isIntType(method.returnType)
         } ?: run {
             log(logger, "plainUrlMessage: ResponsedMessage.getCmd() not found")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
         val getDataMethod = customResponsedMessageMethods.singleOrNull { method ->
             method.name == GET_DATA_METHOD &&
@@ -70,7 +65,7 @@ internal object PlainUrlMessageSymbolScanner {
                 method.returnType == Any::class.java
         } ?: run {
             log(logger, "plainUrlMessage: CustomResponsedMessage.getData() not found")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
         val getInstMethod = applicationMethods.singleOrNull { method ->
             method.name == GET_INST_METHOD &&
@@ -79,30 +74,24 @@ internal object PlainUrlMessageSymbolScanner {
                 applicationClass.isAssignableFrom(method.returnType)
         } ?: run {
             log(logger, "plainUrlMessage: TbadkCoreApplication.getInst() not found")
-            return PlainUrlMessageDispatchScanSymbols()
+            return
         }
 
         log(
             logger,
             "plainUrlMessage matched: ${messageManagerClass.name}.${dispatchMethod.name} cmd=$CLICK_MESSAGE_CMD",
         )
-        val dataScan = scanSubStep("PlainUrlMessage.Payload", logger, PlainUrlMessageDataScanSymbols()) {
-            PlainUrlMessageDataSymbolScanner.scan(cl, logger)
+        output[PlainUrlContract.plainUrlMessageManagerClass] = messageManagerClass.name
+        output[PlainUrlContract.plainUrlMessageDispatchMethod] = dispatchMethod.name
+        output[PlainUrlContract.plainUrlResponsedMessageClass] = responsedMessageClass.name
+        output[PlainUrlContract.plainUrlResponsedMessageGetCmdMethod] = getCmdMethod.name
+        output[PlainUrlContract.plainUrlCustomResponsedMessageClass] = customResponsedMessageClass.name
+        output[PlainUrlContract.plainUrlCustomResponsedMessageGetDataMethod] = getDataMethod.name
+        output[PlainUrlContract.plainUrlApplicationClass] = applicationClass.name
+        output[PlainUrlContract.plainUrlApplicationGetInstMethod] = getInstMethod.name
+        scanSubStepInto("PlainUrlMessage.Payload", logger, output) { staged ->
+            PlainUrlMessageDataSymbolScanner.scan(cl, logger, staged)
         }
-        return PlainUrlMessageDispatchScanSymbols(
-            messageManagerClass = messageManagerClass.name,
-            dispatchMethod = dispatchMethod.name,
-            responsedMessageClass = responsedMessageClass.name,
-            getCmdMethod = getCmdMethod.name,
-            customResponsedMessageClass = customResponsedMessageClass.name,
-            getDataMethod = getDataMethod.name,
-            applicationClass = applicationClass.name,
-            getInstMethod = getInstMethod.name,
-            dataClass = dataScan.dataClass,
-            typeField = dataScan.typeField,
-            urlField = dataScan.urlField,
-            textField = dataScan.textField,
-        )
     }
 
     private fun safeFindClass(name: String, cl: ClassLoader): Class<*>? =

@@ -64,28 +64,26 @@ data class HookSymbols internal constructor(
     }
 
     fun toJson(): String = JSONObject().apply {
-        SymbolContracts.all.forEach { contract ->
-            contract.fields.forEach { it.write(this, this@HookSymbols) }
+        values.forEach { (field, value) -> field.writeValue(this, value) }
+        put("scanSupportState", scanSupportState)
+        put("scanTargetVersionCode", scanTargetVersionCode)
+        put("scanTargetVersionName", scanTargetVersionName)
+        put("scanTargetVersionType", scanTargetVersionType)
+        if (scanErrors.isNotEmpty()) {
+            val array = org.json.JSONArray()
+            scanErrors.forEach { array.put(it) }
+            put("scanErrors", array)
         }
-            put("scanSupportState", scanSupportState)
-            put("scanTargetVersionCode", scanTargetVersionCode)
-            put("scanTargetVersionName", scanTargetVersionName)
-            put("scanTargetVersionType", scanTargetVersionType)
-            if (scanErrors.isNotEmpty()) {
-                val array = org.json.JSONArray()
-                scanErrors.forEach { array.put(it) }
-                put("scanErrors", array)
-            }
 
-            put("source", source)
-            put("createdAt", createdAt)
-            put("cacheSchemaVersion", cacheSchemaVersion)
-            put("dexKitRuleVersion", dexKitRuleVersion)
+        put("source", source)
+        put("createdAt", createdAt)
+        put("cacheSchemaVersion", cacheSchemaVersion)
+        put("dexKitRuleVersion", dexKitRuleVersion)
     }.toString()
 
     companion object {
         const val CACHE_SCHEMA_VERSION = 60
-        const val DEXKIT_RULE_VERSION = 148
+        const val DEXKIT_RULE_VERSION = 150
 
         fun unsupported(scanErrors: List<String> = emptyList(), createdAt: Long = 0L): HookSymbols =
             buildHookSymbols {
@@ -97,9 +95,11 @@ data class HookSymbols internal constructor(
             if (json.isNullOrBlank()) return null
             return try {
                 val obj = JSONObject(json)
+                val fieldsByKey = SymbolContracts.fieldsByKey
                 buildHookSymbols {
-                    SymbolContracts.all.forEach { contract ->
-                        contract.fields.forEach { read(it, obj) }
+                    val keys = obj.keys()
+                    while (keys.hasNext()) {
+                        fieldsByKey[keys.next()]?.let { read(it, obj) }
                     }
                     scanSupportState = obj.optString("scanSupportState", ScanSupportState.UNKNOWN)
                     scanTargetVersionCode = obj.optLongOrNull("scanTargetVersionCode")
@@ -123,11 +123,6 @@ data class HookSymbols internal constructor(
             return s.ifEmpty { null }
         }
 
-        private fun JSONObject.optIntOrNull(name: String): Int? {
-            if (!has(name) || isNull(name)) return null
-            return optInt(name).takeIf { it != 0 }
-        }
-
         private fun JSONObject.optLongOrNull(name: String): Long? {
             if (!has(name) || isNull(name)) return null
             return try {
@@ -143,16 +138,6 @@ data class HookSymbols internal constructor(
             for (i in 0 until array.length()) {
                 val value = array.optString(i).trim()
                 if (value.isNotEmpty()) out.add(value)
-            }
-            return out
-        }
-
-        private fun JSONObject.optIntArray(name: String): List<Int> {
-            val array = optJSONArray(name) ?: return emptyList()
-            val out = ArrayList<Int>(array.length())
-            for (i in 0 until array.length()) {
-                val value = array.optInt(i, 0)
-                if (value != 0) out.add(value)
             }
             return out
         }

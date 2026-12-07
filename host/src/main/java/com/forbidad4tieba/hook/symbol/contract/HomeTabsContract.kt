@@ -2,7 +2,6 @@ package com.forbidad4tieba.hook.symbol.contract
 
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.contracts.MemberAccess
-import com.forbidad4tieba.hook.symbol.model.HomeTabItemScanSymbols
 import com.forbidad4tieba.hook.symbol.model.HomeTabItemTargets
 import com.forbidad4tieba.hook.symbol.model.HomeTabResolvedSymbols
 import com.forbidad4tieba.hook.symbol.model.HomeTabScanSymbols
@@ -45,35 +44,18 @@ object HomeTabsContract : SymbolContract("HomeTabs") {
             scanErrors,
             HomeTabScanSymbols(),
         ) {
-            HomeTabSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+            HomeTabSymbolScanner.scan(cl, logger)
         }
-
-        // Dynamic obfuscated symbols used by ad and UI scans.
-
-        val homeItemScan = runScanStep(
-            "HomeTabHook.Item",
-            logger,
-            scanErrors,
-            HomeTabItemScanSymbols(),
-        ) {
-            if (homeTabScan.tabClass != null) {
-                HomeTabItemSymbolScanner.scan(homeTabScan, cl, logger)
-            } else {
-                HomeTabItemScanSymbols()
-            }
-        }
-
         output[HomeTabsContract.homeTabClass] = homeTabScan.tabClass
         output[HomeTabsContract.homeTabRebuildMethod] = homeTabScan.rebuildMethod
         output[HomeTabsContract.homeTabParseMethod] = homeTabScan.parseMethod
         output[HomeTabsContract.homeTabListField] = homeTabScan.listField
-        output[HomeTabsContract.homeTabItemTypeField] = homeItemScan.typeField
-        output[HomeTabsContract.homeTabItemCodeField] = homeItemScan.codeField
-        output[HomeTabsContract.homeTabItemNameField] = homeItemScan.nameField
-        output[HomeTabsContract.homeTabItemUrlField] = homeItemScan.urlField
-        output[HomeTabsContract.homeTabItemMainSetterMethod] = homeItemScan.mainSetterMethod
-        output[HomeTabsContract.homeTabItemMainIntField] = homeItemScan.mainIntField
-        output[HomeTabsContract.homeTabItemMainBooleanField] = homeItemScan.mainBooleanField
+
+        if (homeTabScan.tabClass != null) {
+            runScanInto("HomeTabHook.Item", output) { staged ->
+                HomeTabItemSymbolScanner.scan(homeTabScan, cl, logger, staged)
+            }
+        }
     }
 
     fun resolveHomeTabSymbols(

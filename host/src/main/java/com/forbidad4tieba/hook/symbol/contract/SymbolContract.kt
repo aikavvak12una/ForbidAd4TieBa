@@ -14,7 +14,8 @@ class SymbolField<T> internal constructor(
     internal val decode: (JSONObject) -> T,
     internal val encode: (JSONObject, T) -> Unit,
 ) {
-    internal fun write(json: JSONObject, symbols: HookSymbols) = encode(json, symbols[this])
+    @Suppress("UNCHECKED_CAST")
+    internal fun writeValue(json: JSONObject, value: Any?) = encode(json, value as T)
 }
 
 /** Small host-side contract; no runtime discovery or hook installation belongs here. */
@@ -26,7 +27,6 @@ abstract class SymbolContract(val id: String) {
     internal abstract fun isCacheValid(symbols: HookSymbols, cl: ClassLoader): Boolean
     internal abstract fun capabilities(symbols: HookSymbols): Map<String, HookFeatureStatus>
     internal abstract fun points(symbols: HookSymbols): List<HookPointStatus>
-    internal open val candidateClasses: List<String> = emptyList()
     internal open val pointOwners: List<PointOwner> = emptyList()
     internal open val aggregates: Map<String, List<String>> = emptyMap()
 

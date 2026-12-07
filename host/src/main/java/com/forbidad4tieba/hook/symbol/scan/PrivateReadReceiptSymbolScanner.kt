@@ -1,6 +1,7 @@
 package com.forbidad4tieba.hook.symbol.scan
 
 import com.forbidad4tieba.hook.contracts.Diagnostics
+import com.forbidad4tieba.hook.symbol.contract.PrivateReadReceiptContract
 import com.forbidad4tieba.hook.symbol.model.*
 
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
@@ -36,7 +37,7 @@ internal object PrivateReadReceiptSymbolScanner {
     private const val ACCOUNT_CLASS = "com.baidu.tbadk.core.TbadkCoreApplication"
     private const val CURRENT_ACCOUNT_METHOD = "getCurrentAccount"
 
-    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): PrivateReadReceiptScanSymbols {
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         fun declaredConstructors(label: String, clazz: Class<*>): List<Constructor<*>>? {
             return scanSubStep("PrivateReadReceiptBlockHook.$label.Constructors", logger, null) {
                 clazz.declaredConstructors.toList()
@@ -63,71 +64,71 @@ internal object PrivateReadReceiptSymbolScanner {
 
         val modelClass = safeFindClass(MODEL_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $MODEL_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val messageManagerClass = safeFindClass(MESSAGE_MANAGER_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $MESSAGE_MANAGER_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val messageBaseClass = safeFindClass(MESSAGE_BASE_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $MESSAGE_BASE_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val requestClass = safeFindClass(REQUEST_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $REQUEST_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val requestConstructors = declaredConstructors("RequestPersonalMsgReadMessage", requestClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         requestConstructors.singleOrNull { ctor ->
             ctor.parameterTypes.size == 2 &&
                 ctor.parameterTypes[0] == Long::class.javaPrimitiveType &&
                 ctor.parameterTypes[1] == Long::class.javaPrimitiveType
         } ?: run {
             log(logger, "privateReadReceipt: RequestPersonalMsgReadMessage(long,long) not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val modelBaseClass = safeFindClass(MODEL_BASE_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $MODEL_BASE_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val commitResponseClass = safeFindClass(COMMIT_RESPONSE_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $COMMIT_RESPONSE_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val pageDataClass = safeFindClass(PAGE_DATA_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $PAGE_DATA_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val chatMessageClass = safeFindClass(CHAT_MESSAGE_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $CHAT_MESSAGE_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val accountClass = safeFindClass(ACCOUNT_CLASS, cl) ?: run {
             log(logger, "privateReadReceipt: class not found: $ACCOUNT_CLASS")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         if (!messageBaseClass.isAssignableFrom(requestClass)) {
             log(logger, "privateReadReceipt: request class hierarchy mismatch")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
 
         val messageManagerMethods = declaredMethods("MessageManager", messageManagerClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         val modelBaseMethods = declaredMethods("MsglistModel", modelBaseClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         val commitResponseMethods = instanceMethods("ResponseCommitMessage", commitResponseClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         val requestFields = instanceFields("RequestPersonalMsgReadMessage", requestClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         val modelFields = instanceFields("PersonalMsglistModel", modelClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         val pageDataMethods = declaredMethods("MsgPageData", pageDataClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         val chatMessageMethods = declaredMethods("ChatMessage", chatMessageClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         val accountMethods = declaredMethods("TbadkCoreApplication", accountClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
 
         val modelReadDispatchMethod = scanSubStep(
             "PrivateReadReceiptBlockHook.ReadDispatch", logger, null,
@@ -139,7 +140,7 @@ internal object PrivateReadReceiptSymbolScanner {
             }
         } ?: run {
             log(logger, "privateReadReceipt: semantic read dispatch missing or ambiguous")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val messageSendMethod = messageManagerMethods.singleOrNull { method ->
             method.name == MESSAGE_SEND_METHOD &&
@@ -149,7 +150,7 @@ internal object PrivateReadReceiptSymbolScanner {
                 method.parameterTypes[0] == messageBaseClass
         } ?: run {
             log(logger, "privateReadReceipt: MessageManager.sendMessage(Message) not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val messageManagerGetInstanceMethod = messageManagerMethods.singleOrNull { method ->
             method.name == MESSAGE_MANAGER_GET_INSTANCE_METHOD &&
@@ -158,7 +159,7 @@ internal object PrivateReadReceiptSymbolScanner {
                 method.returnType == messageManagerClass
         } ?: run {
             log(logger, "privateReadReceipt: MessageManager.getInstance() not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val messageManagerGetSocketClientMethod = messageManagerMethods.singleOrNull { method ->
             method.name == MESSAGE_MANAGER_GET_SOCKET_CLIENT_METHOD &&
@@ -167,11 +168,11 @@ internal object PrivateReadReceiptSymbolScanner {
                 method.returnType != Void.TYPE
         } ?: run {
             log(logger, "privateReadReceipt: MessageManager.getSocketClient() not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val socketClientClass = messageManagerGetSocketClientMethod.returnType
         val socketClientMethods = declaredMethods("SocketClient", socketClientClass)
-            ?: return PrivateReadReceiptScanSymbols()
+            ?: return
         val socketDuplicateCheckMethod = socketClientMethods.singleOrNull { method ->
             !Modifier.isStatic(method.modifiers) &&
                 method.returnType == Boolean::class.javaPrimitiveType &&
@@ -179,7 +180,7 @@ internal object PrivateReadReceiptSymbolScanner {
                 method.parameterTypes[0].isAssignableFrom(requestClass)
         } ?: run {
             log(logger, "privateReadReceipt: socket duplicate check method not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val processAckMethod = modelBaseMethods.singleOrNull { method ->
             method.name == PROCESS_ACK_METHOD &&
@@ -189,7 +190,7 @@ internal object PrivateReadReceiptSymbolScanner {
                 method.parameterTypes[0] == commitResponseClass
         } ?: run {
             log(logger, "privateReadReceipt: MsglistModel.processMsgACK(ResponseCommitMessage) not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val responseErrorMethod = commitResponseMethods.singleOrNull { method ->
             method.name == RESPONSE_ERROR_METHOD &&
@@ -198,28 +199,28 @@ internal object PrivateReadReceiptSymbolScanner {
                 isIntType(method.returnType)
         } ?: run {
             log(logger, "privateReadReceipt: ResponseCommitMessage.getError() not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val requestMsgIdField = requestFields.singleOrNull { field ->
             field.name == REQUEST_MSG_ID_FIELD &&
                 field.type == Long::class.javaPrimitiveType
         } ?: run {
             log(logger, "privateReadReceipt: RequestPersonalMsgReadMessage.hasSentMsgId not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val requestToUidField = requestFields.singleOrNull { field ->
             field.name == REQUEST_TO_UID_FIELD &&
                 field.type == Long::class.javaPrimitiveType
         } ?: run {
             log(logger, "privateReadReceipt: RequestPersonalMsgReadMessage.toUid not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val modelDataField = modelFields.singleOrNull { field ->
             field.name == MODEL_DATA_FIELD &&
                 field.type == pageDataClass
         } ?: run {
             log(logger, "privateReadReceipt: PersonalMsglistModel.mDatas not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val pageDataChatListMethod = pageDataMethods.singleOrNull { method ->
             method.name == PAGE_DATA_CHAT_LIST_METHOD &&
@@ -228,7 +229,7 @@ internal object PrivateReadReceiptSymbolScanner {
                 isListType(method.returnType)
         } ?: run {
             log(logger, "privateReadReceipt: MsgPageData.getChatMessages() not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val chatMsgIdMethod = chatMessageMethods.singleOrNull { method ->
             method.name == CHAT_MESSAGE_MSG_ID_METHOD &&
@@ -237,7 +238,7 @@ internal object PrivateReadReceiptSymbolScanner {
                 method.returnType == Long::class.javaPrimitiveType
         } ?: run {
             log(logger, "privateReadReceipt: ChatMessage.getMsgId() not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val chatUserIdMethod = chatMessageMethods.singleOrNull { method ->
             method.name == CHAT_MESSAGE_USER_ID_METHOD &&
@@ -246,7 +247,7 @@ internal object PrivateReadReceiptSymbolScanner {
                 method.returnType == Long::class.javaPrimitiveType
         } ?: run {
             log(logger, "privateReadReceipt: ChatMessage.getUserId() not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
         val currentAccountMethod = accountMethods.singleOrNull { method ->
             method.name == CURRENT_ACCOUNT_METHOD &&
@@ -255,7 +256,7 @@ internal object PrivateReadReceiptSymbolScanner {
                 method.returnType == String::class.java
         } ?: run {
             log(logger, "privateReadReceipt: TbadkCoreApplication.getCurrentAccount() not found")
-            return PrivateReadReceiptScanSymbols()
+            return
         }
 
         log(
@@ -263,32 +264,30 @@ internal object PrivateReadReceiptSymbolScanner {
             "privateReadReceipt matched: ${modelClass.name}.${modelReadDispatchMethod.name} " +
                 "${messageManagerClass.name}.${messageSendMethod.name}(${messageBaseClass.name})",
         )
-        return PrivateReadReceiptScanSymbols(
-            modelClass = modelClass.name,
-            modelReadDispatchMethod = modelReadDispatchMethod.name,
-            messageManagerClass = messageManagerClass.name,
-            messageManagerGetInstanceMethod = messageManagerGetInstanceMethod.name,
-            messageManagerGetSocketClientMethod = messageManagerGetSocketClientMethod.name,
-            messageSendMethod = messageSendMethod.name,
-            messageBaseClass = messageBaseClass.name,
-            socketClientClass = socketClientClass.name,
-            socketDuplicateCheckMethod = socketDuplicateCheckMethod.name,
-            requestClass = requestClass.name,
-            modelBaseClass = modelBaseClass.name,
-            commitResponseClass = commitResponseClass.name,
-            processAckMethod = processAckMethod.name,
-            responseErrorMethod = responseErrorMethod.name,
-            requestMsgIdField = requestMsgIdField.name,
-            requestToUidField = requestToUidField.name,
-            modelDataField = modelDataField.name,
-            pageDataClass = pageDataClass.name,
-            pageDataChatListMethod = pageDataChatListMethod.name,
-            chatMessageClass = chatMessageClass.name,
-            chatMessageMsgIdMethod = chatMsgIdMethod.name,
-            chatMessageUserIdMethod = chatUserIdMethod.name,
-            accountClass = accountClass.name,
-            currentAccountMethod = currentAccountMethod.name,
-        )
+        output[PrivateReadReceiptContract.privateReadReceiptModelClass] = modelClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptModelReadDispatchMethod] = modelReadDispatchMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerClass] = messageManagerClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerGetInstanceMethod] = messageManagerGetInstanceMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerGetSocketClientMethod] = messageManagerGetSocketClientMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptMessageSendMethod] = messageSendMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptMessageBaseClass] = messageBaseClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptSocketClientClass] = socketClientClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptSocketDuplicateCheckMethod] = socketDuplicateCheckMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptRequestClass] = requestClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptModelBaseClass] = modelBaseClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptCommitResponseClass] = commitResponseClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptProcessAckMethod] = processAckMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptResponseErrorMethod] = responseErrorMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptRequestMsgIdField] = requestMsgIdField.name
+        output[PrivateReadReceiptContract.privateReadReceiptRequestToUidField] = requestToUidField.name
+        output[PrivateReadReceiptContract.privateReadReceiptModelDataField] = modelDataField.name
+        output[PrivateReadReceiptContract.privateReadReceiptPageDataClass] = pageDataClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptPageDataChatListMethod] = pageDataChatListMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptChatMessageClass] = chatMessageClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptChatMessageMsgIdMethod] = chatMsgIdMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptChatMessageUserIdMethod] = chatUserIdMethod.name
+        output[PrivateReadReceiptContract.privateReadReceiptAccountClass] = accountClass.name
+        output[PrivateReadReceiptContract.privateReadReceiptCurrentAccountMethod] = currentAccountMethod.name
     }
 
     private fun resolveReadDispatch(bridge: DexKitBridge, cl: ClassLoader, logger: ScanLogger?): Method? {

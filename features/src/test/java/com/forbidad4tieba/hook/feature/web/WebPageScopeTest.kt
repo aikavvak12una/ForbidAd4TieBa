@@ -1,6 +1,8 @@
 package com.forbidad4tieba.hook.feature.web
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -38,5 +40,21 @@ class WebPageScopeTest {
         for (url in listOf(null, "", "/mo/q/page", "https:/mo/q/page", "file:///mo/q/page", "https://tieba.baidu.com/mo/q/page?bad=%xx")) {
             assertFalse(isWebPageUrl(url, "/mo/q/page"))
         }
+    }
+
+    @Test fun normalizeWebUrlAndInjectionTrackerDeduplicatePerWebView() {
+        assertEquals("https://tieba.baidu.com/mo/q/page", normalizeWebUrl("  HTTPS://Tieba.Baidu.Com/MO/Q/Page  "))
+        assertNull(normalizeWebUrl("   "))
+        assertNull(normalizeWebUrl(null))
+
+        val tracker = WebViewInjectionTracker<Any>()
+        val firstView = Any()
+        val secondView = Any()
+        assertTrue(tracker.tryMarkLogged(firstView, "u1"))
+        assertFalse(tracker.tryMarkLogged(firstView, "u1"))
+        assertTrue(tracker.tryMarkLogged(secondView, "u1"))
+        assertTrue(tracker.tryMarkLogged(firstView, "u2"))
+        tracker.clear(firstView)
+        assertTrue(tracker.tryMarkLogged(firstView, "u2"))
     }
 }

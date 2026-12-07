@@ -19,7 +19,6 @@ import com.forbidad4tieba.hook.symbol.model.TargetAppVersionInfo
 import com.forbidad4tieba.hook.symbol.scan.HookSymbolScanContext
 import com.forbidad4tieba.hook.symbol.scan.HookSymbolScanSession
 import com.forbidad4tieba.hook.symbol.scan.ScanDexQueries
-import com.forbidad4tieba.hook.symbol.scan.ScanCandidateCollector
 import com.forbidad4tieba.hook.symbol.status.HookFeatureStatusDeriver
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
 import com.forbidad4tieba.hook.symbol.status.HookSymbolStatusFormatter
@@ -308,48 +307,32 @@ object HookSymbolResolver {
         }
     }
 
-    private fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): HookSymbols =
-        withScanContext(cl, ScanDexQueries.sourcePaths(context)) {
-            scanInternal(context, cl, logger)
-        }
-
-    private inline fun <T> runScanStep(
-        tag: String,
-        logger: ScanLogger?,
-        errors: MutableList<String>,
-        fallback: T,
-        block: () -> T,
-    ): T {
-        return try {
-            block()
-        } catch (t: Throwable) {
-            logScanException(logger, tag, errors, t)
-            fallback
+    private fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): HookSymbols {
+        val sourcePaths = ScanDexQueries.sourcePaths(context)
+        return withScanContext(cl, sourcePaths) {
+            scanInternal(context, cl, sourcePaths, logger)
         }
     }
 
-    private fun scanInternal(context: Context, cl: ClassLoader, logger: ScanLogger?): HookSymbols {
+    private fun scanInternal(
+        context: Context,
+        cl: ClassLoader,
+        sourcePaths: List<String>,
+        logger: ScanLogger?,
+    ): HookSymbols {
         val scanErrors = ArrayList<String>()
         HookSymbolScanSession.get()?.scanErrors = scanErrors
-        val scanCandidates = ScanCandidateCollector.collect(context, logger)
-        val declaredCandidates = SymbolContracts.all.flatMap { it.candidateClasses }
-        val candidatesWithWhitelist = (scanCandidates + declaredCandidates).distinct()
-        HookSymbolScanDiagnostics.log(
-            logger,
-            "DexKit candidates=${scanCandidates.size}, including stable contracts=${candidatesWithWhitelist.size}",
-        )
-        if (candidatesWithWhitelist.isEmpty()) {
-            val unsupported = HookSymbols.unsupported(createdAt = System.currentTimeMillis())
-            return unsupported
+        HookSymbolScanDiagnostics.log(logger, "DexKit sourcePaths=${sourcePaths.size}")
+        if (sourcePaths.isEmpty()) {
+            return HookSymbols.unsupported(createdAt = System.currentTimeMillis())
         }
 
-        val scan = SymbolScanContext(context, cl, logger, scanErrors, candidatesWithWhitelist)
+        val scan = SymbolScanContext(context, cl, logger, scanErrors)
         val output = HookSymbolsBuilder()
         SymbolContracts.all.forEach { contract -> contract.scan(scan, output) }
         output.scanErrors = scanErrors
         output.createdAt = System.currentTimeMillis()
-        val symbols = output.build()
-        output.source = if (symbols[HomeTabsContract.homeTabClass] != null) "scan" else "partial"
+        output.source = if (output[HomeTabsContract.homeTabClass] != null) "scan" else "partial"
         return output.build()
     }
 

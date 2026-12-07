@@ -12,7 +12,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.PbBottomEnterBarHotTopicGuideSymbols
-import com.forbidad4tieba.hook.symbol.model.PbBottomEnterBarScanSymbols
 import com.forbidad4tieba.hook.symbol.model.PbBottomEnterBarStableSymbols
 import com.forbidad4tieba.hook.symbol.scan.PbBottomEnterBarSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
@@ -33,24 +32,9 @@ object PbBottomBannerContract : SymbolContract("PbBottomBanner") {
     val pbHotTopicGuideRefreshMethodSpecs = texts("pbHotTopicGuideRefreshMethodSpecs", preserveEmpty = false)
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val pbBottomEnterBarScan = runScanStep(
-            "PbBottomEnterBarHook",
-            logger,
-            scanErrors,
-            PbBottomEnterBarScanSymbols(),
-        ) {
-            PbBottomEnterBarSymbolScanner.scan(cl, logger)
+        runScanInto("PbBottomEnterBarHook", output) { staged ->
+            PbBottomEnterBarSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[PbBottomBannerContract.pbBottomEnterBarViewClass] = pbBottomEnterBarScan.bottomEnterBarViewClass
-        output[PbBottomBannerContract.pbBottomEnterBarConstructorCount] = pbBottomEnterBarScan.bottomEnterBarConstructorCount
-        output[PbBottomBannerContract.pbBottomEnterBarRefreshMethodSpecs] = pbBottomEnterBarScan.bottomEnterBarRefreshMethodSpecs.takeIf { it.isNotEmpty() }
-        output[PbBottomBannerContract.pbEnterFrsAnimationTipViewClass] = pbBottomEnterBarScan.enterFrsAnimationTipViewClass
-        output[PbBottomBannerContract.pbEnterFrsAnimationTipConstructorCount] = pbBottomEnterBarScan.enterFrsAnimationTipConstructorCount
-        output[PbBottomBannerContract.pbEnterFrsAnimationTipCallerClasses] = pbBottomEnterBarScan.enterFrsAnimationTipCallerClasses.takeIf { it.isNotEmpty() }
-        output[PbBottomBannerContract.pbHotTopicGuideTotalViewMethod] = pbBottomEnterBarScan.hotTopicGuideTotalViewMethod
-        output[PbBottomBannerContract.pbHotTopicGuideRefreshMethodSpecs] = pbBottomEnterBarScan.hotTopicGuideRefreshMethodSpecs.takeIf { it.isNotEmpty() }
     }
 
     fun resolvePbBottomEnterBarStableSymbols(

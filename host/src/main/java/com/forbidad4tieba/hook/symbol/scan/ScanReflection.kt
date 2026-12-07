@@ -163,7 +163,6 @@ internal object ScanReflection {
     }
 
     fun runRules(
-        candidates: List<String>,
         cl: ClassLoader,
         rules: List<ScanRule>,
         logger: ScanLogger?,
@@ -173,7 +172,7 @@ internal object ScanReflection {
             val matches = ArrayList<ScanMatch>()
             var skippedByReflection = 0
             var firstReflectionError: String? = null
-            val ruleCandidates = rule.candidateNames(candidates, cl, logger).distinct()
+            val ruleCandidates = rule.candidateNames(cl, logger).distinct()
             for (className in ruleCandidates) {
                 try {
                     val cls = safeFindClass(className, cl) ?: continue

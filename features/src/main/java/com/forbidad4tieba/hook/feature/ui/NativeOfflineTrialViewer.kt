@@ -47,8 +47,15 @@ internal object NativeOfflineTrialViewer {
     private var originalEndpoint: Pair<WeakReference<Activity>, ResultReceiver>? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val boundsWorker by lazy {
-        ThreadPoolExecutor(0, 1, 15L, TimeUnit.SECONDS, LinkedBlockingQueue(24),
-            { task -> Thread(task, "TBArchivePhotoBounds") }, ThreadPoolExecutor.DiscardPolicy())
+        ThreadPoolExecutor(
+            1,
+            1,
+            15L,
+            TimeUnit.SECONDS,
+            LinkedBlockingQueue(24),
+            { task -> Thread(task, "TBArchivePhotoBounds").apply { isDaemon = true } },
+            ThreadPoolExecutor.AbortPolicy(),
+        ).apply { allowCoreThreadTimeOut(true) }
     }
 
     fun install(

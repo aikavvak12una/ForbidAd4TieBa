@@ -191,7 +191,9 @@ internal object CollectionSearchCacheStore {
             val bytes = MessageDigest.getInstance("SHA-256").digest(accountKey.toByteArray(Charsets.UTF_8))
             bytes.toLowerHex()
         } catch (_: Throwable) {
-            accountKey.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            accountKey.replace(UNSAFE_KEY_REGEX, "_")
         }
     }
+
+    private val UNSAFE_KEY_REGEX = Regex("[^a-zA-Z0-9._-]")
 }

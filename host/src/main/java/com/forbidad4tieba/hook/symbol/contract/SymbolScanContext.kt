@@ -2,6 +2,7 @@ package com.forbidad4tieba.hook.symbol.contract
 
 import android.content.Context
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 
 /** Lives only inside the existing DexKit scan session; never retained by a callback. */
@@ -10,7 +11,6 @@ internal class SymbolScanContext(
     val cl: ClassLoader,
     val logger: ScanLogger?,
     val scanErrors: MutableList<String>,
-    val candidatesWithWhitelist: List<String>,
 ) {
     private val sharedScans = java.util.IdentityHashMap<Any, Any?>()
 
@@ -33,5 +33,22 @@ internal class SymbolScanContext(
             logger, tag, errors, HookSymbolScanDiagnostics.formatScanException(t),
         )
         fallback
+    }
+
+    /** Runs a scan into a staged builder and merges atomically into [output] only on success. */
+    inline fun runScanInto(
+        tag: String,
+        output: HookSymbolsBuilder,
+        block: (HookSymbolsBuilder) -> Unit,
+    ) {
+        val staged = HookSymbolsBuilder()
+        try {
+            block(staged)
+            output.mergeFrom(staged)
+        } catch (t: Throwable) {
+            HookSymbolScanDiagnostics.recordScanIssue(
+                logger, tag, scanErrors, HookSymbolScanDiagnostics.formatScanException(t),
+            )
+        }
     }
 }

@@ -91,6 +91,6 @@ internal object HookSymbolScanSession {
     }
 
     fun set(context: HookSymbolScanContext?) {
-        current.set(context)
+        if (context == null) current.remove() else current.set(context)
     }
 }

@@ -16,10 +16,6 @@ import org.json.JSONObject
 
 /** Owns the cached descriptors and host rules for this capability. */
 object HomeBottomEasterEggContract : SymbolContract("HomeBottomEasterEgg") {
-    internal override val candidateClasses = listOf(
-        "com.baidu.tbadk.mainTab.MaintabAddResponedData",
-    )
-
     val homeBottomEasterEggParserClass = text("homeBottomEasterEggParserClass")
     val homeBottomEasterEggParserMethod = text("homeBottomEasterEggParserMethod")
 

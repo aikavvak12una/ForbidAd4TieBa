@@ -1,21 +1,15 @@
 package com.forbidad4tieba.hook.feature.web
 
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.contracts.MemberAccess
 import android.os.Handler
 import android.os.Looper
-import android.os.SystemClock
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import android.widget.Toast
-import com.forbidad4tieba.hook.core.StableTiebaHookPoints
+import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.utils.ReflectionUtils
-import java.lang.reflect.Method
-import java.lang.reflect.Modifier
 import java.util.Collections
-import java.util.Locale
 import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
@@ -23,7 +17,6 @@ object HelpCenterFooterBlockHook {
     private const val TAG = "[HelpCenterFooterBlockHook]"
     private const val UFO_WEB_LOADER_ACTIVITY_CLASS = "com.baidu.ufosdk.hybrid.base.WebLoaderActivity"
     private const val BRIDGE_NAME = "__tbhookHelpCenterBridgeV1"
-    private const val SCHEDULE_DEDUPE_WINDOW_MS = 1200L
     private val INJECT_DELAYS_MS = longArrayOf(0L, 120L, 420L, 1000L, 2500L, 5000L)
 
     private const val BLOCK_FOOTER_CLICK_JS = """
@@ -131,14 +124,9 @@ object HelpCenterFooterBlockHook {
         })();
     """
 
-    private data class ScheduleStamp(
-        val url: String,
-        val uptimeMs: Long,
-    )
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private class ToastBridge(private val appContext: android.content.Context) {
-        private val mainHandler = Handler(Looper.getMainLooper())
-
         @JavascriptInterface
         fun showDisabledToast() {
             mainHandler.post {
@@ -152,50 +140,27 @@ object HelpCenterFooterBlockHook {
     }
 
     private val installedMethodKeys = ConcurrentHashMap.newKeySet<String>()
-    private val scheduledStamp = Collections.synchronizedMap(WeakHashMap<WebView, ScheduleStamp>())
+    private val tracker = WebViewInjectionTracker<WebView>()
     private val bridgedViews = Collections.synchronizedMap(WeakHashMap<WebView, Boolean>())
-    private val lastLoggedUrl = Collections.synchronizedMap(WeakHashMap<WebView, String>())
 
     fun hook(classLoader: ClassLoader) {
         val mod = XposedCompat.module ?: return
         try {
-            val candidateClasses = linkedSetOf<Class<*>>()
-            candidateClasses.add(WebView::class.java)
-            for (className in StableTiebaHookPoints.FOLLOWED_TAB_WEB_VIEW_CLASS_NAMES) {
-                MemberAccess.findClassOrNull(className, classLoader)?.let { candidateClasses.add(it) }
-            }
-
-            val methods = linkedSetOf<Method>()
-            for (clazz in candidateClasses) {
-                ReflectionUtils.findMethodInHierarchy(clazz, "loadUrl", String::class.java)?.let { methods.add(it) }
-                ReflectionUtils.findMethodInHierarchy(clazz, "loadUrl", String::class.java, Map::class.java)?.let { methods.add(it) }
-                ReflectionUtils.findMethodInHierarchy(clazz, "postUrl", String::class.java, ByteArray::class.java)?.let { methods.add(it) }
-            }
-
             var installedCount = 0
-            for (method in methods) {
-                if (!isTargetUrlMethod(method)) continue
-                val key = ReflectionUtils.methodSignature(method)
-                if (!installedMethodKeys.add(key)) continue
+            for (method in collectWebViewUrlMethods(classLoader)) {
+                if (!installedMethodKeys.add(ReflectionUtils.methodSignature(method))) continue
 
                 RuntimeHooks.builder(mod, method, "HelpCenterFooterBlockHook", "hook:method").intercept { chain ->
-                    val webView = chain.thisObject as? WebView
+                    val webView = chain.thisObject as? WebView ?: return@intercept chain.proceed()
                     val triggerUrl = chain.args.firstOrNull() as? String
-                    if (webView == null) {
-                        return@intercept chain.proceed()
-                    }
-
                     val candidate = shouldScheduleFor(webView, triggerUrl)
-                    if (candidate) {
-                        ensureBridge(webView)
-                    }
+                    if (candidate) ensureBridge(webView)
 
                     val result = chain.proceed()
-
                     if (candidate) {
                         scheduleInjection(webView, triggerUrl)
-                    } else if (!shouldScheduleFor(webView, triggerUrl)) {
-                        clearState(webView)
+                    } else {
+                        tracker.clear(webView)
                     }
                     result
                 }
@@ -214,26 +179,13 @@ object HelpCenterFooterBlockHook {
     }
 
     private fun scheduleInjection(webView: WebView, triggerUrl: String?) {
-        val normalizedUrl = normalizeUrl(triggerUrl ?: webView.url) ?: "<unknown>"
-        val now = SystemClock.uptimeMillis()
-        val shouldSkip = synchronized(scheduledStamp) {
-            val previous = scheduledStamp[webView]
-            if (previous != null &&
-                previous.url == normalizedUrl &&
-                now - previous.uptimeMs <= SCHEDULE_DEDUPE_WINDOW_MS
-            ) {
-                true
-            } else {
-                scheduledStamp[webView] = ScheduleStamp(normalizedUrl, now)
-                false
-            }
-        }
-        if (shouldSkip) return
+        val normalizedUrl = normalizeWebUrl(triggerUrl ?: webView.url) ?: "<unknown>"
+        if (!tracker.tryAcquireSchedule(webView, normalizedUrl)) return
 
         for (delay in INJECT_DELAYS_MS) {
             webView.postDelayed({
                 if (!shouldScheduleFor(webView, webView.url)) {
-                    clearState(webView)
+                    tracker.clear(webView)
                     return@postDelayed
                 }
                 injectBlockJs(webView)
@@ -259,32 +211,15 @@ object HelpCenterFooterBlockHook {
             ensureBridge(webView)
             webView.evaluateJavascript(BLOCK_FOOTER_CLICK_JS) { result ->
                 if (result == "true") {
-                    maybeLogInjected(webView)
+                    val url = normalizeWebUrl(webView.url) ?: "<unknown>"
+                    if (tracker.tryMarkLogged(webView, url)) {
+                        XposedCompat.logD { "$TAG footer click blocked for url=$url" }
+                    }
                 }
             }
         } catch (t: Throwable) {
             XposedCompat.logD { "$TAG inject ignored: ${t.message}" }
         }
-    }
-
-    private fun maybeLogInjected(webView: WebView) {
-        val url = normalizeUrl(webView.url) ?: "<unknown>"
-        val shouldSkip = synchronized(lastLoggedUrl) {
-            val previous = lastLoggedUrl[webView]
-            if (previous == url) {
-                true
-            } else {
-                lastLoggedUrl[webView] = url
-                false
-            }
-        }
-        if (shouldSkip) return
-        XposedCompat.logD { "$TAG footer click blocked for url=$url" }
-    }
-
-    private fun clearState(webView: WebView) {
-        scheduledStamp.remove(webView)
-        lastLoggedUrl.remove(webView)
     }
 
     private fun shouldScheduleFor(webView: WebView, url: String?): Boolean {
@@ -297,23 +232,10 @@ object HelpCenterFooterBlockHook {
     }
 
     private fun isHelpCenterUrl(url: String?): Boolean {
-        val lower = normalizeUrl(url) ?: return false
+        val lower = normalizeWebUrl(url) ?: return false
         return lower.contains("bailing") ||
             lower.contains("help_center") ||
             lower.contains("helpcenter") ||
             lower.contains("ufosdk.baidu.com")
-    }
-
-    private fun normalizeUrl(url: String?): String? {
-        if (url.isNullOrBlank()) return null
-        return url.trim().lowercase(Locale.ROOT)
-    }
-
-    private fun isTargetUrlMethod(method: Method): Boolean {
-        if (Modifier.isStatic(method.modifiers)) return false
-        if (method.name != "loadUrl" && method.name != "postUrl") return false
-        val params = method.parameterTypes
-        if (params.isEmpty() || params[0] != String::class.java) return false
-        return method.name != "postUrl" || (params.size == 2 && params[1] == ByteArray::class.java)
     }
 }

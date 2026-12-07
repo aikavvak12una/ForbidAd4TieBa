@@ -9,7 +9,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.StrategyAdScanSymbols
 import com.forbidad4tieba.hook.symbol.model.StrategyAdSymbols
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.scan.StrategyAdSymbolScanner
@@ -19,11 +18,6 @@ import java.lang.reflect.Modifier
 
 /** Owns the cached descriptors and host rules for this capability. */
 object StrategyAdContract : SymbolContract("StrategyAd") {
-    internal override val candidateClasses = listOf(
-        "com.baidu.tieba.ad.under.utils.SplashForbidAdHelperKt",
-        "com.baidu.tbadk.data.CloseAdData",
-    )
-
     val splashAdHelperClass = text("splashAdHelperClass")
     val splashAdHelperMethod = text("splashAdHelperMethod")
     val closeAdDataClass = text("closeAdDataClass")
@@ -33,23 +27,9 @@ object StrategyAdContract : SymbolContract("StrategyAd") {
     val zgaMethods = texts("zgaMethods", preserveEmpty = true)
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val strategyAdScan = runScanStep(
-            "StrategyAdHook",
-            logger,
-            scanErrors,
-            StrategyAdScanSymbols(),
-        ) {
-            StrategyAdSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+        runScanInto("StrategyAdHook", output) { staged ->
+            StrategyAdSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[StrategyAdContract.splashAdHelperClass] = strategyAdScan.splashAdHelperClass
-        output[StrategyAdContract.splashAdHelperMethod] = strategyAdScan.splashAdHelperMethod
-        output[StrategyAdContract.closeAdDataClass] = strategyAdScan.closeAdDataClass
-        output[StrategyAdContract.closeAdDataMethodG1] = strategyAdScan.closeAdDataMethodG1
-        output[StrategyAdContract.closeAdDataMethodJ1] = strategyAdScan.closeAdDataMethodJ1
-        output[StrategyAdContract.zgaClass] = strategyAdScan.zgaClass
-        output[StrategyAdContract.zgaMethods] = strategyAdScan.zgaMethods
     }
 
     fun resolveStrategyAdSymbols(

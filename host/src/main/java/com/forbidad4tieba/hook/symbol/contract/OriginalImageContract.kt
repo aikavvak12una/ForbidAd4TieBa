@@ -9,7 +9,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.OriginalImageScanSymbols
 import com.forbidad4tieba.hook.symbol.scan.OriginalImageSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
@@ -18,10 +17,6 @@ import java.lang.reflect.Modifier
 
 /** Owns the cached descriptors and host rules for this capability. */
 object OriginalImageContract : SymbolContract("OriginalImage") {
-    internal override val candidateClasses = listOf(
-        "com.baidu.tbadk.coreExtra.view.UrlDragImageView",
-    )
-
     val origImagePagerAdapterClass = text("origImagePagerAdapterClass")
     val origImageUrlDragImageViewClass = text("origImageUrlDragImageViewClass")
     val origImageDataClass = text("origImageDataClass")
@@ -43,34 +38,9 @@ object OriginalImageContract : SymbolContract("OriginalImage") {
     val origImageDirectStartMethod = text("origImageDirectStartMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-        val originalImageScan = runScanStep(
-            "DefaultOriginalImageHook",
-            logger,
-            scanErrors,
-            OriginalImageScanSymbols(),
-        ) {
-            OriginalImageSymbolScanner.scan(context, cl, logger)
+        runScanInto("DefaultOriginalImageHook", output) { staged ->
+            OriginalImageSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[OriginalImageContract.origImagePagerAdapterClass] = originalImageScan.pagerAdapterClass
-        output[OriginalImageContract.origImageUrlDragImageViewClass] = originalImageScan.urlDragImageViewClass
-        output[OriginalImageContract.origImageDataClass] = originalImageScan.dataClass
-        output[OriginalImageContract.origImageSetPrimaryItemMethod] = originalImageScan.setPrimaryItemMethod
-        output[OriginalImageContract.origImageSetAssistUrlMethod] = originalImageScan.setAssistUrlMethod
-        output[OriginalImageContract.origImageAssistDataMethod] = originalImageScan.assistDataMethod
-        output[OriginalImageContract.origImageOriginTextMethod] = originalImageScan.originTextMethod
-        output[OriginalImageContract.origImageShowButtonField] = originalImageScan.showButtonField
-        output[OriginalImageContract.origImageBlockedField] = originalImageScan.blockedField
-        output[OriginalImageContract.origImageOriginalProcessField] = originalImageScan.originalProcessField
-        output[OriginalImageContract.origImageOriginalUrlField] = originalImageScan.originalUrlField
-        output[OriginalImageContract.origImageSharedPrefHelperClass] = originalImageScan.sharedPrefHelperClass
-        output[OriginalImageContract.origImageSharedPrefGetInstanceMethod] = originalImageScan.sharedPrefGetInstanceMethod
-        output[OriginalImageContract.origImageSharedPrefPutBooleanMethod] = originalImageScan.sharedPrefPutBooleanMethod
-        output[OriginalImageContract.origImageMd5Class] = originalImageScan.md5Class
-        output[OriginalImageContract.origImageMd5Method] = originalImageScan.md5Method
-        output[OriginalImageContract.origImagePrimaryReadyMethod] = originalImageScan.primaryReadyMethod
-        output[OriginalImageContract.origImageTriggerMethod] = originalImageScan.triggerMethod
-        output[OriginalImageContract.origImageDirectStartMethod] = originalImageScan.directStartMethod
     }
 
     fun resolveDefaultOriginalImageSymbols(

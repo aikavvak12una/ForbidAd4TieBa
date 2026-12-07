@@ -7,7 +7,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.ReplyVisibilityProbeScanSymbols
 import com.forbidad4tieba.hook.symbol.model.ReplyVisibilityProbeSymbols
 import com.forbidad4tieba.hook.symbol.scan.ReplyVisibilityProbeSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
@@ -55,53 +54,9 @@ object ReplyVisibilityContract : SymbolContract("ReplyVisibility") {
     val replyVisibilityProbeAgreeDecodeLogicMethod = text("replyVisibilityProbeAgreeDecodeLogicMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-        var replyVisibilityProbeScan = ReplyVisibilityProbeScanSymbols()
-
-        replyVisibilityProbeScan = runScanStep(
-            "ReplyVisibilityProbeHook",
-            logger,
-            scanErrors,
-            ReplyVisibilityProbeScanSymbols(),
-        ) {
-            ReplyVisibilityProbeSymbolScanner.scan(cl, logger)
+        runScanInto("ReplyVisibilityProbeHook", output) { staged ->
+            ReplyVisibilityProbeSymbolScanner.scan(cl, logger, staged)
         }
-
-        output[ReplyVisibilityContract.replyVisibilityProbeReplyResponseClass] = replyVisibilityProbeScan.replyResponseClass
-        output[ReplyVisibilityContract.replyVisibilityProbeReplyDecodeMethod] = replyVisibilityProbeScan.replyDecodeMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeReplyResultJsonField] = replyVisibilityProbeScan.replyResultJsonField
-        output[ReplyVisibilityContract.replyVisibilityProbeAddPostRequestClass] = replyVisibilityProbeScan.addPostRequestClass
-        output[ReplyVisibilityContract.replyVisibilityProbeAddPostRequestDataField] = replyVisibilityProbeScan.addPostRequestDataField
-        output[ReplyVisibilityContract.replyVisibilityProbeResponsedMessageClass] = replyVisibilityProbeScan.responsedMessageClass
-        output[ReplyVisibilityContract.replyVisibilityProbeGetOriginalMessageMethod] = replyVisibilityProbeScan.getOriginalMessageMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageClass] = replyVisibilityProbeScan.messageClass
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageGetExtraMethod] = replyVisibilityProbeScan.messageGetExtraMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageGetTagMethod] = replyVisibilityProbeScan.messageGetTagMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageSetTagMethod] = replyVisibilityProbeScan.messageSetTagMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageClass] = replyVisibilityProbeScan.httpMessageClass
-        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageConstructor] = replyVisibilityProbeScan.httpMessageConstructor
-        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageAddParamMethod] = replyVisibilityProbeScan.httpMessageAddParamMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageAddHeaderMethod] = replyVisibilityProbeScan.httpMessageAddHeaderMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerClass] = replyVisibilityProbeScan.messageManagerClass
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerGetInstanceMethod] = replyVisibilityProbeScan.messageManagerGetInstanceMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerFindTaskMethod] = replyVisibilityProbeScan.messageManagerFindTaskMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerRegisterTaskMethod] = replyVisibilityProbeScan.messageManagerRegisterTaskMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeMessageManagerSendMethod] = replyVisibilityProbeScan.messageManagerSendMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeTbHttpMessageTaskClass] = replyVisibilityProbeScan.tbHttpMessageTaskClass
-        output[ReplyVisibilityContract.replyVisibilityProbeTbHttpMessageTaskConstructor] = replyVisibilityProbeScan.tbHttpMessageTaskConstructor
-        output[ReplyVisibilityContract.replyVisibilityProbeHttpMessageTaskSetResponsedClassMethod] = replyVisibilityProbeScan.httpMessageTaskSetResponsedClassMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeTbHttpMessageTaskSetIsNeedTbsMethod] = replyVisibilityProbeScan.tbHttpMessageTaskSetIsNeedTbsMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeBdUniqueIdClass] = replyVisibilityProbeScan.bdUniqueIdClass
-        output[ReplyVisibilityContract.replyVisibilityProbeBdUniqueIdGenMethod] = replyVisibilityProbeScan.bdUniqueIdGenMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeTbadkCoreApplicationClass] = replyVisibilityProbeScan.tbadkCoreApplicationClass
-        output[ReplyVisibilityContract.replyVisibilityProbeTbadkCoreApplicationGetInstMethod] = replyVisibilityProbeScan.tbadkCoreApplicationGetInstMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeTbadkCoreApplicationGetZidMethod] = replyVisibilityProbeScan.tbadkCoreApplicationGetZidMethod
-        output[ReplyVisibilityContract.replyVisibilityProbeTbConfigClass] = replyVisibilityProbeScan.tbConfigClass
-        output[ReplyVisibilityContract.replyVisibilityProbeTbConfigServerAddressField] = replyVisibilityProbeScan.tbConfigServerAddressField
-        output[ReplyVisibilityContract.replyVisibilityProbeTbConfigPbFloorAgreeUrlField] = replyVisibilityProbeScan.tbConfigPbFloorAgreeUrlField
-        output[ReplyVisibilityContract.replyVisibilityProbeCmdConfigHttpClass] = replyVisibilityProbeScan.cmdConfigHttpClass
-        output[ReplyVisibilityContract.replyVisibilityProbeCmdPbFloorAgreeField] = replyVisibilityProbeScan.cmdPbFloorAgreeField
-        output[ReplyVisibilityContract.replyVisibilityProbeAgreeResponseClass] = replyVisibilityProbeScan.agreeResponseClass
-        output[ReplyVisibilityContract.replyVisibilityProbeAgreeDecodeLogicMethod] = replyVisibilityProbeScan.agreeDecodeLogicMethod
     }
 
     private const val MESSAGE_TASK_CLASS = "com.baidu.adp.framework.task.MessageTask"

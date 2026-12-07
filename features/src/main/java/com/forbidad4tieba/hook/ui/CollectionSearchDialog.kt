@@ -18,12 +18,40 @@ internal object CollectionSearchDialog {
         onClearQuery: () -> Unit,
         onRefresh: () -> Unit,
     ) {
+        showInputDialog(
+            activity = activity,
+            title = UiText.CollectionSearch.DIALOG_TITLE,
+            hint = UiText.CollectionSearch.DIALOG_HINT,
+            clearSymbol = UiText.CollectionSearch.INPUT_CLEAR_SYMBOL,
+            positiveLabel = UiText.CollectionSearch.DIALOG_ACTION_SEARCH,
+            currentQuery = currentQuery,
+            unfocusedUnderlineAlpha = 0.64f,
+            neutralLabel = UiText.CollectionSearch.DIALOG_ACTION_SYNC,
+            onNeutral = onRefresh,
+            onSearch = onSearch,
+            onClear = onClearQuery,
+        )
+    }
+
+    fun showInputDialog(
+        activity: Activity,
+        title: String,
+        hint: String,
+        clearSymbol: String,
+        positiveLabel: String,
+        currentQuery: String,
+        unfocusedUnderlineAlpha: Float = 0.72f,
+        neutralLabel: String? = null,
+        onNeutral: (() -> Unit)? = null,
+        onSearch: (String) -> Unit,
+        onClear: () -> Unit,
+    ) {
         val density = activity.resources.displayMetrics.density
         val tokens = UiStyle.tokens(activity)
         val hPad = (24 * density).toInt()
         val vPad = (10 * density).toInt()
         val input = EditText(activity).apply {
-            hint = UiText.CollectionSearch.DIALOG_HINT
+            this.hint = hint
             inputType = InputType.TYPE_CLASS_TEXT
             setSingleLine(true)
             setText(currentQuery)
@@ -38,62 +66,59 @@ internal object CollectionSearchDialog {
             activity = activity,
             input = input,
             initialText = currentQuery,
-            clearSymbol = UiText.CollectionSearch.INPUT_CLEAR_SYMBOL,
+            clearSymbol = clearSymbol,
             verticalPadding = vPad,
-            onClear = onClearQuery
+            onClear = onClear,
         )
         val underline = View(activity).apply {
             setBackgroundColor(tokens.accent)
-            alpha = 0.64f
+            alpha = unfocusedUnderlineAlpha
         }
         input.onFocusChangeListener = View.OnFocusChangeListener { _, hasFocus ->
-            underline.alpha = if (hasFocus) 1.0f else 0.64f
+            underline.alpha = if (hasFocus) 1.0f else unfocusedUnderlineAlpha
         }
         val inputContainer = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(hPad, (8 * density).toInt(), hPad, (4 * density).toInt())
             addView(
                 inputRow,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                )
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT),
             )
             addView(
                 underline,
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
-                    (2.0f * density).toInt().coerceAtLeast(1)
-                ).apply {
-                    topMargin = (2 * density).toInt()
-                }
+                    (2.0f * density).toInt().coerceAtLeast(1),
+                ).apply { topMargin = (2 * density).toInt() },
             )
         }
 
-        val dialog = AlertDialog.Builder(activity, dialogThemeFor(activity))
-            .setTitle(UiText.CollectionSearch.DIALOG_TITLE)
+        val builder = AlertDialog.Builder(activity, dialogThemeFor(activity))
+            .setTitle(title)
             .setView(inputContainer)
-            .setPositiveButton(UiText.CollectionSearch.DIALOG_ACTION_SEARCH) { _, _ ->
+            .setPositiveButton(positiveLabel) { _, _ ->
                 onSearch(input.text?.toString().orEmpty().trim())
             }
-            .setNeutralButton(UiText.CollectionSearch.DIALOG_ACTION_SYNC) { _, _ ->
-                onRefresh()
-            }
             .setNegativeButton(UiText.Settings.BUTTON_CANCEL, null)
-            .create()
+        if (neutralLabel != null && onNeutral != null) {
+            builder.setNeutralButton(neutralLabel) { _, _ -> onNeutral() }
+        }
+        val dialog = builder.create()
 
         dialog.setOnShowListener {
-            val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            val neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
-            val negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-            positive?.isAllCaps = false
-            neutral?.isAllCaps = false
-            negative?.isAllCaps = false
-            positive?.setTextColor(tokens.accent)
-            neutral?.setTextColor(tokens.accent)
-            negative?.setTextColor(tokens.textSecondary)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                isAllCaps = false
+                setTextColor(tokens.accent)
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.apply {
+                isAllCaps = false
+                setTextColor(tokens.accent)
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.apply {
+                isAllCaps = false
+                setTextColor(tokens.textSecondary)
+            }
         }
         dialog.showSettingsDialog(density)
     }
-
 }

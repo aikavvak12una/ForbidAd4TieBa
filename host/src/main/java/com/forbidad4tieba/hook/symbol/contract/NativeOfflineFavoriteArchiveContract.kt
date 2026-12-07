@@ -25,17 +25,6 @@ object NativeOfflineFavoriteArchiveContract : SymbolContract("NativeOfflineFavor
         NativeOfflineTrialContract.modernReloadDescriptor, NativeOfflineTrialContract.reloadOwnerDescriptor,
     )
 
-    internal override val candidateClasses = listOf(
-        NativeOfflineFavoriteArchiveTargets.MODEL_CLASS,
-        NativeOfflineFavoriteArchiveTargets.RESULT_CLASS,
-        NativeOfflineFavoriteArchiveTargets.DATA_CLASS,
-        NativeOfflineTrialCurrentPageTargets.VIEW_MODEL,
-        NativeOfflineTrialCurrentPageTargets.USE_CASE,
-        NativeOfflineTrialCurrentPageTargets.REPOSITORY,
-        NativeOfflineTrialCurrentPageTargets.COMMENTS,
-        NativeOfflineTrialCurrentPageTargets.POST_DATA,
-    )
-
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
         output[callbackDescriptor] = runScanStep(
             "NativeOfflineFavoriteArchive.CollectResult",

@@ -11,7 +11,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ImageViewerNativeShareSymbols
-import com.forbidad4tieba.hook.symbol.model.ImageViewerShareScanSymbols
 import com.forbidad4tieba.hook.symbol.model.ShareTrackingParamCleanerSymbols
 import com.forbidad4tieba.hook.symbol.scan.ImageViewerShareSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
@@ -23,12 +22,6 @@ import java.lang.reflect.Modifier
 
 /** Owns the cached descriptors and host rules for this capability. */
 object ImageSharingContract : SymbolContract("ImageSharing") {
-    internal override val candidateClasses = listOf(
-        "com.baidu.tbadk.core.atomData.ShareDialogConfig",
-        "com.baidu.tbadk.coreExtra.share.ShareItem",
-        "com.baidu.tieba.sharesdk.view.ShareDialogItemView",
-    )
-
     val shareTrackBuilderClass = text("shareTrackBuilderClass")
     val shareTrackBuildUrlMethod = text("shareTrackBuildUrlMethod")
     val shareTrackAppendQueryMethod = text("shareTrackAppendQueryMethod")
@@ -74,37 +67,9 @@ object ImageSharingContract : SymbolContract("ImageSharing") {
     }
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val imageViewerShareScan = runScanStep(
-            "ImageViewerShareHooks",
-            logger,
-            scanErrors,
-            ImageViewerShareScanSymbols(),
-        ) {
-            ImageViewerShareSymbolScanner.scan(context, candidatesWithWhitelist, cl, logger)
+        runScanInto("ImageViewerShareHooks", output) { staged ->
+            ImageViewerShareSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[ImageSharingContract.shareTrackBuilderClass] = imageViewerShareScan.shareTrackBuilderClass
-        output[ImageSharingContract.shareTrackBuildUrlMethod] = imageViewerShareScan.shareTrackBuildUrlMethod
-        output[ImageSharingContract.shareTrackAppendQueryMethod] = imageViewerShareScan.shareTrackAppendQueryMethod
-        output[ImageSharingContract.imageViewerShareConfigClass] = imageViewerShareScan.configClass
-        output[ImageSharingContract.imageViewerShareIsDialogField] = imageViewerShareScan.isDialogField
-        output[ImageSharingContract.imageViewerShareItemField] = imageViewerShareScan.itemField
-        output[ImageSharingContract.imageViewerShareAddOutsideMethod] = imageViewerShareScan.addOutsideMethod
-        output[ImageSharingContract.imageViewerShareGetRequestDataMethod] = imageViewerShareScan.getRequestDataMethod
-        output[ImageSharingContract.imageViewerShareSetRequestDataMethod] = imageViewerShareScan.setRequestDataMethod
-        output[ImageSharingContract.imageViewerShareGetContextMethod] = imageViewerShareScan.getContextMethod
-        output[ImageSharingContract.imageViewerShareItemClass] = imageViewerShareScan.itemClass
-        output[ImageSharingContract.imageViewerShareItemTitleField] = imageViewerShareScan.itemTitleField
-        output[ImageSharingContract.imageViewerShareItemContentField] = imageViewerShareScan.itemContentField
-        output[ImageSharingContract.imageViewerShareItemLinkUrlField] = imageViewerShareScan.itemLinkUrlField
-        output[ImageSharingContract.imageViewerShareItemImageUriField] = imageViewerShareScan.itemImageUriField
-        output[ImageSharingContract.imageViewerShareItemImageUrlField] = imageViewerShareScan.itemImageUrlField
-        output[ImageSharingContract.imageViewerShareItemLocalFileField] = imageViewerShareScan.itemLocalFileField
-        output[ImageSharingContract.imageViewerShareItemViewClass] = imageViewerShareScan.itemViewClass
-        output[ImageSharingContract.imageViewerShareItemNameByResMethod] = imageViewerShareScan.itemNameByResMethod
-        output[ImageSharingContract.imageViewerShareItemNameByTextMethod] = imageViewerShareScan.itemNameByTextMethod
-        output[ImageSharingContract.imageViewerShareIconResId] = imageViewerShareScan.iconResId
     }
 
     fun resolveShareTrackingParamCleanerSymbols(

@@ -24,6 +24,8 @@ internal class AutoSignInStateStore(private val prefs: SharedPreferences, accoun
 }
 
 internal object AutoSignInStateCodec {
+    private val DAY_REGEX = Regex("\\d{8}")
+
     fun encode(state: SignInDayState): String = JSONObject().apply {
         put("version", 2)
         put("day", state.day)
@@ -48,7 +50,7 @@ internal object AutoSignInStateCodec {
         val version = json.getInt("version")
         require(version in 1..2) { "Unsupported sign-in state version" }
         val day = json.getString("day")
-        require(day.matches(Regex("\\d{8}"))) { "Invalid sign-in day" }
+        require(day.matches(DAY_REGEX)) { "Invalid sign-in day" }
         val state = SignInDayState(day, automaticDone = json.getBoolean("automaticDone"),
             fetchAttempts = json.getInt("fetchAttempts"), nextAutomaticAt = json.getLong("nextAutomaticAt"),
             notifiedFingerprint = json.optString("notifiedFingerprint").takeIf { it.isNotEmpty() },

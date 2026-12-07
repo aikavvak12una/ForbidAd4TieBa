@@ -41,6 +41,20 @@ class HookSymbolsJsonTest {
     }
 
     @Test
+    fun sparseJsonOmitsNullFieldsAndRoundTripsSubset() {
+        val symbols = buildHookSymbols {
+            this[FeedContract.feedCardBindMethod] = "com.tieba.FeedCard#bind"
+            this[ImageSharingContract.imageViewerShareIconResId] = 77
+        }
+        val json = JSONObject(symbols.toJson())
+        assertTrue(json.has(FeedContract.feedCardBindMethod.cacheKey))
+        assertTrue(json.has(ImageSharingContract.imageViewerShareIconResId.cacheKey))
+        assertFalse(json.has(SettingsContract.settingsClass.cacheKey))
+        assertTrue(json.length() < 12)
+        assertEquals(symbols, HookSymbols.fromJson(symbols.toJson()))
+    }
+
+    @Test
     fun everyBuilderFieldSurvivesJsonRoundTrip() {
         val builder = HookSymbolsBuilder()
         val fields = SymbolContracts.all.flatMap { contract ->

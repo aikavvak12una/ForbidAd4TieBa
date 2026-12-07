@@ -7,7 +7,7 @@ import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Modifier
 
 internal class PbFallingViewRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) = listOf(StableTiebaHookPoints.PB_FALLING_VIEW_CLASS)
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) = listOf(StableTiebaHookPoints.PB_FALLING_VIEW_CLASS)
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
         if (cls.name != StableTiebaHookPoints.PB_FALLING_VIEW_CLASS || !ViewGroup::class.java.isAssignableFrom(cls)) return null

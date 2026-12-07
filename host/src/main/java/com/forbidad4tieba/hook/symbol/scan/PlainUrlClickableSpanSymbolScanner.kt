@@ -5,7 +5,8 @@ import android.content.Context
 import android.text.style.ClickableSpan
 import android.view.View
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.PlainUrlClickableSpanScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.PlainUrlContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.query.FindClass
@@ -24,18 +25,16 @@ internal object PlainUrlClickableSpanSymbolScanner {
     private const val RICH_TEXT_ITEM = "com.baidu.tbadk.widget.richText.TbRichTextItem"
     private const val TEXT_MESSAGE_TEMPLATE = "com.baidu.tieba.impersonal.template.PersonalTextMsgTemplate"
 
-    fun scan(context: Context, candidates: List<String>, cl: ClassLoader, logger: ScanLogger?): PlainUrlClickableSpanScanSymbols =
-        scanSubStep(TAG, logger, PlainUrlClickableSpanScanSymbols()) {
-            val paths = listOfNotNull(context.applicationInfo?.sourceDir) +
-                context.applicationInfo?.splitSourceDirs.orEmpty()
-            HookSymbolScanSession.withDexKitBridge(paths, logger) { source ->
-                scan(source.bridge, candidates, cl, logger)
-            } ?: PlainUrlClickableSpanScanSymbols()
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        scanSubStepInto(TAG, logger, output) { staged ->
+            HookSymbolScanSession.withDexKitBridge(ScanDexQueries.sourcePaths(context), logger) { source ->
+                scan(source.bridge, cl, logger, staged)
+            }
         }
+    }
 
-    private fun scan(bridge: DexKitBridge, candidates: List<String>, cl: ClassLoader, logger: ScanLogger?): PlainUrlClickableSpanScanSymbols {
-        val empty = PlainUrlClickableSpanScanSymbols()
-        val messageTemplate = ScanReflection.safeFindClass(TEXT_MESSAGE_TEMPLATE, cl) ?: return empty
+    private fun scan(bridge: DexKitBridge, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        val messageTemplate = ScanReflection.safeFindClass(TEXT_MESSAGE_TEMPLATE, cl) ?: return
         val clicks = bridge.findMethod(
             FindMethod.create().searchPackages("com.baidu")
                 .matcher(MethodMatcher.create().name("onClick").addEqString("rich_text_click").addEqString("obj_url")),
@@ -52,11 +51,11 @@ internal object PlainUrlClickableSpanSymbolScanner {
             clazz != null && ClickableSpan::class.java.isAssignableFrom(clazz) &&
                 !clazz.isInterface && !Modifier.isAbstract(clazz.modifiers)
         }
-        val click = unique("Click", clicks.distinctBy { it.descriptor }, logger) { it.descriptor } ?: return empty
+        val click = unique("Click", clicks.distinctBy { it.descriptor }, logger) { it.descriptor } ?: return
         val owner = click.declaredClassName
         val classData = click.declaredClass ?: run {
             HookSymbolScanDiagnostics.log(logger, "$TAG declaring class unavailable: $owner")
-            return empty
+            return
         }
         val fields = classData.fields.filter {
             !Modifier.isStatic(it.modifiers) && it.declaredClassName == owner
@@ -70,7 +69,7 @@ internal object PlainUrlClickableSpanSymbolScanner {
                     reader.paramCount == 0 && reader.returnTypeName == "boolean" &&
                     reads(reader, owner).singleOrNull()?.descriptor == field.descriptor
             }
-        }, logger) { it.descriptor } ?: return empty
+        }, logger) { it.descriptor } ?: return
 
         // The link string is initialized by the span constructor and later consumed by dispatch.
         val urlField = unique("UrlField", fields.filter { field ->
@@ -78,7 +77,7 @@ internal object PlainUrlClickableSpanSymbolScanner {
                 it.declaredClassName == owner && it.methodName == "<init>" &&
                     "java.lang.String" in it.paramTypeNames
             }
-        }, logger) { it.descriptor } ?: return empty
+        }, logger) { it.descriptor } ?: return
 
         // Rich-text construction writes the display text; message rendering reads the same field
         // for its text statistic. Intersect the two call paths instead of guessing a field ordinal.
@@ -108,18 +107,17 @@ internal object PlainUrlClickableSpanSymbolScanner {
                                 }
                         }
                 }
-        }, logger) { it.descriptor } ?: return empty
+        }, logger) { it.descriptor } ?: return
 
         val onClick = click.getMethodInstance(cl)
         val spanClass = onClick.declaringClass
         if (!isStructureValid(spanClass, onClick, typeField.getFieldInstance(cl),
                 urlField.getFieldInstance(cl), textField.getFieldInstance(cl))) {
             HookSymbolScanDiagnostics.log(logger, "$TAG restored structure mismatch: $owner")
-            return empty
+            return
         }
 
-        // Preserve the shared scan pool's feature scope; hierarchy verifies each owner without name hints.
-        val ownerScope = candidates.toHashSet()
+        // Preserve the owned package scope; hierarchy verifies each owner without name hints.
         val pending = ArrayDeque<String>()
         val visited = HashSet<String>()
         val owners = linkedSetOf(owner)
@@ -132,25 +130,29 @@ internal object PlainUrlClickableSpanSymbolScanner {
             )
             for (child in children) {
                 pending.add(child.name)
-                if (child.name !in ownerScope) continue
+                if (!ScanCandidateCollector.isCandidateClassName(child.name)) continue
                 val methods = child.methods.filter(::isOnClick)
                 if (methods.isEmpty()) continue
-                val method = unique("Owner.${child.name}", methods, logger) { it.descriptor } ?: return empty
+                val method = unique("Owner.${child.name}", methods, logger) { it.descriptor } ?: return
                 val restored = method.getMethodInstance(cl)
                 if (!spanClass.isAssignableFrom(restored.declaringClass) || !isOnClickMethod(restored, "onClick")) {
                     HookSymbolScanDiagnostics.log(logger, "$TAG owner structure mismatch: ${child.name}")
-                    return empty
+                    return
                 }
                 owners.add(child.name)
             }
         }
-        val orderedOwners = listOf(owner) + candidates.filter { it != owner && it in owners }.distinct()
+        val orderedOwners = listOf(owner) + owners.filter { it != owner }.sorted()
         HookSymbolScanDiagnostics.log(
             logger, "$TAG matched: $owner.onClick owners=${owners.size} " +
                 "fields=${typeField.fieldName}/${urlField.fieldName}/${textField.fieldName} evidence=dispatch/type-predicate/rich-text",
         )
-        return PlainUrlClickableSpanScanSymbols(owner, click.methodName, orderedOwners,
-            typeField.fieldName, urlField.fieldName, textField.fieldName)
+        output[PlainUrlContract.plainUrlClickableSpanClass] = owner
+        output[PlainUrlContract.plainUrlClickableSpanOnClickMethod] = click.methodName
+        output[PlainUrlContract.plainUrlClickableSpanOnClickOwnerClasses] = orderedOwners
+        output[PlainUrlContract.plainUrlClickableSpanTypeField] = typeField.fieldName
+        output[PlainUrlContract.plainUrlClickableSpanUrlField] = urlField.fieldName
+        output[PlainUrlContract.plainUrlClickableSpanTextField] = textField.fieldName
     }
 
     private fun reads(method: MethodData, owner: String): List<FieldData> =

@@ -7,7 +7,7 @@ import java.lang.reflect.Modifier
 internal const val MAIN_TAB_DYNAMIC_ICON_DATA_CLASS = "com.baidu.tbadk.mainTab.dynamicIcon.DynamicIconData"
 
 internal class MainTabBottomLevel1Rule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf("com.baidu.tbadk.mainTab.MaintabAddResponedData")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {

@@ -2,22 +2,26 @@ package com.forbidad4tieba.hook.symbol.scan
 
 import android.util.SparseArray
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.PbEarlyAdInsertScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.PbEarlyAdContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Modifier
 
 internal object PbEarlyAdInsertSymbolScanner {
     private const val PB_FRAGMENT_CLASS = "com.baidu.tieba.pb.pb.main.PbFragment"
 
-    fun scan(cl: ClassLoader, logger: ScanLogger?): PbEarlyAdInsertScanSymbols {
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val matches = ScanDexQueries.classesUsingStrings(logger, "mHistoryFunAdList").mapNotNull { owner ->
             scanSubStep("PbEarlyAdInsert.$owner", logger, null) { matchOwner(owner, cl, logger) }
         }
-        return uniqueSemanticCandidate("PbEarlyAdInsert.Owner", matches, logger)
-            ?: PbEarlyAdInsertScanSymbols(null, emptyList())
+        val (owner, specs) = uniqueSemanticCandidate("PbEarlyAdInsert.Owner", matches, logger) ?: return
+        if (specs.isNotEmpty()) {
+            output[PbEarlyAdContract.pbEarlyAdInsertClass] = owner
+            output[PbEarlyAdContract.pbEarlyAdInsertMethodSpecs] = specs
+        }
     }
 
-    private fun matchOwner(owner: String, cl: ClassLoader, logger: ScanLogger?): PbEarlyAdInsertScanSymbols? {
+    private fun matchOwner(owner: String, cl: ClassLoader, logger: ScanLogger?): Pair<String, List<String>>? {
         val methods = ScanDexQueries.methods(owner, logger).filter { Modifier.isStatic(it.modifiers) && !Modifier.isAbstract(it.modifiers) }
         val history = uniqueSemanticCandidate("PbEarlyAdInsert.History", methods.filter {
             it.returnTypeName == "void" && it.paramCount == 5 &&
@@ -54,7 +58,7 @@ internal object PbEarlyAdInsertSymbolScanner {
             if (!Modifier.isStatic(method.modifiers) || method.declaringClass.name != owner) return null
             encode(method.name, method.returnType.name, method.parameterTypes.map { it.name })
         }.distinct().sorted()
-        return PbEarlyAdInsertScanSymbols(owner, specs)
+        return owner to specs
     }
 
     private fun encode(name: String, returnType: String, params: List<String>): String =

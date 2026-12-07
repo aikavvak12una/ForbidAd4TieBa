@@ -4,7 +4,6 @@ import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.symbol.contract.*
 
 import com.forbidad4tieba.hook.contracts.MemberAccess
-import android.os.SystemClock
 import android.view.View
 import android.webkit.WebView
 import com.forbidad4tieba.hook.config.ConfigManager
@@ -13,15 +12,11 @@ import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.utils.ReflectionUtils
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
-import java.util.Collections
-import java.util.Locale
-import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 object HomeSideBarWebBlockHook {
     private const val TAG = "[HomeSideBarWebBlockHook]"
     private const val SIDE_BAR_PATH = "/mo/q/hybrid-main-forumtab/mainsidebar"
-    private const val SCHEDULE_DEDUPE_WINDOW_MS = 1200L
     private val INJECT_DELAYS_MS = longArrayOf(0L, 80L, 260L, 900L, 1800L)
 
     internal const val HIDE_SIDE_BAR_BLOCKS_JS = """
@@ -56,14 +51,8 @@ object HomeSideBarWebBlockHook {
         val getInnerWebViewMethod: Method,
     )
 
-    private data class ScheduleStamp(
-        val url: String,
-        val uptimeMs: Long,
-    )
-
     private val installedMethodKeys = ConcurrentHashMap.newKeySet<String>()
-    private val scheduledStamp = Collections.synchronizedMap(WeakHashMap<Any, ScheduleStamp>())
-    private val lastLoggedUrl = Collections.synchronizedMap(WeakHashMap<Any, String>())
+    private val tracker = WebViewInjectionTracker<Any>()
 
     @Volatile
     private var runtimeTargets: RuntimeTargets? = null
@@ -192,31 +181,18 @@ object HomeSideBarWebBlockHook {
 
     private fun scheduleInjection(target: Any, triggerUrl: String) {
         val hostView = target as? View ?: return
-        val normalizedUrl = normalizeUrl(triggerUrl) ?: return
-        val now = SystemClock.uptimeMillis()
-        val shouldSkip = synchronized(scheduledStamp) {
-            val previous = scheduledStamp[target]
-            if (previous != null &&
-                previous.url == normalizedUrl &&
-                now - previous.uptimeMs <= SCHEDULE_DEDUPE_WINDOW_MS
-            ) {
-                true
-            } else {
-                scheduledStamp[target] = ScheduleStamp(normalizedUrl, now)
-                false
-            }
-        }
-        if (shouldSkip) return
+        val normalizedUrl = normalizeWebUrl(triggerUrl) ?: return
+        if (!tracker.tryAcquireSchedule(target, normalizedUrl)) return
 
         for (delay in INJECT_DELAYS_MS) {
             hostView.postDelayed({
                 if (!ConfigManager.snapshot().isHomeSideBarWebAdBlockEnabled) {
-                    clearState(target)
+                    tracker.clear(target)
                     return@postDelayed
                 }
                 val currentUrl = getCurrentUrl(target)
                 if (currentUrl == null || !isSideBarUrl(currentUrl)) {
-                    clearState(target)
+                    tracker.clear(target)
                     return@postDelayed
                 }
                 injectHideStyle(target)
@@ -228,33 +204,21 @@ object HomeSideBarWebBlockHook {
         val innerWebView = getInnerWebView(target) ?: return
         try {
             innerWebView.evaluateJavascript(HIDE_SIDE_BAR_BLOCKS_JS) {
-                maybeLogInjected(target)
+                val url = getCurrentUrl(target) ?: return@evaluateJavascript
+                if (tracker.tryMarkLogged(target, url)) {
+                    XposedCompat.logD { "$TAG sidebar blocks hidden for url=$url" }
+                }
             }
         } catch (t: Throwable) {
             XposedCompat.logD { "$TAG inject ignored: ${t.message}" }
         }
     }
 
-    private fun maybeLogInjected(target: Any) {
-        val url = getCurrentUrl(target) ?: return
-        val shouldSkip = synchronized(lastLoggedUrl) {
-            val previous = lastLoggedUrl[target]
-            if (previous == url) {
-                true
-            } else {
-                lastLoggedUrl[target] = url
-                false
-            }
-        }
-        if (shouldSkip) return
-        XposedCompat.logD { "$TAG sidebar blocks hidden for url=$url" }
-    }
-
     private fun getCurrentUrl(target: Any): String? {
         val targets = runtimeTargets ?: return null
         val tbWebView = runCatching { targets.getWebViewMethod.invoke(target) }.getOrNull() ?: return null
         return runCatching {
-            normalizeUrl(targets.getUrlMethod.invoke(tbWebView) as? String)
+            normalizeWebUrl(targets.getUrlMethod.invoke(tbWebView) as? String)
         }.getOrNull()
     }
 
@@ -264,17 +228,7 @@ object HomeSideBarWebBlockHook {
         return runCatching { targets.getInnerWebViewMethod.invoke(tbWebView) as? WebView }.getOrNull()
     }
 
-    private fun clearState(target: Any) {
-        scheduledStamp.remove(target)
-        lastLoggedUrl.remove(target)
-    }
-
     private fun isSideBarUrl(url: String?): Boolean {
         return isWebPageUrl(url, SIDE_BAR_PATH, alternatePath = "$SIDE_BAR_PATH/hybrid")
-    }
-
-    private fun normalizeUrl(url: String?): String? {
-        if (url.isNullOrBlank()) return null
-        return url.trim().lowercase(Locale.ROOT)
     }
 }

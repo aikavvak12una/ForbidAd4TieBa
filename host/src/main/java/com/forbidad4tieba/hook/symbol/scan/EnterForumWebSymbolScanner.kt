@@ -3,9 +3,9 @@ package com.forbidad4tieba.hook.symbol.scan
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.content.Context
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
-import com.forbidad4tieba.hook.symbol.model.*
-
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.contract.EnterForumContract
+import com.forbidad4tieba.hook.symbol.model.*
 import org.luckypray.dexkit.DexKitBridge
 import org.luckypray.dexkit.result.MethodData
 import java.lang.reflect.Modifier
@@ -19,45 +19,26 @@ internal object EnterForumWebSymbolScanner {
     private const val INTERCEPTABLE = "com.baidu.titan.sdk.runtime.Interceptable"
     private const val INTERCEPT_RESULT = "com.baidu.titan.sdk.runtime.InterceptResult"
 
-    fun scan(
-        context: Context,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): EnterForumWebScanSymbols {
-        val webController = scanSubStep(
-            "EnterForumWebHook.WebController",
-            logger,
-            EnterForumWebScanSymbols(),
-        ) {
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        scanSubStepInto("EnterForumWebHook.WebController", logger, output) { staged ->
             val info = context.applicationInfo
             val paths = listOfNotNull(info?.sourceDir) + info?.splitSourceDirs.orEmpty()
             checkNotNull(HookSymbolScanSession.withDexKitBridge(paths, logger) {
-                scanWebController(it.bridge, cl, logger)
+                scanWebController(it.bridge, cl, logger, staged)
+                true
             }) { "DexKit bridge unavailable" }
         }
-        val initInfo = scanSubStep(
-            "EnterForumWebHook.InitInfoData",
-            logger,
-            EnterForumWebScanSymbols(),
-        ) {
-            scanInitInfoData(cl, logger)
+        scanSubStepInto("EnterForumWebHook.InitInfoData", logger, output) { staged ->
+            scanInitInfoData(cl, logger, staged)
         }
-        return EnterForumWebScanSymbols(
-            controllerClass = webController.controllerClass,
-            webLoadMethod = webController.webLoadMethod,
-            initInfoDataClass = initInfo.initInfoDataClass,
-            initInfoGetUrlMethod = initInfo.initInfoGetUrlMethod,
-            webViewFieldOwnerClass = webController.webViewFieldOwnerClass,
-            webViewField = webController.webViewField,
-            setForceCommonMethod = webController.setForceCommonMethod,
-        )
     }
 
     private fun scanWebController(
         bridge: DexKitBridge,
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): EnterForumWebScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         val webClass = checkNotNull(safeFindClass(TB_WEB_VIEW, cl)) { "TbWebView class missing" }
         val webData = checkNotNull(bridge.getClassData(TB_WEB_VIEW)) { "TbWebView dex missing" }
         val setForceCommon = unique("SetForceCommon", webData.methods.filter {
@@ -116,13 +97,11 @@ internal object EnterForumWebSymbolScanner {
         setForceCommon.getMethodInstance(cl)
         log(logger, "enterForumWeb matched: load=${load.descriptor}, webView=${field.descriptor}, " +
             "policy=${setForceCommon.descriptor}")
-        return EnterForumWebScanSymbols(
-            controllerClass = controller.name,
-            webLoadMethod = load.methodName,
-            webViewFieldOwnerClass = field.declaredClassName,
-            webViewField = field.fieldName,
-            setForceCommonMethod = setForceCommon.methodName,
-        )
+        output[EnterForumContract.enterForumWebControllerClass] = controller.name
+        output[EnterForumContract.enterForumWebLoadMethod] = load.methodName
+        output[EnterForumContract.enterForumWebViewFieldOwnerClass] = field.declaredClassName
+        output[EnterForumContract.enterForumWebViewField] = field.fieldName
+        output[EnterForumContract.enterForumWebSetForceCommonMethod] = setForceCommon.methodName
     }
 
     private fun unique(role: String, candidates: List<MethodData>): MethodData {
@@ -138,11 +117,11 @@ internal object EnterForumWebSymbolScanner {
 
     private fun MethodData.calls(target: MethodData) = invokes.any { it.descriptor == target.descriptor }
 
-    private fun scanInitInfoData(cl: ClassLoader, logger: ScanLogger?): EnterForumWebScanSymbols {
+    private fun scanInitInfoData(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val cls = safeFindClass(INIT_INFO_DATA_CLASS, cl)
         if (cls == null) {
             log(logger, "enterForumWeb.initInfoData: class not found: $INIT_INFO_DATA_CLASS")
-            return EnterForumWebScanSymbols()
+            return
         }
         val getter = cls.methods.singleOrNull { method ->
             !Modifier.isStatic(method.modifiers) &&
@@ -156,13 +135,11 @@ internal object EnterForumWebSymbolScanner {
                 "enterForumWeb.initInfoData: method not found: " +
                     "$INIT_INFO_DATA_CLASS.$INIT_INFO_GET_URL_METHOD()",
             )
-            return EnterForumWebScanSymbols()
+            return
         }
         log(logger, "enterForumWeb.initInfoData matched: ${cls.name}.${getter.name}")
-        return EnterForumWebScanSymbols(
-            initInfoDataClass = cls.name,
-            initInfoGetUrlMethod = getter.name,
-        )
+        output[EnterForumContract.enterForumInitInfoDataClass] = cls.name
+        output[EnterForumContract.enterForumInitInfoGetUrlMethod] = getter.name
     }
 
     private fun safeFindClass(name: String, cl: ClassLoader): Class<*>? =

@@ -11,13 +11,8 @@ import com.forbidad4tieba.hook.symbol.contract.RestoredMembers.resolveMethodByCa
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.has
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.hasList
 import com.forbidad4tieba.hook.symbol.contract.SymbolPointCollector.Companion.listTarget
-import com.forbidad4tieba.hook.symbol.model.FreeCopyLongPressScanSymbols
-import com.forbidad4tieba.hook.symbol.model.FreeCopyNativeScanSymbols
 import com.forbidad4tieba.hook.symbol.model.FreeCopyNativeSymbols
-import com.forbidad4tieba.hook.symbol.model.FreeCopyPopupScanSymbols
 import com.forbidad4tieba.hook.symbol.model.FreeCopyPopupSymbols
-import com.forbidad4tieba.hook.symbol.model.FreeCopyTitleLongPressScanSymbols
-import com.forbidad4tieba.hook.symbol.model.FreeCopyWebViewLongPressScanSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
@@ -54,83 +49,22 @@ object FreeCopyContract : SymbolContract("FreeCopy") {
     val freeCopyWebViewFirstFloorPostGetterMethodSpec = text("freeCopyWebViewFirstFloorPostGetterMethodSpec")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val freeCopyPopupScan = runScanStep(
-            "FreeCopyHook.Popup",
-            logger,
-            scanErrors,
-            FreeCopyPopupScanSymbols(),
-        ) {
-            FreeCopyPopupSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
+        runScanInto("FreeCopyHook.Popup", output) { staged ->
+            FreeCopyPopupSymbolScanner.scan(cl, logger, staged)
         }
-
-        val freeCopyNativeScan = runScanStep(
-            "FreeCopyHook.Native",
-            logger,
-            scanErrors,
-            FreeCopyNativeScanSymbols(),
-        ) {
-            FreeCopyNativeSymbolScanner.scanNative(context, cl, logger)
+        runScanInto("FreeCopyHook.Native", output) { staged ->
+            FreeCopyNativeSymbolScanner.scanNative(context, cl, logger, staged)
         }
-
-        val freeCopyLongPressScan = runScanStep(
-            "FreeCopyHook.LongPress",
-            logger,
-            scanErrors,
-            FreeCopyLongPressScanSymbols(),
-        ) {
-            FreeCopyNativeSymbolScanner.scanLongPress(context, cl, logger)
+        runScanInto("FreeCopyHook.LongPress", output) { staged ->
+            FreeCopyNativeSymbolScanner.scanLongPress(context, cl, logger, staged)
         }
-
-        val freeCopyPostFloorMethodSpec: String? = freeCopyLongPressScan.postFloorMethodSpec
-
-        val freeCopyTitleLongPressScan = runScanStep(
-            "FreeCopyHook.TitleLongPress",
-            logger,
-            scanErrors,
-            FreeCopyTitleLongPressScanSymbols(),
-        ) {
-            FreeCopyNativeSymbolScanner.scanTitleLongPress(
-                context = context,
-                cl = cl,
-                postFloorMethodSpec = freeCopyPostFloorMethodSpec,
-                logger = logger,
-            )
+        val floorSpec = output[FreeCopyContract.freeCopyPostFloorMethodSpec]
+        runScanInto("FreeCopyHook.TitleLongPress", output) { staged ->
+            FreeCopyNativeSymbolScanner.scanTitleLongPress(context, cl, floorSpec, logger, staged)
         }
-
-        val freeCopyWebViewLongPressScan = runScanStep(
-            "FreeCopyHook.WebViewLongPress",
-            logger,
-            scanErrors,
-            FreeCopyWebViewLongPressScanSymbols(),
-        ) {
-            FreeCopyNativeSymbolScanner.scanWebViewLongPress(
-                context = context,
-                cl = cl,
-                postFloorMethodSpec = freeCopyPostFloorMethodSpec,
-                logger = logger,
-            )
+        runScanInto("FreeCopyHook.WebViewLongPress", output) { staged ->
+            FreeCopyNativeSymbolScanner.scanWebViewLongPress(context, cl, floorSpec, logger, staged)
         }
-
-        output[FreeCopyContract.freeCopyPopupMenuClass] = freeCopyPopupScan.menuClass
-        output[FreeCopyContract.freeCopyPopupContentViewMethod] = freeCopyPopupScan.contentViewMethod
-        output[FreeCopyContract.freeCopyPopupTextField] = freeCopyPopupScan.textField
-        output[FreeCopyContract.freeCopyPostDataClass] = freeCopyNativeScan.postDataClass
-        output[FreeCopyContract.freeCopyPostCopyMethodSpec] = freeCopyNativeScan.copyMethodSpec
-        output[FreeCopyContract.freeCopyPostParseMethodSpec] = freeCopyNativeScan.postParseMethodSpec
-        output[FreeCopyContract.freeCopySubPostParseMethodSpec] = freeCopyNativeScan.subPostParseMethodSpec
-        output[FreeCopyContract.freeCopyPostFloorMethodSpec] = freeCopyPostFloorMethodSpec
-        output[FreeCopyContract.freeCopyRichTextViewClass] = freeCopyLongPressScan.richTextViewClass
-        output[FreeCopyContract.freeCopyPostLongPressMethodSpecs] = freeCopyLongPressScan.methodSpecs.takeIf { it.isNotEmpty() }
-        output[FreeCopyContract.freeCopyTitleBindMethodSpecs] = freeCopyTitleLongPressScan.bindMethodSpecs.takeIf { it.isNotEmpty() }
-        output[FreeCopyContract.freeCopyTitleContainerField] = freeCopyTitleLongPressScan.containerField
-        output[FreeCopyContract.freeCopyTitleTextField] = freeCopyTitleLongPressScan.textField
-        output[FreeCopyContract.freeCopyTitlePostDataMethodSpec] = freeCopyTitleLongPressScan.postDataMethodSpec
-        output[FreeCopyContract.freeCopyWebViewBindMethodSpec] = freeCopyWebViewLongPressScan.bindMethodSpec
-        output[FreeCopyContract.freeCopyWebViewGetterMethodSpec] = freeCopyWebViewLongPressScan.webViewGetterMethodSpec
-        output[FreeCopyContract.freeCopyInnerWebViewGetterMethodSpec] = freeCopyWebViewLongPressScan.innerWebViewGetterMethodSpec
-        output[FreeCopyContract.freeCopyWebViewPageDataGetterMethodSpec] = freeCopyWebViewLongPressScan.pageDataGetterMethodSpec
-        output[FreeCopyContract.freeCopyWebViewFirstFloorPostGetterMethodSpec] = freeCopyWebViewLongPressScan.firstFloorPostGetterMethodSpec
     }
 
     private data class FreeCopyTitleResolvedSymbols(

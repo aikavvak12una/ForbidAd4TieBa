@@ -16,7 +16,7 @@ internal data class ScanMatch(
 internal abstract class ScanRule {
     open val minScore: Int = 80
     open val minScoreGap: Int = 10
-    open fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?): List<String> = candidates
+    abstract fun candidateNames(cl: ClassLoader, logger: ScanLogger?): List<String>
     abstract fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch?
 }
 

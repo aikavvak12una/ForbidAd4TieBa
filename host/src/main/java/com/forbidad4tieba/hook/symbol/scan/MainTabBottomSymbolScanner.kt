@@ -1,25 +1,21 @@
 package com.forbidad4tieba.hook.symbol.scan
 
-import com.forbidad4tieba.hook.contracts.Diagnostics
+import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.contract.MainTabsContract
 import com.forbidad4tieba.hook.symbol.model.*
 
-import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
 internal object MainTabBottomSymbolScanner {
-    fun scan(
-    candidates: List<String>,
-    cl: ClassLoader,
-    logger: ScanLogger?,
-): MainTabBottomScanSymbols {
-    val match = ScanReflection.runRules(candidates, cl, listOf(MainTabBottomLevel1Rule()), logger, "mainTabBottom")
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+    val match = ScanReflection.runRules(cl, listOf(MainTabBottomLevel1Rule()), logger, "mainTabBottom")
     if (match == null) {
         log(logger, "mainTabBottom: no scan match")
-        return MainTabBottomScanSymbols()
+        return
     }
 
     val targetClass = safeFindClass(match.className, cl)
     if (targetClass == null) {
         log(logger, "mainTabBottom: target class not found ${match.className}")
-        return MainTabBottomScanSymbols()
+        return
     }
 
     val methodParts = match.methodName.split(",")
@@ -30,26 +26,26 @@ internal object MainTabBottomSymbolScanner {
             logger,
             "mainTabBottom: unresolved methods add=${addMethod?.name}, getList=${getListMethod?.name}",
         )
-        return MainTabBottomScanSymbols()
+        return
     }
 
     val delegateClass = addMethod.parameterTypes.firstOrNull()
     if (delegateClass == null) {
         log(logger, "mainTabBottom: add method has no delegate parameter")
-        return MainTabBottomScanSymbols()
+        return
     }
     val structureGetter = resolveMainTabBottomStructureGetter(delegateClass, methodParts.getOrNull(2))
     val structureClass = structureGetter?.returnType
     if (structureGetter == null || structureClass == null) {
         log(logger, "mainTabBottom: delegate structure getter unresolved")
-        return MainTabBottomScanSymbols()
+        return
     }
 
     val fieldParts = match.fieldName.split(",")
     val typeFieldName = resolveMainTabBottomIntFieldName(structureClass, fieldParts.getOrNull(0))
     if (typeFieldName == null) {
         log(logger, "mainTabBottom: structure type field unresolved")
-        return MainTabBottomScanSymbols()
+        return
     }
     val dynamicFieldName = resolveMainTabBottomOptionalFieldName(
         clazz = structureClass,
@@ -64,23 +60,20 @@ internal object MainTabBottomSymbolScanner {
         isFragmentLikeType(field.type)
     }
 
-    val out = MainTabBottomScanSymbols(
-        dataClass = targetClass.name,
-        addMethod = addMethod.name,
-        getListMethod = getListMethod.name,
-        delegateGetStructureMethod = structureGetter.name,
-        structureTypeField = typeFieldName,
-        structureDynamicIconField = dynamicFieldName,
-        structureFragmentField = fragmentFieldName,
-    )
+    output[MainTabsContract.mainTabDataClass] = targetClass.name
+    output[MainTabsContract.mainTabAddMethod] = addMethod.name
+    output[MainTabsContract.mainTabGetListMethod] = getListMethod.name
+    output[MainTabsContract.mainTabDelegateGetStructureMethod] = structureGetter.name
+    output[MainTabsContract.mainTabStructureTypeField] = typeFieldName
+    output[MainTabsContract.mainTabStructureDynamicIconField] = dynamicFieldName
+    output[MainTabsContract.mainTabStructureFragmentField] = fragmentFieldName
     log(
         logger,
-        "mainTabBottom: ${out.dataClass}.${out.addMethod}/${out.getListMethod}, " +
-            "delegate=${delegateClass.name}.${out.delegateGetStructureMethod}, " +
-            "structure=${structureClass.name}[type=${out.structureTypeField}, " +
-            "dynamic=${out.structureDynamicIconField}, fragment=${out.structureFragmentField}]",
+        "mainTabBottom: ${targetClass.name}.${addMethod.name}/${getListMethod.name}, " +
+            "delegate=${delegateClass.name}.${structureGetter.name}, " +
+            "structure=${structureClass.name}[type=$typeFieldName, " +
+            "dynamic=$dynamicFieldName, fragment=$fragmentFieldName]",
     )
-    return out
 }
 
 private fun resolveMainTabBottomAddMethod(clazz: Class<*>, resolvedName: String?): java.lang.reflect.Method? {

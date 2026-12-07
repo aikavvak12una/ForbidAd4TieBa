@@ -1,7 +1,10 @@
 package com.forbidad4tieba.hook.symbol.scan
 
+import com.forbidad4tieba.hook.symbol.contract.SettingsContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,6 +61,28 @@ class ScanStepUtilsTest {
                 IllegalStateException("bad scan rule"),
             ),
         )
+    }
+
+    @Test
+    fun scanSubStepIntoCommitsAtomicallyAndDiscardsPartialWritesOnFailure() = withScanErrors { errors ->
+        val output = HookSymbolsBuilder()
+        scanSubStepInto("SettingsMenuHook.Success", null, output) { staged ->
+            staged[SettingsContract.settingsClass] = "com.tieba.Settings"
+            staged[SettingsContract.settingsInitMethod] = "initView"
+        }
+        assertEquals("com.tieba.Settings", output[SettingsContract.settingsClass])
+        assertEquals("initView", output[SettingsContract.settingsInitMethod])
+        assertTrue(errors.isEmpty())
+
+        scanSubStepInto("SettingsMenuHook.Failing", null, output) { staged ->
+            staged[SettingsContract.settingsClass] = "com.tieba.Corrupted"
+            staged[SettingsContract.settingsContainerField] = "partialField"
+            throw IllegalStateException("mid-scan failure")
+        }
+        assertEquals("com.tieba.Settings", output[SettingsContract.settingsClass])
+        assertNull(output[SettingsContract.settingsContainerField])
+        assertEquals(1, errors.size)
+        assertTrue(errors.single().contains("mid-scan failure"))
     }
 
     private fun withScanErrors(block: (MutableList<String>) -> Unit) {

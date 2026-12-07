@@ -17,19 +17,9 @@ object AgreeLogContract : SymbolContract("AgreeLog") {
     val agreeServerResponseDecodeLogicMethod = text("agreeServerResponseDecodeLogicMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-        var agreeServerResponseClass: String? = null
-
-        var agreeServerResponseDecodeLogicMethod: String? = null
-
-        runScanStep("AgreeServerResponseLogHook", logger, scanErrors, Unit) {
-            ReplyVisibilityProbeSymbolScanner.scanAgreeServerResponseLog(cl, logger)?.let { scan ->
-                agreeServerResponseClass = scan.responseClass
-                agreeServerResponseDecodeLogicMethod = scan.decodeLogicMethod
-            }
+        runScanInto("AgreeServerResponseLogHook", output) { staged ->
+            ReplyVisibilityProbeSymbolScanner.scanAgreeServerResponseLog(cl, logger, staged)
         }
-
-        output[AgreeLogContract.agreeServerResponseClass] = agreeServerResponseClass
-        output[AgreeLogContract.agreeServerResponseDecodeLogicMethod] = agreeServerResponseDecodeLogicMethod
     }
 
     fun resolveAgreeServerResponseLogSymbols(

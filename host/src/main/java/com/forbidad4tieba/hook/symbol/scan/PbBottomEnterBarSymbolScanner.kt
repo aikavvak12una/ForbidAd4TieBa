@@ -4,46 +4,36 @@ import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.view.View
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.model.PbBottomEnterBarScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.PbBottomBannerContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal object PbBottomEnterBarSymbolScanner {
-    fun scan(cl: ClassLoader, logger: ScanLogger?): PbBottomEnterBarScanSymbols {
-        val bottomEnterBar = scanBottomEnterBarView(cl, logger)
-        val animationTip = scanEnterFrsAnimationTip(cl, logger)
-        val hotTopicGuide = scanHotTopicGuide(cl, logger)
-        return PbBottomEnterBarScanSymbols(
-            bottomEnterBarViewClass = bottomEnterBar.bottomEnterBarViewClass,
-            bottomEnterBarConstructorCount = bottomEnterBar.bottomEnterBarConstructorCount,
-            bottomEnterBarRefreshMethodSpecs = bottomEnterBar.bottomEnterBarRefreshMethodSpecs,
-            enterFrsAnimationTipViewClass = animationTip.enterFrsAnimationTipViewClass,
-            enterFrsAnimationTipConstructorCount = animationTip.enterFrsAnimationTipConstructorCount,
-            enterFrsAnimationTipCallerClasses = animationTip.enterFrsAnimationTipCallerClasses,
-            hotTopicGuideTotalViewMethod = hotTopicGuide.hotTopicGuideTotalViewMethod,
-            hotTopicGuideRefreshMethodSpecs = hotTopicGuide.hotTopicGuideRefreshMethodSpecs,
-        )
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        scanBottomEnterBarView(cl, logger, output)
+        scanEnterFrsAnimationTip(cl, logger, output)
+        scanHotTopicGuide(cl, logger, output)
     }
 
     private fun scanBottomEnterBarView(
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): PbBottomEnterBarScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         val clazz = ScanReflection.safeFindClass(StableTiebaHookPoints.PB_BOTTOM_ENTER_BAR_VIEW_CLASS, cl) ?: run {
             log(
                 logger,
                 "pbBottomEnterBar.bottomEnterBarView: class not found: " +
                     StableTiebaHookPoints.PB_BOTTOM_ENTER_BAR_VIEW_CLASS,
             )
-            return PbBottomEnterBarScanSymbols()
+            return
         }
-        val constructorCount = constructorCount("PbBottomEnterBarHook.BottomEnterBarView", clazz, logger)
-        val methods = declaredMethods("PbBottomEnterBarHook.BottomEnterBarView", clazz, logger)
-            ?: return PbBottomEnterBarScanSymbols(
-                bottomEnterBarViewClass = clazz.name,
-                bottomEnterBarConstructorCount = constructorCount,
-            )
+        output[PbBottomBannerContract.pbBottomEnterBarViewClass] = clazz.name
+        output[PbBottomBannerContract.pbBottomEnterBarConstructorCount] =
+            constructorCount("PbBottomEnterBarHook.BottomEnterBarView", clazz, logger)
+        val methods = declaredMethods("PbBottomEnterBarHook.BottomEnterBarView", clazz, logger) ?: return
         val refreshSpecs = methods
             .asSequence()
             .filter(::isBottomEnterBarRefreshMethod)
@@ -55,25 +45,22 @@ internal object PbBottomEnterBarSymbolScanner {
             log(logger, "pbBottomEnterBar.bottomEnterBarView: refresh methods not found")
         } else {
             log(logger, "pbBottomEnterBar.bottomEnterBarView refresh methods: ${refreshSpecs.joinToString(";")}")
+            output[PbBottomBannerContract.pbBottomEnterBarRefreshMethodSpecs] = refreshSpecs
         }
-        return PbBottomEnterBarScanSymbols(
-            bottomEnterBarViewClass = clazz.name,
-            bottomEnterBarConstructorCount = constructorCount,
-            bottomEnterBarRefreshMethodSpecs = refreshSpecs,
-        )
     }
 
     private fun scanEnterFrsAnimationTip(
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): PbBottomEnterBarScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         val clazz = ScanReflection.safeFindClass(StableTiebaHookPoints.TB_ANIMATION_TIP_VIEW_CLASS, cl) ?: run {
             log(
                 logger,
                 "pbBottomEnterBar.animationTip: class not found: " +
                     StableTiebaHookPoints.TB_ANIMATION_TIP_VIEW_CLASS,
             )
-            return PbBottomEnterBarScanSymbols()
+            return
         }
         val callerClasses = listOf(
             StableTiebaHookPoints.PB_VIEW_UTIL_KT_CLASS,
@@ -88,33 +75,30 @@ internal object PbBottomEnterBarSymbolScanner {
                     callerClasses.joinToString(";").ifBlank { "-" },
             )
         }
-        return PbBottomEnterBarScanSymbols(
-            enterFrsAnimationTipViewClass = clazz.name,
-            enterFrsAnimationTipConstructorCount =
-                constructorCount("PbBottomEnterBarHook.AnimationTip", clazz, logger),
-            enterFrsAnimationTipCallerClasses = callerClasses,
-        )
+        output[PbBottomBannerContract.pbEnterFrsAnimationTipViewClass] = clazz.name
+        output[PbBottomBannerContract.pbEnterFrsAnimationTipConstructorCount] =
+            constructorCount("PbBottomEnterBarHook.AnimationTip", clazz, logger)
+        output[PbBottomBannerContract.pbEnterFrsAnimationTipCallerClasses] = callerClasses.takeIf { it.isNotEmpty() }
     }
 
     private fun scanHotTopicGuide(
         cl: ClassLoader,
         logger: ScanLogger?,
-    ): PbBottomEnterBarScanSymbols {
+        output: HookSymbolsBuilder,
+    ) {
         val clazz = ScanReflection.safeFindClass(StableTiebaHookPoints.PB_HOT_TOPIC_GUIDE_VIEW_CLASS, cl) ?: run {
             log(
                 logger,
                 "pbBottomEnterBar.hotTopicGuide: class not found: " +
                     StableTiebaHookPoints.PB_HOT_TOPIC_GUIDE_VIEW_CLASS,
             )
-            return PbBottomEnterBarScanSymbols()
+            return
         }
-        val methods = declaredMethods("PbBottomEnterBarHook.HotTopicGuide", clazz, logger)
-            ?: return PbBottomEnterBarScanSymbols()
+        val methods = declaredMethods("PbBottomEnterBarHook.HotTopicGuide", clazz, logger) ?: return
         val totalViewMethod = scanHotTopicGuideTotalViewMethod(clazz, methods, logger)
-        return PbBottomEnterBarScanSymbols(
-            hotTopicGuideTotalViewMethod = totalViewMethod,
-            hotTopicGuideRefreshMethodSpecs = scanHotTopicGuideRefreshMethodSpecs(methods, totalViewMethod, logger),
-        )
+        output[PbBottomBannerContract.pbHotTopicGuideTotalViewMethod] = totalViewMethod
+        output[PbBottomBannerContract.pbHotTopicGuideRefreshMethodSpecs] =
+            scanHotTopicGuideRefreshMethodSpecs(methods, totalViewMethod, logger).takeIf { it.isNotEmpty() }
     }
 
     private fun scanHotTopicGuideTotalViewMethod(

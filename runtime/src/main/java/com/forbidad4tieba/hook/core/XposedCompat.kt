@@ -98,6 +98,30 @@ object XposedCompat {
         logD(msg())
     }
 
+    fun logDChunked(tag: String, rawContent: String, maxChars: Int = 8192, maxChunks: Int = 3) {
+        if (!shouldOutputDetailedLogs()) return
+        val content = if (rawContent.length > maxChars) {
+            rawContent.take(maxChars) + "...[truncated ${rawContent.length - maxChars} chars]"
+        } else {
+            rawContent
+        }
+        val chunkPrefix = "$tag "
+        val maxContent = 3900 - chunkPrefix.length - 12
+        if (content.length <= maxContent) {
+            logD("$chunkPrefix$content")
+            return
+        }
+        val totalParts = ((content.length + maxContent - 1) / maxContent).coerceAtMost(maxChunks)
+        var offset = 0
+        var part = 1
+        while (offset < content.length && part <= maxChunks) {
+            val end = (offset + maxContent).coerceAtMost(content.length)
+            logD("$chunkPrefix[$part/$totalParts] ${content.substring(offset, end)}")
+            offset = end
+            part++
+        }
+    }
+
     fun logW(msg: String) {
         if (shouldOutputDetailedLogs()) {
             recordModuleLog(android.util.Log.WARN, msg)

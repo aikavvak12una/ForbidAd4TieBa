@@ -1,7 +1,8 @@
 package com.forbidad4tieba.hook.symbol.scan
 
-import com.forbidad4tieba.hook.symbol.model.HomeTabItemScanSymbols
+import com.forbidad4tieba.hook.symbol.contract.HomeTabsContract
 import com.forbidad4tieba.hook.symbol.model.HomeTabScanSymbols
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import org.luckypray.dexkit.result.FieldData
 import org.luckypray.dexkit.result.FieldUsingType
@@ -9,18 +10,17 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal object HomeTabItemSymbolScanner {
-    fun scan(homeTab: HomeTabScanSymbols, cl: ClassLoader, logger: ScanLogger?): HomeTabItemScanSymbols {
-        val homeClass = homeTab.tabClass?.let { ScanReflection.safeFindClass(it, cl) } ?: return HomeTabItemScanSymbols()
-        val itemClass = resolveHomeTabItemClass(homeClass, homeTab.listField ?: return HomeTabItemScanSymbols())
-            ?: return HomeTabItemScanSymbols()
+    fun scan(homeTab: HomeTabScanSymbols, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        val homeClass = homeTab.tabClass?.let { ScanReflection.safeFindClass(it, cl) } ?: return
+        val itemClass = resolveHomeTabItemClass(homeClass, homeTab.listField ?: return) ?: return
         val factory = homeClass.declaredMethods.singleOrNull(::isItemFactory)
-            ?.let { ScanDexQueries.method(it, logger) } ?: return HomeTabItemScanSymbols()
+            ?.let { ScanDexQueries.method(it, logger) } ?: return
         val methods = ScanDexQueries.methods(itemClass.name, logger)
         val parser = uniqueSemanticCandidate("HomeTabItem.JsonParser", methods.filter {
             it.paramTypeNames == listOf("org.json.JSONObject") && it.returnTypeName == "void" &&
                 it.usingStrings.containsAll(listOf("tab_type", "tab_name", "tab_code", "tab_url", "is_main_tab")) &&
                 it.calls("org.json.JSONObject", "optString") && it.calls("org.json.JSONObject", "optInt")
-        }, logger) ?: return HomeTabItemScanSymbols()
+        }, logger) ?: return
         val parsedFields = parser.usingFields.filter { it.usingType == FieldUsingType.Write }
             .map { it.field.descriptor }.toSet()
 
@@ -64,15 +64,13 @@ internal object HomeTabItemSymbolScanner {
         val hash = methods.singleOrNull { it.methodName == "hashCode" && it.paramCount == 0 && it.returnTypeName == "int" }
             ?.takeIf { it.calls("java.util.Objects", "hash") }
         val mainBoolean = selectField("IdentityFlag", hash?.instanceFields(itemClass.name, "boolean", FieldUsingType.Read).orEmpty(), false)
-        return HomeTabItemScanSymbols(
-            typeField = type?.name,
-            codeField = code?.name,
-            nameField = name?.name,
-            urlField = url?.name,
-            mainSetterMethod = setter?.getMethodInstance(cl)?.name,
-            mainIntField = mainInt?.name,
-            mainBooleanField = mainBoolean?.name,
-        )
+        output[HomeTabsContract.homeTabItemTypeField] = type?.name
+        output[HomeTabsContract.homeTabItemCodeField] = code?.name
+        output[HomeTabsContract.homeTabItemNameField] = name?.name
+        output[HomeTabsContract.homeTabItemUrlField] = url?.name
+        output[HomeTabsContract.homeTabItemMainSetterMethod] = setter?.getMethodInstance(cl)?.name
+        output[HomeTabsContract.homeTabItemMainIntField] = mainInt?.name
+        output[HomeTabsContract.homeTabItemMainBooleanField] = mainBoolean?.name
     }
 
     internal fun isItemFactory(method: Method): Boolean =

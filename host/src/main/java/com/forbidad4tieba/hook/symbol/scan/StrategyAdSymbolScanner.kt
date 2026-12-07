@@ -1,99 +1,45 @@
 package com.forbidad4tieba.hook.symbol.scan
 
-import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.symbol.contract.StrategyAdContract
+import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
-import com.forbidad4tieba.hook.symbol.model.StrategyAdScanSymbols
 import java.io.IOException
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal object StrategyAdSymbolScanner {
-    private const val CLOSE_AD_DATA_CLASS = "com.baidu.tbadk.data.CloseAdData"
-
-    fun scan(
-        candidates: List<String>,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): StrategyAdScanSymbols {
-        val splash = scanSubStep("StrategyAdHook.SplashAdHelper", logger, StrategyAdScanSymbols()) {
-            scanSplashAdHelper(candidates, cl, logger)
+    fun scan(cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
+        scanSubStepInto("StrategyAdHook.SplashAdHelper", logger, output) { staged ->
+            val match = ScanReflection.runRules(cl, listOf(SplashAdHelperRule()), logger, "splashAdHelper")
+                ?: return@scanSubStepInto
+            staged[StrategyAdContract.splashAdHelperClass] = match.className
+            staged[StrategyAdContract.splashAdHelperMethod] = match.methodName
         }
-        val closeAd = scanSubStep("StrategyAdHook.CloseAdData", logger, StrategyAdScanSymbols()) {
-            scanCloseAdData(cl, logger)
+        scanSubStepInto("StrategyAdHook.CloseAdData", logger, output) { staged ->
+            val match = ScanReflection.runRules(cl, listOf(CloseAdDataRule()), logger, "closeAdData")
+                ?: return@scanSubStepInto
+            val parts = match.methodName.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+            staged[StrategyAdContract.closeAdDataClass] = match.className
+            if (parts.size >= 2) {
+                staged[StrategyAdContract.closeAdDataMethodG1] = parts[0]
+                staged[StrategyAdContract.closeAdDataMethodJ1] = parts.drop(1).joinToString(",")
+            }
         }
-        val zga = scanSubStep("StrategyAdHook.Zga", logger, StrategyAdScanSymbols()) {
-            scanZga(candidates, cl, logger)
+        scanSubStepInto("StrategyAdHook.Zga", logger, output) { staged ->
+            val match = ScanReflection.runRules(cl, listOf(BiddingCodecRule()), logger, "zga")
+                ?: return@scanSubStepInto
+            val candidateMethods = match.methodName.split(",").filter { it.isNotBlank() }.distinct()
+            if (!isZgaScanResultValid(cl, match.className, candidateMethods, logger)) {
+                HookSymbolScanDiagnostics.log(
+                    logger,
+                    "zga scan rejected: class=${match.className}, methods=${candidateMethods.joinToString(",")}",
+                )
+                return@scanSubStepInto
+            }
+            staged[StrategyAdContract.zgaClass] = match.className
+            staged[StrategyAdContract.zgaMethods] = candidateMethods
         }
-        return StrategyAdScanSymbols(
-            splashAdHelperClass = splash.splashAdHelperClass,
-            splashAdHelperMethod = splash.splashAdHelperMethod,
-            closeAdDataClass = closeAd.closeAdDataClass,
-            closeAdDataMethodG1 = closeAd.closeAdDataMethodG1,
-            closeAdDataMethodJ1 = closeAd.closeAdDataMethodJ1,
-            zgaClass = zga.zgaClass,
-            zgaMethods = zga.zgaMethods,
-        )
-    }
-
-    private fun scanSplashAdHelper(
-        candidates: List<String>,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): StrategyAdScanSymbols {
-        val match = ScanReflection.runRules(candidates, cl, listOf(SplashAdHelperRule()), logger, "splashAdHelper")
-            ?: return StrategyAdScanSymbols()
-        return StrategyAdScanSymbols(
-            splashAdHelperClass = match.className,
-            splashAdHelperMethod = match.methodName,
-        )
-    }
-
-    private fun scanCloseAdData(
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): StrategyAdScanSymbols {
-        val match = ScanReflection.runRules(
-            listOf(CLOSE_AD_DATA_CLASS),
-            cl,
-            listOf(CloseAdDataRule()),
-            logger,
-            "closeAdData",
-        ) ?: return StrategyAdScanSymbols()
-        val parts = match.methodName
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-        if (parts.size < 2) return StrategyAdScanSymbols(closeAdDataClass = match.className)
-        return StrategyAdScanSymbols(
-            closeAdDataClass = match.className,
-            closeAdDataMethodG1 = parts[0],
-            closeAdDataMethodJ1 = parts.drop(1).joinToString(","),
-        )
-    }
-
-    private fun scanZga(
-        candidates: List<String>,
-        cl: ClassLoader,
-        logger: ScanLogger?,
-    ): StrategyAdScanSymbols {
-        val match = ScanReflection.runRules(candidates, cl, listOf(BiddingCodecRule()), logger, "zga")
-            ?: return StrategyAdScanSymbols()
-        val candidateMethods = match.methodName
-            .split(",")
-            .filter { it.isNotBlank() }
-            .distinct()
-        if (!isZgaScanResultValid(cl, match.className, candidateMethods, logger)) {
-            HookSymbolScanDiagnostics.log(
-                logger,
-                "zga scan rejected: class=${match.className}, methods=${candidateMethods.joinToString(",")}",
-            )
-            return StrategyAdScanSymbols()
-        }
-        return StrategyAdScanSymbols(
-            zgaClass = match.className,
-            zgaMethods = candidateMethods,
-        )
     }
 
     private fun isZgaScanResultValid(

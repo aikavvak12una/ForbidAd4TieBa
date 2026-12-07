@@ -23,6 +23,7 @@ import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.utils.NavBarSearchButton
 import com.forbidad4tieba.hook.ui.CollectionSearchDialog
 import com.forbidad4tieba.hook.ui.UiText
+import java.lang.ref.WeakReference
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.ArrayDeque
@@ -31,7 +32,9 @@ import java.util.Collections
 import java.util.LinkedHashMap
 import java.util.Locale
 import java.util.WeakHashMap
-import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import org.json.JSONObject
 
 /**
@@ -45,7 +48,7 @@ object CollectionSearchHook {
     private val MULTI_SPACE_REGEX = Regex("\\s+")
 
     private data class ActivityState(
-        var buttonView: View? = null,
+        var buttonView: WeakReference<View>? = null,
     )
 
     private data class DiskRestoreResult(
@@ -72,12 +75,18 @@ object CollectionSearchHook {
     private val sMarkTextCache = Collections.synchronizedMap(WeakHashMap<Any, String>())
     private val sHookedAdapterClasses =
         Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Class<*>, Boolean>()))
-    private val sDiskIoExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "tbhook-collect-cache-io").apply { isDaemon = true }
-    }
-    private val sNetExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "tbhook-collect-search-net").apply { isDaemon = true }
-    }
+    private fun lazySingleThreadExecutor(name: String): ThreadPoolExecutor = ThreadPoolExecutor(
+        1,
+        1,
+        30L,
+        TimeUnit.SECONDS,
+        LinkedBlockingQueue(),
+    ) { runnable ->
+        Thread(runnable, name).apply { isDaemon = true }
+    }.apply { allowCoreThreadTimeOut(true) }
+
+    private val sDiskIoExecutor by lazy { lazySingleThreadExecutor("tbhook-collect-cache-io") }
+    private val sNetExecutor by lazy { lazySingleThreadExecutor("tbhook-collect-search-net") }
 
     private inline fun dbg(message: () -> String) {
         if (ConfigManager.snapshot().isDetailedLoggingEnabled) {
@@ -1021,7 +1030,7 @@ object CollectionSearchHook {
         if (!isActivityAlive(host)) return
 
         val state = sActivityStates[host] ?: ActivityState().also { sActivityStates[host] = it }
-        if (state.buttonView?.parent != null) return
+        if (state.buttonView?.get()?.parent != null) return
 
         val navigationBar = resolveNavigationBar(host) ?: return
         val alignRight = NavBarSearchButton.resolveNavigationRightAlign(navigationBar.javaClass.classLoader) ?: return
@@ -1035,7 +1044,7 @@ object CollectionSearchHook {
 
         try {
             addMethod.invoke(navigationBar, alignRight, button, null)
-            state.buttonView = button
+            state.buttonView = WeakReference(button)
             updateSearchButtonVisual(host)
             NavBarSearchButton.scheduleReposition(button) {
                 runCatching { placeSearchButtonLeftOfTargetFrame(button, navigationBar) }
@@ -1358,7 +1367,7 @@ object CollectionSearchHook {
 
     private fun updateSearchButtonVisual(activity: Activity?) {
         val host = activity ?: return
-        val button = sActivityStates[host]?.buttonView ?: return
+        val button = sActivityStates[host]?.buttonView?.get() ?: return
         val fragment = findActiveThreadFragment(host)
         val isFiltered = fragment != null && isFilterActive(fragment)
         button.alpha = if (isFiltered) 1.0f else 0.85f

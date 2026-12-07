@@ -19,7 +19,7 @@ object PrivateReadReceiptBlockHook {
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private val hooks = OwnedHookSet<Method, XposedInterface.HookHandle> { it.unhook() }
     @Volatile private var activeInstallation: Any? = null
-    private val syncDispatchDepth = ThreadLocal.withInitial { 0 }
+    private val syncDispatchDepth = ThreadLocal<Int>()
     private val submittedReadWireMsgIdByPeer = ConcurrentHashMap<Long, Long>()
 
     private data class ReadBoundary(
@@ -146,7 +146,7 @@ object PrivateReadReceiptBlockHook {
             if (!hostSynced) return
             sendBoundaryReadReceipt(targets, boundary)
         } finally {
-            syncDispatchDepth.set(previousDepth)
+            if (previousDepth <= 0) syncDispatchDepth.remove() else syncDispatchDepth.set(previousDepth)
         }
     }
 

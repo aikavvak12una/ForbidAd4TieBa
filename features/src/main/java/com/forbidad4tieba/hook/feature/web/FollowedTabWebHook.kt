@@ -1,18 +1,10 @@
 package com.forbidad4tieba.hook.feature.web
 
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.contracts.MemberAccess
-import android.os.SystemClock
 import android.webkit.WebView
 import com.forbidad4tieba.hook.config.ConfigManager
-import com.forbidad4tieba.hook.core.StableTiebaHookPoints
+import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.utils.ReflectionUtils
-import java.lang.reflect.Method
-import java.lang.reflect.Modifier
-import java.util.Collections
-import java.util.Locale
-import java.util.WeakHashMap
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -25,12 +17,7 @@ import java.util.concurrent.ConcurrentHashMap
 object FollowedTabWebHook {
     private const val FOLLOWED_PAGE_PATH = "/mo/q/hybrid-usergrow-base/myfollowed/hybrid"
     private const val HOME_TOP_SCOPE_MARKER = "tbhook_from_home_top_tab=1"
-
-    private const val JS_INJECT_TRY_1_DELAY_MS = 80L
-    private const val JS_INJECT_TRY_2_DELAY_MS = 260L
-    private const val JS_INJECT_TRY_3_DELAY_MS = 900L
-    private const val JS_INJECT_TRY_4_DELAY_MS = 1800L
-    private const val SCHEDULE_DEDUPE_WINDOW_MS = 1200L
+    private val INJECT_DELAYS_MS = longArrayOf(80L, 260L, 900L, 1800L)
 
     private const val REMOVE_NAV_JS = """
         (function () {
@@ -139,48 +126,31 @@ object FollowedTabWebHook {
     """
 
     private val sInstalledMethodKeys = ConcurrentHashMap.newKeySet<String>()
-    private data class ScheduleStamp(
-        val url: String,
-        val uptimeMs: Long,
-    )
-
-    private val sScheduledStamp = Collections.synchronizedMap(WeakHashMap<WebView, ScheduleStamp>())
-    private val sLastLoggedUrl = Collections.synchronizedMap(WeakHashMap<WebView, String>())
+    private val tracker = WebViewInjectionTracker<WebView>()
 
     fun hook(classLoader: ClassLoader) {
         val mod = XposedCompat.module ?: return
         try {
-            val candidateClasses = linkedSetOf<Class<*>>()
-            candidateClasses.add(WebView::class.java)
-            for (className in StableTiebaHookPoints.FOLLOWED_TAB_WEB_VIEW_CLASS_NAMES) {
-                MemberAccess.findClassOrNull(className, classLoader)?.let { candidateClasses.add(it) }
-            }
-
-            val methods = linkedSetOf<Method>()
-            for (clazz in candidateClasses) {
-                ReflectionUtils.findMethodInHierarchy(clazz, "loadUrl", String::class.java)?.let { methods.add(it) }
-                ReflectionUtils.findMethodInHierarchy(clazz, "loadUrl", String::class.java, Map::class.java)?.let { methods.add(it) }
-                ReflectionUtils.findMethodInHierarchy(clazz, "postUrl", String::class.java, ByteArray::class.java)?.let { methods.add(it) }
-            }
-
             var installedCount = 0
-            for (method in methods) {
-                if (!isTargetUrlMethod(method)) continue
-                val key = ReflectionUtils.methodSignature(method)
-                if (!sInstalledMethodKeys.add(key)) continue
+            for (method in collectWebViewUrlMethods(classLoader)) {
+                if (!sInstalledMethodKeys.add(ReflectionUtils.methodSignature(method))) continue
 
                 RuntimeHooks.builder(mod, method, "FollowedTabWebHook", "hook:method").intercept { chain ->
                     val webView = chain.thisObject as? WebView
                     val url = chain.args.firstOrNull() as? String
                     val enabled = webView != null && isFeatureEnabled()
-                    val normalizedUrl = if (enabled) normalizeUrl(url) else null
+                    val normalizedUrl = if (enabled) normalizeWebUrl(url) else null
 
-                    if (webView != null) {
-                        onBeforeProceed(webView, normalizedUrl, enabled)
+                    if (webView != null && (!enabled || (normalizedUrl != null && !isScopedFollowedUrl(normalizedUrl)))) {
+                        tracker.clear(webView)
                     }
                     val result = chain.proceed()
                     if (webView != null) {
-                        onAfterProceed(webView, normalizedUrl, enabled)
+                        if (!enabled) {
+                            tracker.clear(webView)
+                        } else if (normalizedUrl != null && isScopedFollowedUrl(normalizedUrl)) {
+                            scheduleRemovalInjection(webView, normalizedUrl)
+                        }
                     }
                     result
                 }
@@ -198,92 +168,38 @@ object FollowedTabWebHook {
         }
     }
 
-    private fun onBeforeProceed(webView: WebView, normalizedUrl: String?, enabled: Boolean) {
-        if (!enabled) {
-            clearState(webView)
-            return
-        }
-        if (normalizedUrl != null && !isScopedFollowedUrl(normalizedUrl)) {
-            clearState(webView)
-        }
-    }
-
-    private fun onAfterProceed(webView: WebView, normalizedUrl: String?, enabled: Boolean) {
-        if (!enabled) {
-            clearState(webView)
-            return
-        }
-        if (normalizedUrl == null || !isScopedFollowedUrl(normalizedUrl)) return
-
-        scheduleRemovalInjection(webView, normalizedUrl)
-    }
-
     private fun scheduleRemovalInjection(webView: WebView, triggerUrl: String) {
-        val now = SystemClock.uptimeMillis()
-        val shouldSkip = synchronized(sScheduledStamp) {
-            val previous = sScheduledStamp[webView]
-            if (previous != null &&
-                previous.url == triggerUrl &&
-                now - previous.uptimeMs <= SCHEDULE_DEDUPE_WINDOW_MS
-            ) {
-                true
-            } else {
-                sScheduledStamp[webView] = ScheduleStamp(
-                    url = triggerUrl,
-                    uptimeMs = now,
-                )
-                false
-            }
-        }
-        if (shouldSkip) return
+        if (!tracker.tryAcquireSchedule(webView, triggerUrl)) return
 
         val task = Runnable {
             if (!isFeatureEnabled()) {
-                clearState(webView)
+                tracker.clear(webView)
                 return@Runnable
             }
-            val currentUrl = normalizeUrl(webView.url)
+            val currentUrl = normalizeWebUrl(webView.url)
             if (currentUrl == null || !isScopedFollowedUrl(currentUrl)) {
-                clearState(webView)
+                tracker.clear(webView)
                 return@Runnable
             }
             injectRemovalJs(webView)
         }
 
-        webView.postDelayed(task, JS_INJECT_TRY_1_DELAY_MS)
-        webView.postDelayed(task, JS_INJECT_TRY_2_DELAY_MS)
-        webView.postDelayed(task, JS_INJECT_TRY_3_DELAY_MS)
-        webView.postDelayed(task, JS_INJECT_TRY_4_DELAY_MS)
+        for (delay in INJECT_DELAYS_MS) {
+            webView.postDelayed(task, delay)
+        }
     }
 
     private fun injectRemovalJs(webView: WebView) {
         try {
             webView.evaluateJavascript(REMOVE_NAV_JS) {
-                maybeLogInjected(webView)
+                val url = normalizeWebUrl(webView.url) ?: return@evaluateJavascript
+                if (tracker.tryMarkLogged(webView, url)) {
+                    XposedCompat.logD { "[FollowedTabWebHook] navigation strip injected for url=$url" }
+                }
             }
         } catch (t: Throwable) {
             XposedCompat.logD { "[FollowedTabWebHook] inject ignored: ${t.message}" }
         }
-    }
-
-    private fun maybeLogInjected(webView: WebView) {
-        val url = normalizeUrl(webView.url) ?: return
-        val shouldSkip = synchronized(sLastLoggedUrl) {
-            val previous = sLastLoggedUrl[webView]
-            if (previous == url) {
-                true
-            } else {
-                sLastLoggedUrl[webView] = url
-                false
-            }
-        }
-        if (shouldSkip) return
-        XposedCompat.logD { "[FollowedTabWebHook] navigation strip injected for url=$url" }
-    }
-
-    private fun clearState(webView: WebView) {
-        sScheduledStamp.remove(webView)
-        sLastLoggedUrl.remove(webView)
     }
 
     private fun isFeatureEnabled(): Boolean {
@@ -294,18 +210,4 @@ object FollowedTabWebHook {
     private fun isScopedFollowedUrl(normalizedUrl: String): Boolean {
         return isWebPageUrl(normalizedUrl, FOLLOWED_PAGE_PATH, HOME_TOP_SCOPE_MARKER)
     }
-
-    private fun normalizeUrl(url: String?): String? {
-        if (url.isNullOrBlank()) return null
-        return url.trim().lowercase(Locale.ROOT)
-    }
-
-    private fun isTargetUrlMethod(method: Method): Boolean {
-        if (Modifier.isStatic(method.modifiers)) return false
-        if (method.name != "loadUrl" && method.name != "postUrl") return false
-        val p = method.parameterTypes
-        if (p.isEmpty()) return false
-        return p[0] == String::class.java
-    }
-
 }

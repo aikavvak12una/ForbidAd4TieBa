@@ -4,7 +4,7 @@ import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import java.lang.reflect.Modifier
 
 internal class SplashAdHelperRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         listOf("com.baidu.tieba.ad.under.utils.SplashForbidAdHelperKt")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
@@ -18,7 +18,7 @@ internal class SplashAdHelperRule : ScanRule() {
 }
 
 internal class CloseAdDataRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) = listOf("com.baidu.tbadk.data.CloseAdData")
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) = listOf("com.baidu.tbadk.data.CloseAdData")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {
         if (cls.name != "com.baidu.tbadk.data.CloseAdData" ||
@@ -36,7 +36,7 @@ internal class CloseAdDataRule : ScanRule() {
 }
 
 internal class BiddingCodecRule : ScanRule() {
-    override fun candidateNames(candidates: List<String>, cl: ClassLoader, logger: ScanLogger?) =
+    override fun candidateNames(cl: ClassLoader, logger: ScanLogger?) =
         ScanDexQueries.classesUsingStrings(logger, "biddingContext")
 
     override fun match(cls: Class<*>, cl: ClassLoader, logger: ScanLogger?): ScanMatch? {

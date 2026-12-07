@@ -3,7 +3,6 @@ package com.forbidad4tieba.hook.symbol.contract
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.contracts.MemberAccess
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
-import com.forbidad4tieba.hook.symbol.model.AutoLoadMoreConfigScanSymbols
 import com.forbidad4tieba.hook.symbol.model.AutoLoadMoreSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
@@ -29,22 +28,12 @@ object AutoLoadMoreContract : SymbolContract("AutoLoadMore") {
     private val autoLoadMoreOptional = feedConfig + commentBatch
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val autoLoadMoreScan = runScanStep(
-            "AutoLoadMoreHook.Config",
-            logger,
-            scanErrors,
-            AutoLoadMoreConfigScanSymbols(),
-        ) {
-            AutoRefreshSymbolScanner.scanLoadMoreConfig(cl, logger)
+        runScanInto("AutoLoadMoreHook.Config", output) { staged ->
+            AutoRefreshSymbolScanner.scanLoadMoreConfig(cl, logger, staged)
         }
-
         val commentConfig = PbCommentPreloadSymbolScanner.scan(cl, logger)
         output[pbCommentPreloadConfigMethodSpec] = commentConfig
         output[pbCommentBatchSpec] = PbCommentBatchSymbolScanner.scan(cl, commentConfig, logger)
-
-        output[AutoLoadMoreContract.autoLoadMoreConfigClass] = autoLoadMoreScan.configClass
-        output[AutoLoadMoreContract.autoLoadMoreConfigMethod] = autoLoadMoreScan.configMethod
     }
 
     fun resolveAutoLoadMoreSymbols(

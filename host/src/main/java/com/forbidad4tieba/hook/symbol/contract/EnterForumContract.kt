@@ -1,6 +1,5 @@
 package com.forbidad4tieba.hook.symbol.contract
 
-import com.forbidad4tieba.hook.symbol.model.EnterForumWebScanSymbols
 import com.forbidad4tieba.hook.symbol.model.EnterForumWebSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
@@ -30,23 +29,9 @@ object EnterForumContract : SymbolContract("EnterForum") {
     internal val optionalSource = SymbolDependencies(enterForumInitInfoDataClass, enterForumInitInfoGetUrlMethod)
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val enterForumWebScan = runScanStep(
-            "EnterForumWebHook",
-            logger,
-            scanErrors,
-            EnterForumWebScanSymbols(),
-        ) {
-            EnterForumWebSymbolScanner.scan(context, cl, logger)
+        runScanInto("EnterForumWebHook", output) { staged ->
+            EnterForumWebSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[EnterForumContract.enterForumWebControllerClass] = enterForumWebScan.controllerClass
-        output[EnterForumContract.enterForumWebLoadMethod] = enterForumWebScan.webLoadMethod
-        output[EnterForumContract.enterForumInitInfoDataClass] = enterForumWebScan.initInfoDataClass
-        output[EnterForumContract.enterForumInitInfoGetUrlMethod] = enterForumWebScan.initInfoGetUrlMethod
-        output[EnterForumContract.enterForumWebViewFieldOwnerClass] = enterForumWebScan.webViewFieldOwnerClass
-        output[EnterForumContract.enterForumWebViewField] = enterForumWebScan.webViewField
-        output[EnterForumContract.enterForumWebSetForceCommonMethod] = enterForumWebScan.setForceCommonMethod
     }
 
     fun resolveEnterForumWebSymbols(

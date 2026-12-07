@@ -21,23 +21,19 @@ import java.lang.reflect.Modifier
 
 /** Owns the cached descriptors and host rules for this capability. */
 object HomeRightSlotContract : SymbolContract("HomeRightSlot") {
-    internal override val candidateClasses = listOf(
-        StableTiebaHookPoints.HOME_TAB_BAR_RIGHT_SLOT_CLASS,
-    )
-
     val homeRightSlotClass = text("homeRightSlotClass")
     val homeRightSlotStateMethods = texts("homeRightSlotStateMethods", preserveEmpty = false)
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
         val homeHeaderScan = once(HomeHeaderSymbolScanner) {
-runScanStep(
-            "HomeHeaderHooks",
-            logger,
-            scanErrors,
-            HomeHeaderScanSymbols(),
-        ) {
-            HomeHeaderSymbolScanner.scan(candidatesWithWhitelist, cl, logger)
-        }
+            runScanStep(
+                "HomeHeaderHooks",
+                logger,
+                scanErrors,
+                HomeHeaderScanSymbols(),
+            ) {
+                HomeHeaderSymbolScanner.scan(cl, logger)
+            }
         }
 
         output[HomeRightSlotContract.homeRightSlotClass] = homeHeaderScan.homeRightSlotClass

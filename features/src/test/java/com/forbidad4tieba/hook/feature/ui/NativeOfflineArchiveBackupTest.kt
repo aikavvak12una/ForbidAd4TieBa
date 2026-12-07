@@ -87,6 +87,24 @@ class NativeOfflineArchiveBackupTest {
         assertEquals(setOf("shared.jpg"), temporary.root.listFiles()!!.map { it.name }.toSet())
     }
 
+    @Test fun combinedBackupRejectsExtensionHeaderMismatchViaSinglePassCheck() {
+        val pngBytes = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82)
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(pngBytes)
+            .joinToString("") { "%02x".format(it) }
+        val manifest = JSONObject().put("format", "fa4tb-backup").put("version", 1)
+            .put("settings", true).put("threads", org.json.JSONArray()).toString()
+        val broken = ByteArrayOutputStream()
+        ZipOutputStream(broken).use { zip ->
+            zip.putNextEntry(ZipEntry("manifest.json")); zip.write(manifest.toByteArray()); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("settings.json")); zip.write("{}".toByteArray()); zip.closeEntry()
+            zip.putNextEntry(ZipEntry("assets/blobs/$digest.jpg")); zip.write(pngBytes); zip.closeEntry()
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            NativeOfflineArchiveBackup.read(broken.toByteArray().inputStream(), temporary.root).close()
+        }
+        assertTrue(temporary.root.listFiles()!!.isEmpty())
+    }
+
     @Test fun exportDropsSaveTimesAndLinkParametersRecursivelyWithoutChangingLocalContent() {
         val address = "https://example.com/中文路径?token=private-marker#tracking"
         val block = NativeOfflineTrialExportBlock.Text(address, NativeOfflineTrialLink.Web.parse(address))

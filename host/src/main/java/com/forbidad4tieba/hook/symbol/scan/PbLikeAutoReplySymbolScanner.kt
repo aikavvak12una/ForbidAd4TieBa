@@ -8,21 +8,22 @@ import android.content.Context
 import android.view.View
 import android.widget.EditText
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
+import com.forbidad4tieba.hook.symbol.contract.PbLikeAutoReplyContract
 import com.forbidad4tieba.hook.symbol.dexkit.DexKitSemanticScanner
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 
 internal object PbLikeAutoReplySymbolScanner {
-    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): PbLikeAutoReplyScanSymbols {
+    fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?, output: HookSymbolsBuilder) {
         val agreeViewClass = safeFindClass(StableTiebaHookPoints.AGREE_VIEW_CLASS, cl)
         if (agreeViewClass == null) {
             log(logger, "pbLikeAutoReply: AgreeView class not found")
-            return PbLikeAutoReplyScanSymbols()
+            return
         }
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeViewClass] = agreeViewClass.name
 
-        val agreeViewMethods = instanceMethods("AgreeView", agreeViewClass, logger)
-            ?: return PbLikeAutoReplyScanSymbols(agreeViewClass = agreeViewClass.name)
+        val agreeViewMethods = instanceMethods("AgreeView", agreeViewClass, logger) ?: return
         val getDataMethod = agreeViewMethods.firstOrNull { method ->
             method.name == StableTiebaHookPoints.METHOD_GET_DATA &&
                 method.parameterTypes.isEmpty() &&
@@ -30,7 +31,7 @@ internal object PbLikeAutoReplySymbolScanner {
         }
         if (getDataMethod == null) {
             log(logger, "pbLikeAutoReply: AgreeView.getData() not found or return mismatch")
-            return PbLikeAutoReplyScanSymbols(agreeViewClass = agreeViewClass.name)
+            return
         }
 
         val agreeDataClass = getDataMethod.returnType
@@ -57,18 +58,17 @@ internal object PbLikeAutoReplySymbolScanner {
             log(logger, "pbLikeAutoReply: AgreeView like click method not found")
         }
 
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeClickMethod] = agreeClickMethod
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeViewGetDataMethod] = getDataMethod.name
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataClass] = agreeDataClass.name
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataHasAgreeField] = hasAgreeField?.name
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataAgreeTypeField] = agreeTypeField?.name
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyAgreeDataIsInThreadField] = isInThreadField?.name
+
         val inputContainerClass = safeFindClass(StableTiebaHookPoints.PB_NEW_INPUT_CONTAINER_CLASS, cl)
         if (inputContainerClass == null) {
             log(logger, "pbLikeAutoReply: ${StableTiebaHookPoints.PB_NEW_INPUT_CONTAINER_CLASS} class not found")
-            return PbLikeAutoReplyScanSymbols(
-                agreeViewClass = agreeViewClass.name,
-                agreeClickMethod = agreeClickMethod,
-                agreeViewGetDataMethod = getDataMethod.name,
-                agreeDataClass = agreeDataClass.name,
-                agreeDataHasAgreeField = hasAgreeField?.name,
-                agreeDataAgreeTypeField = agreeTypeField?.name,
-                agreeDataIsInThreadField = isInThreadField?.name,
-            )
+            return
         }
 
         val inputMethods = instanceMethods("PbNewInputContainerV2", inputContainerClass, logger).orEmpty()
@@ -91,28 +91,18 @@ internal object PbLikeAutoReplySymbolScanner {
             )
         }
 
-        val symbols = PbLikeAutoReplyScanSymbols(
-            agreeViewClass = agreeViewClass.name,
-            agreeClickMethod = agreeClickMethod,
-            agreeViewGetDataMethod = getDataMethod.name,
-            agreeDataClass = agreeDataClass.name,
-            agreeDataHasAgreeField = hasAgreeField?.name,
-            agreeDataAgreeTypeField = agreeTypeField?.name,
-            agreeDataIsInThreadField = isInThreadField?.name,
-            inputContainerClass = inputContainerClass.name,
-            inputContainerGetInputViewMethod = getInputViewMethod?.name,
-            inputContainerGetSendViewMethod = getSendViewMethod?.name,
-            flow = PbAutoReplyFlowSymbolScanner.scan(context, cl, logger),
-        )
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerClass] = inputContainerClass.name
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerGetInputViewMethod] = getInputViewMethod?.name
+        output[PbLikeAutoReplyContract.pbLikeAutoReplyInputContainerGetSendViewMethod] = getSendViewMethod?.name
+        output[PbLikeAutoReplyContract.pbAutoReplyFlow] = PbAutoReplyFlowSymbolScanner.scan(context, cl, logger)
         log(
             logger,
-            "pbLikeAutoReply matched: ${symbols.agreeViewClass}.${symbols.agreeClickMethod}/" +
-                "${symbols.agreeViewGetDataMethod} " +
-                "data=${symbols.agreeDataClass}[${symbols.agreeDataHasAgreeField}," +
-                "${symbols.agreeDataAgreeTypeField},${symbols.agreeDataIsInThreadField}] input=${symbols.inputContainerClass}." +
-                "{${symbols.inputContainerGetInputViewMethod},${symbols.inputContainerGetSendViewMethod}}",
+            "pbLikeAutoReply matched: ${agreeViewClass.name}.$agreeClickMethod/" +
+                "${getDataMethod.name} " +
+                "data=${agreeDataClass.name}[${hasAgreeField?.name}," +
+                "${agreeTypeField?.name},${isInThreadField?.name}] input=${inputContainerClass.name}." +
+                "{${getInputViewMethod?.name},${getSendViewMethod?.name}}",
         )
-        return symbols
     }
 
     private fun scanAgreeClickMethodFromDex(

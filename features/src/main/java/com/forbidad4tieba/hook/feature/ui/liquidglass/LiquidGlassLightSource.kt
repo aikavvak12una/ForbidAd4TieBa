@@ -11,13 +11,14 @@ import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.view.View
 import com.forbidad4tieba.hook.core.XposedCompat
+import java.util.WeakHashMap
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.roundToInt
 
 /** One rotation sensor subscription, shared by the currently visible glass surfaces. */
 internal object LiquidGlassLightSource : SensorEventListener {
-    private val listeners = LinkedHashSet<View>()
+    private val listeners = WeakHashMap<View, Unit>()
     private val rotation = FloatArray(9)
     private var manager: SensorManager? = null
     private var unavailable = false
@@ -28,7 +29,8 @@ internal object LiquidGlassLightSource : SensorEventListener {
         private set
 
     fun register(view: View) {
-        if (unavailable || !listeners.add(view)) return
+        if (unavailable) return
+        if (listeners.put(view, Unit) != null && manager != null) return
         if (manager != null) return
         try {
             val next = view.context.applicationContext.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -50,15 +52,16 @@ internal object LiquidGlassLightSource : SensorEventListener {
     }
 
     fun unregister(view: View) {
-        if (!listeners.remove(view) || listeners.isNotEmpty()) return
-        manager?.unregisterListener(this)
-        manager = null
-        initialized = false
-        angle = LiquidGlassStyle.DEFAULT_LIGHT_ANGLE
+        listeners.remove(view)
+        if (listeners.isEmpty()) stopSensor()
     }
 
     override fun onSensorChanged(event: SensorEvent) {
-        if (listeners.isEmpty()) return
+        val active = collectActiveListeners()
+        if (active.isEmpty()) {
+            stopSensor()
+            return
+        }
         SensorManager.getRotationMatrixFromVector(rotation, event.values)
         val x = -rotation[6]
         val y = -rotation[7]
@@ -73,8 +76,30 @@ internal object LiquidGlassLightSource : SensorEventListener {
         val next = gravityAngle(gravityX, gravityY)
         if (angle != next) {
             angle = next
-            listeners.forEach { it.postInvalidateOnAnimation() }
+            for (i in active.indices) active[i].postInvalidateOnAnimation()
         }
+    }
+
+    private fun collectActiveListeners(): List<View> {
+        if (listeners.isEmpty()) return emptyList()
+        val live = ArrayList<View>(listeners.size)
+        val iterator = listeners.keys.iterator()
+        while (iterator.hasNext()) {
+            val view = iterator.next()
+            if (view.isAttachedToWindow) {
+                live.add(view)
+            } else {
+                iterator.remove()
+            }
+        }
+        return live
+    }
+
+    private fun stopSensor() {
+        manager?.unregisterListener(this)
+        manager = null
+        initialized = false
+        angle = LiquidGlassStyle.DEFAULT_LIGHT_ANGLE
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit

@@ -6,7 +6,6 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
-import com.forbidad4tieba.hook.symbol.model.PrivateReadReceiptScanSymbols
 import com.forbidad4tieba.hook.symbol.model.PrivateReadReceiptSymbols
 import com.forbidad4tieba.hook.symbol.scan.PrivateReadReceiptSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
@@ -41,40 +40,9 @@ object PrivateReadReceiptContract : SymbolContract("PrivateReadReceipt") {
     val privateReadReceiptCurrentAccountMethod = text("privateReadReceiptCurrentAccountMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
-
-        val privateReadReceiptScan = runScanStep(
-            "PrivateReadReceiptBlockHook",
-            logger,
-            scanErrors,
-            PrivateReadReceiptScanSymbols(),
-        ) {
-            PrivateReadReceiptSymbolScanner.scan(context, cl, logger)
+        runScanInto("PrivateReadReceiptBlockHook", output) { staged ->
+            PrivateReadReceiptSymbolScanner.scan(context, cl, logger, staged)
         }
-
-        output[PrivateReadReceiptContract.privateReadReceiptModelClass] = privateReadReceiptScan.modelClass
-        output[PrivateReadReceiptContract.privateReadReceiptModelReadDispatchMethod] = privateReadReceiptScan.modelReadDispatchMethod
-        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerClass] = privateReadReceiptScan.messageManagerClass
-        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerGetInstanceMethod] = privateReadReceiptScan.messageManagerGetInstanceMethod
-        output[PrivateReadReceiptContract.privateReadReceiptMessageManagerGetSocketClientMethod] = privateReadReceiptScan.messageManagerGetSocketClientMethod
-        output[PrivateReadReceiptContract.privateReadReceiptMessageSendMethod] = privateReadReceiptScan.messageSendMethod
-        output[PrivateReadReceiptContract.privateReadReceiptMessageBaseClass] = privateReadReceiptScan.messageBaseClass
-        output[PrivateReadReceiptContract.privateReadReceiptSocketClientClass] = privateReadReceiptScan.socketClientClass
-        output[PrivateReadReceiptContract.privateReadReceiptSocketDuplicateCheckMethod] = privateReadReceiptScan.socketDuplicateCheckMethod
-        output[PrivateReadReceiptContract.privateReadReceiptRequestClass] = privateReadReceiptScan.requestClass
-        output[PrivateReadReceiptContract.privateReadReceiptModelBaseClass] = privateReadReceiptScan.modelBaseClass
-        output[PrivateReadReceiptContract.privateReadReceiptCommitResponseClass] = privateReadReceiptScan.commitResponseClass
-        output[PrivateReadReceiptContract.privateReadReceiptProcessAckMethod] = privateReadReceiptScan.processAckMethod
-        output[PrivateReadReceiptContract.privateReadReceiptResponseErrorMethod] = privateReadReceiptScan.responseErrorMethod
-        output[PrivateReadReceiptContract.privateReadReceiptRequestMsgIdField] = privateReadReceiptScan.requestMsgIdField
-        output[PrivateReadReceiptContract.privateReadReceiptRequestToUidField] = privateReadReceiptScan.requestToUidField
-        output[PrivateReadReceiptContract.privateReadReceiptModelDataField] = privateReadReceiptScan.modelDataField
-        output[PrivateReadReceiptContract.privateReadReceiptPageDataClass] = privateReadReceiptScan.pageDataClass
-        output[PrivateReadReceiptContract.privateReadReceiptPageDataChatListMethod] = privateReadReceiptScan.pageDataChatListMethod
-        output[PrivateReadReceiptContract.privateReadReceiptChatMessageClass] = privateReadReceiptScan.chatMessageClass
-        output[PrivateReadReceiptContract.privateReadReceiptChatMessageMsgIdMethod] = privateReadReceiptScan.chatMessageMsgIdMethod
-        output[PrivateReadReceiptContract.privateReadReceiptChatMessageUserIdMethod] = privateReadReceiptScan.chatMessageUserIdMethod
-        output[PrivateReadReceiptContract.privateReadReceiptAccountClass] = privateReadReceiptScan.accountClass
-        output[PrivateReadReceiptContract.privateReadReceiptCurrentAccountMethod] = privateReadReceiptScan.currentAccountMethod
     }
 
     fun resolvePrivateReadReceiptSymbols(

@@ -18,7 +18,7 @@ internal object FeedTargetRestoration {
     fun templateKey(cl: ClassLoader, name: String?): Method? {
         if (name.isNullOrBlank()) return null
         val rule = FeedTemplateKeyRule()
-        val candidates = rule.candidateNames(emptyList(), cl, null).mapNotNull { className ->
+        val candidates = rule.candidateNames(cl, null).mapNotNull { className ->
             val type = ScanReflection.safeFindClass(className, cl) ?: return@mapNotNull null
             val match = rule.match(type, cl, null) ?: return@mapNotNull null
             if (match.methodName != name) return@mapNotNull null
