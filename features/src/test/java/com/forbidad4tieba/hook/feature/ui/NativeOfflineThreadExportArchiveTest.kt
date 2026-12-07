@@ -446,13 +446,18 @@ class NativeOfflineThreadExportArchiveTest {
         assertTrue(sortChoices.indexOf("热门") < sortChoices.indexOf("正序"))
         assertTrue(sortChoices.indexOf("正序") < sortChoices.indexOf("倒序"))
         assertEquals(listOf("reply-1", "reply-3", "reply-2", "reply-4"), contents(hot))
-        assertTrue(hot.contains("href=\"/page/hot/author/1.html#replies\">只看楼主</a>"))
+        assertTrue(hot.contains("href=\"/page/asc/author/1.html#replies\">只看楼主</a>"))
         assertFalse(hot.contains("其中 2 条保留热门顺序，其余按时间正序排列"))
         assertFalse(hot.contains(">已保存 3 条评论</p>"))
         assertEquals(listOf("reply-1", "reply-4", "reply-2"), contents(partial.render("/page/desc/author/1.html")))
-        assertTrue(partial.acceptsPage("/page/hot/author/1.html"))
-        assertEquals(listOf("reply-1", "reply-2", "reply-4"), contents(partial.render("/page/hot/author/1.html")))
-        assertTrue(requireNotNull(partial.render("/page/asc/author/1.html")).contains(">热门<"))
+        assertFalse(partial.acceptsPage("/page/hot/author/1.html"))
+        assertNull(partial.render("/page/hot/author/1.html"))
+        assertFalse(requireNotNull(partial.render("/page/asc/author/1.html")).contains(">热门<"))
+
+        val withoutHot = readerDocument(archive, NativeOfflineTrialTargets.SORT_TYPE_HOT, emptyList())
+        assertEquals("/page/asc/all/1.html", withoutHot.startPath)
+        assertFalse(withoutHot.acceptsPage("/page/hot/all/1.html"))
+        assertFalse(requireNotNull(withoutHot.render(withoutHot.startPath)).contains(">热门<"))
 
         val both = readerDocument(
             archive, NativeOfflineTrialTargets.SORT_TYPE_HOT, allRanks + NativeOfflineTrialTargets.HotOrder(true, 4, 1, 1),

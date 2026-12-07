@@ -1,7 +1,9 @@
 package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets
+import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
+import com.forbidad4tieba.hook.utils.toLowerHex
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -105,7 +107,7 @@ internal object NativeOfflineArchiveTransfer {
                             val size = file.outputStream().buffered(BUFFER_SIZE).use {
                                 copy(zip, it, minOf(remaining, NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES), fingerprint)
                             }
-                            require(fingerprint.digest().hex() == file.nameWithoutExtension) { "Blob digest mismatch" }
+                            require(fingerprint.digest().toLowerHex() == file.nameWithoutExtension) { "Blob digest mismatch" }
                             require(isImage(file)) { "Invalid archive image" }
                             blobs[entry.name] = file
                             size
@@ -158,7 +160,7 @@ internal object NativeOfflineArchiveTransfer {
         )
         val postIds = HashSet<Long>()
         val posts = model.getJSONArray("posts").mapRows { index, rows ->
-            val post = requireNotNull(NativeOfflinePortableArchive.readPost(rows.getJSONObject(index).toString()))
+            val post = requireNotNull(NativeOfflinePortableArchive.readPost(rows.getJSONObject(index)))
             require(postIds.add(post.postId) && post.floor >= 0 && post.createdAt >= 0)
             NativeOfflineArchiveDb.PostRecord(post.postId, post.floor, post.createdAt, post.authorId,
                 proto = byteArrayOf(), portable = NativeOfflinePortableArchive.encodePost(post), agreeNum = post.agreeCount ?: 0L)
@@ -168,7 +170,7 @@ internal object NativeOfflineArchiveTransfer {
         val subposts = model.getJSONArray("replies").mapRows { index, rows ->
             val row = rows.getJSONObject(index)
             val parent = row.strictId("parent")
-            val reply = requireNotNull(NativeOfflinePortableArchive.readPost(row.toString()))
+            val reply = requireNotNull(NativeOfflinePortableArchive.readPost(row))
             require(parent in postIds && replyIds.add(parent to reply.postId) && reply.createdAt >= 0)
             NativeOfflineArchiveDb.SubpostRecord(parent, reply.postId, reply.createdAt, reply.authorId,
                 byteArrayOf(), NativeOfflinePortableArchive.encodePost(reply.copy(floor = 0)))
@@ -224,19 +226,29 @@ internal object NativeOfflineArchiveTransfer {
 
     internal fun apply(repository: NativeOfflineArchiveRepository, accountId: String, plan: ImportPlan, isCurrent: () -> Boolean) {
         check(isCurrent()) { "Import account changed" }
-        val stagedMedia = plan.images.map { image ->
+        val newFiles = ArrayList<File>()
+        try {
+            val stagedMedia = plan.images.map { image ->
+                check(isCurrent()) { "Import account changed" }
+                repository.stageImportedImage(accountId, image.key, image.inline, image.gallery, image.original, newFiles)
+            }
+            val stagedAvatars = plan.avatars.map { (key, file) ->
+                check(isCurrent()) { "Import account changed" }
+                repository.stageImportedAvatar(accountId, key, file, newFiles)
+            }
             check(isCurrent()) { "Import account changed" }
-            repository.stageImportedImage(accountId, image.key, image.inline, image.gallery, image.original)
+            repository.applyPortableBatch(accountId, plan.threadId, plan.batch.copy(
+                media = stagedMedia, threadMediaKeys = stagedMedia.map { it.key },
+                avatars = stagedAvatars, threadAvatarKeys = stagedAvatars.map { it.key },
+            ), importing = true)
+        } catch (failure: Throwable) {
+            runCatching { repository.discardImportedFiles(accountId, newFiles, plan.images.map { it.key }, plan.avatars.map { it.first }) }
+                .onFailure {
+                    failure.addSuppressed(it)
+                    XposedCompat.logW("[NativeOfflineArchiveTransfer] import cleanup failed: ${it.javaClass.simpleName}")
+                }
+            throw failure
         }
-        val stagedAvatars = plan.avatars.map { (key, file) ->
-            check(isCurrent()) { "Import account changed" }
-            checkNotNull(repository.storeAvatarFromStream(accountId, key, file.inputStream(), Long.MAX_VALUE))
-        }
-        check(isCurrent()) { "Import account changed" }
-        repository.applyPortableBatch(accountId, plan.threadId, plan.batch.copy(
-            media = stagedMedia, threadMediaKeys = stagedMedia.map { it.key },
-            avatars = stagedAvatars, threadAvatarKeys = stagedAvatars.map { it.key },
-        ), importing = true)
     }
 
     internal data class ArchiveImage(val key: String, val inline: File?, val gallery: File?, val original: File?)
@@ -261,15 +273,7 @@ internal object NativeOfflineArchiveTransfer {
     private fun digest(file: File): String {
         val md = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { copy(it, null, NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES, md) }
-        return md.digest().hex()
-    }
-
-    private fun ByteArray.hex() = buildString(size * 2) {
-        val digits = "0123456789abcdef"
-        for (byte in this@hex) {
-            append(digits[(byte.toInt() and 0xFF) ushr 4])
-            append(digits[byte.toInt() and 0xF])
-        }
+        return md.digest().toLowerHex()
     }
 
     private fun copy(input: InputStream, output: OutputStream?, limit: Long, digest: MessageDigest? = null): Long {

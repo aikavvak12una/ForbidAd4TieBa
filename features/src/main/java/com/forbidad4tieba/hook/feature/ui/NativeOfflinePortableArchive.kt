@@ -139,7 +139,9 @@ internal object NativeOfflinePortableArchive {
         badges = (primary.badges + backup.badges).distinct(),
     )
 
-    fun readPost(value: String): NativeOfflineTrialExportPost? = decodePost(value) {}
+    fun readPost(value: String): NativeOfflineTrialExportPost? = decodeReadable { readPost(JSONObject(value)) }
+
+    fun readPost(value: JSONObject): NativeOfflineTrialExportPost? = decodePost(value) {}
 
     class ContentReader {
         private val posts = ArrayList<NativeOfflineTrialExportPost>()
@@ -149,7 +151,8 @@ internal object NativeOfflinePortableArchive {
         private var hasGap = false
 
         fun add(postId: Long, floor: Int, createdAt: Int, authorId: Long?, json: String?, parentPostId: Long? = null) {
-            val stored = json?.let { decodePost(it, floor, createdAt) { hasGap = true } }?.takeIf { it.postId == postId }
+            val stored = json?.let { decodeReadable { decodePost(JSONObject(it), floor, createdAt) { hasGap = true } } }
+                ?.takeIf { it.postId == postId }
             val post = if (stored == null) {
                 hasGap = true
                 missingPost(postId, floor, createdAt, authorId)
@@ -196,7 +199,7 @@ internal object NativeOfflinePortableArchive {
     fun encodePost(post: NativeOfflineTrialExportPost): String = encodePostBody(post).put("v", VERSION).toString()
 
     private fun decodePost(
-        value: String,
+        value: JSONObject,
         floor: Int? = null,
         createdAt: Int? = null,
         onGap: () -> Unit,
@@ -262,7 +265,9 @@ internal object NativeOfflinePortableArchive {
         )
     }
 
-    private fun versioned(value: String): JSONObject = JSONObject(value).also {
+    private fun versioned(value: String): JSONObject = versioned(JSONObject(value))
+
+    private fun versioned(value: JSONObject): JSONObject = value.also {
         require(integer(it.opt("v")) == VERSION.toLong())
     }
 

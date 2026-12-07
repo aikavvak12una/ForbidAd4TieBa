@@ -192,8 +192,8 @@ internal interface NativeOfflineArchiveDb : Closeable {
     fun readPortableCoverage(generationId: Long): NativeOfflinePortableArchive.Coverage
     fun readStoredPost(generationId: Long, postId: Long, parentId: Long?): String?
     fun readSubpostIds(generationId: Long, parentId: Long, ids: Collection<Long>): Set<Long>
-    fun readStoredAuthor(hostStamp: String, userId: Long): String?
-    fun isThreadUserLinked(generationId: Long, userId: Long): Boolean
+    fun readPortableAuthors(hostStamp: String, userIds: Set<Long>): Map<Long, NativeOfflineTrialExportAuthor>
+    fun readLinkedUserIds(generationId: Long, userIds: List<Long>): Set<Long>
     fun readLinkedMediaKeys(generationId: Long, keys: List<String>): Set<String>
     fun readLinkedAvatarKeys(generationId: Long, keys: List<String>): Set<String>
     fun readPortablePage(
@@ -420,22 +420,8 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
     }
 
     @Synchronized
-    override fun readStoredAuthor(hostStamp: String, userId: Long): String? = database.compileStatement(
-        "SELECT (SELECT portable_json FROM users WHERE host_stamp = ? AND user_id = ?)",
-    ).use { statement ->
-        statement.bindString(1, hostStamp)
-        statement.bindLong(2, userId)
-        statement.simpleQueryForString()
-    }
-
-    @Synchronized
-    override fun isThreadUserLinked(generationId: Long, userId: Long): Boolean = database.compileStatement(
-        "SELECT EXISTS(SELECT 1 FROM thread_users WHERE generation_id = ? AND user_id = ?)",
-    ).use { statement ->
-        statement.bindLong(1, generationId)
-        statement.bindLong(2, userId)
-        statement.simpleQueryForLong() != 0L
-    }
+    override fun readLinkedUserIds(generationId: Long, userIds: List<Long>): Set<Long> =
+        readLinkedKeys("thread_users", "user_id", generationId, userIds.map(Long::toString)).mapTo(HashSet(), String::toLong)
 
     @Synchronized
     override fun readLinkedMediaKeys(generationId: Long, keys: List<String>): Set<String> =
@@ -484,7 +470,8 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
     override fun readSubfloorHotOrders(key: NativeOfflineArchiveDb.ThreadKey, parentIds: Set<Long>?): List<NativeOfflineArchiveDb.SubfloorHotOrder> =
         findGenerationId(key)?.let { NativeOfflineArchiveSubfloorOrder.read(database, it, parentIds) }.orEmpty()
 
-    private fun readPortableAuthors(hostStamp: String, userIds: Set<Long>): Map<Long, NativeOfflineTrialExportAuthor> =
+    @Synchronized
+    override fun readPortableAuthors(hostStamp: String, userIds: Set<Long>): Map<Long, NativeOfflineTrialExportAuthor> =
         retryOversizedPortableRows { viaScalar ->
             buildMap {
                 userIds.chunked(500).forEach { ids ->

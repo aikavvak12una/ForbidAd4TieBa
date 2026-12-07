@@ -127,6 +127,7 @@ class NativeOfflineTrialTargets internal constructor(
         val users: List<EncodedUser>,
         val hotPage: HotPage?,
         val headerProto: ByteArray? = null,
+        val hotSortSupported: Boolean = hotPage != null,
     )
     data class EncodedReply(
         val post: EncodedPost,
@@ -323,6 +324,9 @@ private class NativeOfflineTrialProtocol(cl: ClassLoader) {
     private val totalPage = pageProto.field("total_page", Integer::class.java)
     private val newTotalPage = pageProto.field("new_total_page", Integer::class.java)
     private val pbSortInfo = runCatching { data.field("pb_sort_info", List::class.java) }.getOrNull()
+    private val pbSortTypeField = runCatching {
+        protocolField(Class.forName("tbclient.PbPage.PbSortType", false, cl), "sort_type", Integer::class.java)
+    }.getOrNull()
     private val sortTypeField = runCatching { data.field("sort_type", Integer::class.java) }.getOrNull()
     private val displayFields = listOfNotNull(thread, forum, page, pbSortInfo, sortTypeField)
     private val message = Class.forName("com.squareup.wire.Message", false, cl)
@@ -396,7 +400,13 @@ private class NativeOfflineTrialProtocol(cl: ClassLoader) {
         val retained = if (hasFirst) retainedPosts(originalData, limit = Int.MAX_VALUE) else retainedRepliesOnly(originalData)
         val archivedUsers = archiveUsers(originalData, retained)
         val rawSortType = readSortType(originalData)
-        val isHotCapture = rawSortType == NativeOfflineTrialTargets.SORT_TYPE_HOT &&
+        val serverSupportsHot = supportsHotSort(originalData)
+        val hotSortSupported = serverSupportsHot ?: (rawSortType == NativeOfflineTrialTargets.SORT_TYPE_HOT)
+        val effectiveSortType = rawSortType.takeUnless {
+            it == NativeOfflineTrialTargets.SORT_TYPE_HOT && serverSupportsHot == false
+        }
+        val isHotCapture = serverSupportsHot != false &&
+            rawSortType == NativeOfflineTrialTargets.SORT_TYPE_HOT &&
             request?.sortMode == NativeOfflineTrialTargets.SortMode.HOT
         val hotPage = if (isHotCapture) currentPageNumber(originalData) else null
         val hotPositions = if (hotPage != null) hotReplyPositions(originalData) else emptyMap()
@@ -431,12 +441,13 @@ private class NativeOfflineTrialProtocol(cl: ClassLoader) {
             stage = stage,
             title = title,
             forumName = forumLabel,
-            defaultSortType = if (request?.onlyAuthor == false) rawSortType else null,
+            defaultSortType = if (request?.onlyAuthor == false) effectiveSortType else null,
             hasFirstFloor = hasFirst,
             posts = encodedPosts,
             users = encodedUsers,
             hotPage = observedHotPage,
             headerProto = headerBytes,
+            hotSortSupported = hotSortSupported,
         )
     }
 
@@ -726,6 +737,13 @@ private class NativeOfflineTrialProtocol(cl: ClassLoader) {
     private fun readSortType(dataValue: Any): Int? {
         val raw = (sortTypeField?.get(dataValue) as? Number)?.toInt()
         return raw?.takeIf { nativeOfflineTrialSortMode(it) != null }
+    }
+
+    private fun supportsHotSort(dataValue: Any): Boolean? {
+        val typeField = pbSortTypeField ?: return null
+        val items = (pbSortInfo?.get(dataValue) as? List<*>)?.filterNotNull().orEmpty()
+        if (items.isEmpty()) return null
+        return items.any { item -> (typeField.get(item) as? Number)?.toInt() == NativeOfflineTrialTargets.SORT_TYPE_HOT }
     }
 
     private fun currentPageNumber(dataValue: Any): Int? =

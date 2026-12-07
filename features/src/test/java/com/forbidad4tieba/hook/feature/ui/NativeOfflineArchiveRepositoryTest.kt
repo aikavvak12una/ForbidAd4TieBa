@@ -31,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
@@ -1122,6 +1123,89 @@ class NativeOfflineArchiveRepositoryTest {
     }
 
     @Test
+    fun cancelledImportRemovesNewFilesAndPreservesAnUncommittedSave() {
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
+        val retainedKey = "a".repeat(64)
+        val newKey = "b".repeat(64)
+        val avatarKey = "c".repeat(64)
+        val retained = requireNotNull(repo.storeImageFromStream("34", retainedKey, sampleJpeg.inputStream(), false, Long.MAX_VALUE))
+        val retainedFile = File(repo.archiveDir(), retained.relPath)
+        // Backup extraction uses numbered staging files without image extensions.
+        val incoming = temporary.newFile("import-image").apply { writeBytes(sampleJpeg + byteArrayOf(9)) }
+        val avatar = temporary.newFile("import-avatar").apply { writeBytes(samplePng) }
+        val avatarDestination = File(repo.archiveDir(), "blobs/avatars/cc/$avatarKey.png")
+        val plan = NativeOfflineArchiveTransfer.ImportPlan("1001", NativeOfflineArchiveDb.BatchWrite(
+            threadHeader = portableHeader(), posts = listOf(portablePost(10L, 1, 1)),
+        ), listOf(
+            NativeOfflineArchiveTransfer.ArchiveImage(retainedKey, incoming, null, null),
+            NativeOfflineArchiveTransfer.ArchiveImage(newKey, incoming, null, null),
+        ), listOf(avatarKey to avatar))
+
+        assertThrows(IllegalStateException::class.java) {
+            NativeOfflineArchiveTransfer.apply(repo, "34", plan) { !avatarDestination.exists() }
+        }
+        assertArrayEquals(sampleJpeg, retainedFile.readBytes())
+        assertEquals(listOf(retainedFile), File(repo.archiveDir(), "blobs").walkTopDown().filter { it.isFile }.toList())
+        assertNull(repo.readPortableThread("34", "1001", portableStamp))
+        repo.applyPortableBatch("34", "1002", NativeOfflineArchiveDb.BatchWrite(
+            threadHeader = portableHeader(), posts = listOf(portablePost(10L, 1, 1)),
+            media = listOf(retained), threadMediaKeys = listOf(retainedKey),
+        ))
+        assertArrayEquals(sampleJpeg, requireNotNull(repo.readPortableThread("34", "1002", portableStamp)).media.single().file.readBytes())
+    }
+
+    @Test
+    fun partialImportImageFailureRemovesTheEarlierSuccessfulStage() {
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
+        val image = temporary.newFile("valid.jpg").apply { writeBytes(sampleJpeg) }
+        val invalid = temporary.newFile("invalid.png").apply { writeText("invalid image") }
+        val plan = NativeOfflineArchiveTransfer.ImportPlan("1001", NativeOfflineArchiveDb.BatchWrite(
+            threadHeader = portableHeader(), posts = listOf(portablePost(10L, 1, 1)),
+        ), listOf(NativeOfflineArchiveTransfer.ArchiveImage("a".repeat(64), image, invalid, null)), emptyList())
+
+        assertThrows(IllegalStateException::class.java) { NativeOfflineArchiveTransfer.apply(repo, "34", plan) { true } }
+        assertFalse(File(repo.archiveDir(), "blobs").walkTopDown().any { it.isFile })
+        assertNull(repo.readPortableThread("34", "1001", portableStamp))
+    }
+
+    @Test
+    fun failedImportCommitRemovesNewImagesAndAvatars() {
+        val db = InMemoryArchiveDb().apply { beforeApply = { error("injected commit failure") } }
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
+        val image = temporary.newFile("commit.jpg").apply { writeBytes(sampleJpeg) }
+        val avatar = temporary.newFile("commit.png").apply { writeBytes(samplePng) }
+        val plan = NativeOfflineArchiveTransfer.ImportPlan("1001", NativeOfflineArchiveDb.BatchWrite(
+            threadHeader = portableHeader(), posts = listOf(portablePost(10L, 1, 1)),
+        ), listOf(NativeOfflineArchiveTransfer.ArchiveImage("a".repeat(64), image, null, null)), listOf("b".repeat(64) to avatar))
+
+        assertThrows(IllegalStateException::class.java) { NativeOfflineArchiveTransfer.apply(repo, "34", plan) { true } }
+        assertFalse(File(repo.archiveDir(), "blobs").walkTopDown().any { it.isFile })
+        assertNull(repo.readPortableThread("34", "1001", portableStamp))
+    }
+
+    @Test
+    fun importFailureAfterACommitPreservesReferencedFiles() {
+        val storage = InMemoryArchiveDb()
+        val db = object : NativeOfflineArchiveDb by storage {
+            override fun applyBatch(key: NativeOfflineArchiveDb.ThreadKey, batch: NativeOfflineArchiveDb.BatchWrite) {
+                storage.applyBatch(key, batch)
+                error("injected failure after commit")
+            }
+        }
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
+        val image = temporary.newFile("committed.jpg").apply { writeBytes(sampleJpeg) }
+        val avatar = temporary.newFile("committed.png").apply { writeBytes(samplePng) }
+        val plan = NativeOfflineArchiveTransfer.ImportPlan("1001", NativeOfflineArchiveDb.BatchWrite(
+            threadHeader = portableHeader(), posts = listOf(portablePost(10L, 1, 1)),
+        ), listOf(NativeOfflineArchiveTransfer.ArchiveImage("a".repeat(64), image, null, null)), listOf("b".repeat(64) to avatar))
+
+        assertThrows(IllegalStateException::class.java) { NativeOfflineArchiveTransfer.apply(repo, "34", plan) { true } }
+        val saved = requireNotNull(repo.readPortableThread("34", "1001", portableStamp))
+        assertArrayEquals(sampleJpeg, saved.media.single().file.readBytes())
+        assertArrayEquals(samplePng, saved.avatars.single().file.readBytes())
+    }
+
+    @Test
     fun mentionUpdatesRetainLocalContentAndThePublishedLikeCount() {
         val saved = """{"v":1,"id":3,"floor":2,"time":3,"uid":1,"content":[["text","前缀"],["text","@昵称"],["missing"],["text","尾部"],["image","kept",""]]}"""
         val old = requireNotNull(NativeOfflinePortableArchive.readPost(saved))
@@ -2155,6 +2239,23 @@ class NativeOfflineArchiveRepositoryTest {
     }
 
     @Test
+    fun previewStreamIsClosedWhenTheRepositoryCannotReadReusableImage() {
+        val memory = InMemoryArchiveDb()
+        val db = object : NativeOfflineArchiveDb by memory {
+            override fun readMedia(key: String): NativeOfflineArchiveDb.MediaRecord? = error("Simulated database read failure")
+        }
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
+        val preview = object : ByteArrayInputStream(sampleJpeg) {
+            var closed = false
+            override fun close() { closed = true }
+        }
+        assertThrows(IllegalStateException::class.java) {
+            repo.storePreviewFromStream("34", "a".repeat(64), preview, Long.MAX_VALUE)
+        }
+        assertTrue("The preview stream must be closed before copying starts", preview.closed)
+    }
+
+    @Test
     fun interruptedAvatarBatchKeepsTheFailedAndUnprocessedItemsForTheNextFlush() {
         val db = InMemoryArchiveDb()
         val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
@@ -2575,10 +2676,28 @@ class NativeOfflineArchiveRepositoryTest {
                 NativeOfflinePortableArchive.encodeAuthor(author))),
         ))
         val saved = requireNotNull(repo.readPortableReaderArchive("34", "1001", portableStamp))
-        assertTrue(db.isThreadUserLinked(saved.thread.generationId, 99L))
-        assertEquals(author, NativeOfflinePortableArchive.decodeAuthor(requireNotNull(db.readStoredAuthor(portableStamp, 99L)), 99L))
+        assertEquals(setOf(99L), db.readLinkedUserIds(saved.thread.generationId, listOf(99L)))
+        assertEquals(author, db.readPortableAuthors(portableStamp, setOf(99L))[99L])
         assertTrue(repo.deleteThread("34", "1001"))
-        assertNull(db.readStoredAuthor(portableStamp, 99L))
+        assertTrue(db.readPortableAuthors(portableStamp, setOf(99L)).isEmpty())
+    }
+
+    @Test
+    fun userLinksStayScopedToTheThreadAndUnchangedAuthorsCanJoinAnotherThread() {
+        val db = InMemoryArchiveDb()
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder("archive-user-links")) { db }
+        val user = NativeOfflineArchiveDb.UserRecord(99L, byteArrayOf(), 1L,
+            NativeOfflinePortableArchive.encodeAuthor(NativeOfflineTrialExportAuthor(99L, "author", emptyList())))
+        repo.applyPortableBatch("34", "1001", NativeOfflineArchiveDb.BatchWrite(threadHeader = portableHeader(), threadUserIds = listOf(1L)))
+        repo.applyPortableBatch("34", "1002", NativeOfflineArchiveDb.BatchWrite(threadHeader = portableHeader(), users = listOf(user), threadUserIds = listOf(2L)))
+        val batch = NativeOfflineArchiveDb.BatchWrite(users = listOf(user), threadUserIds = listOf(1L, 2L, 2L, 3L))
+        repo.applyPortableBatch("34", "1001", batch)
+        assertEquals(listOf(2L, 3L, 99L), requireNotNull(db.lastBatch).threadUserIds)
+        assertTrue(requireNotNull(db.lastBatch).users.isEmpty())
+        val other = requireNotNull(db.findGenerationId(NativeOfflineArchiveDb.ThreadKey("1002", portableStamp)))
+        assertEquals(setOf(2L, 99L), db.readLinkedUserIds(other, listOf(1L, 2L, 3L, 99L)))
+        db.beforeApply = { error("Unchanged links and authors must not be written again") }
+        repo.applyPortableBatch("34", "1001", batch)
     }
 
     @Test
@@ -3260,6 +3379,40 @@ class NativeOfflineArchiveRepositoryTest {
         } finally { session.cancel(); worker.shutdownNow() }
     }
 
+    @Test fun favoriteSeedDoesNotFabricateHotOrderWhenServerDoesNotSupportHotSort() {
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
+        val worker = Executors.newSingleThreadScheduledExecutor()
+        val post = NativeOfflineTrialTargets.EncodedPost(20L, 2, 1, 1L, 0L,
+            NativeOfflineTrialExportPost(20L, 2, 1, 1L, null, emptyList()), emptyList(), emptyList())
+        val cachedPost = NativeOfflineTrialCachedPost::class.java.declaredConstructors.single { it.parameterCount == 9 }
+            .apply { isAccessible = true }.newInstance(20L, 1001L, 2, 1, null, emptyList<Any>(), emptyList<Any>(), null, null)
+            as NativeOfflineTrialCachedPost
+        val session = storageSession(repo, worker, encodeCachedPost = { NativeOfflineTrialTargets.EncodedReply(post, null) })
+        val seed = NativeOfflineTrialTargets.ExtractedCapture(
+            stage = 1,
+            title = "Thread",
+            forumName = "Forum",
+            defaultSortType = NativeOfflineTrialTargets.SORT_TYPE_ASC,
+            hasFirstFloor = true,
+            posts = listOf(post),
+            users = emptyList(),
+            hotPage = null,
+            hotSortSupported = false,
+        )
+        val selectedHot = NativeOfflineTrialTargets.RequestContext(NativeOfflineTrialTargets.SortMode.HOT, onlyAuthor = false)
+        try {
+            session.enqueueCapture(
+                NativeOfflineTrialTargets.Capture(1, seed, selectedHot),
+                cachedPosts = listOf(cachedPost),
+                seedOrdering = true,
+            )
+            worker.submit { flushSession(session) }.get(10, TimeUnit.SECONDS)
+            val saved = requireNotNull(repo.readPortableThread("34", "1001", portableStamp))
+            assertEquals(NativeOfflineTrialTargets.SORT_TYPE_ASC, saved.thread.defaultSortType)
+            assertTrue(saved.hotOrders.isEmpty())
+        } finally { session.cancel(); worker.shutdownNow() }
+    }
+
     @Test fun currentDocumentsWithMissingOptionalFieldsKeepTheirHealthyContent() {
         val reader = NativeOfflinePortableArchive.ContentReader()
         reader.add(10, 1, 2, null, """{"v":1,"id":10,"extra":true,"content":[["text","saved","new-type",5],["text"]]}""")
@@ -3464,8 +3617,11 @@ class NativeOfflineArchiveRepositoryTest {
         override fun readSubpostIds(generationId: Long, parentId: Long, ids: Collection<Long>): Set<Long> =
             ids.filterTo(HashSet()) { it in subposts[key(threadKeyFor(generationId))]?.get(parentId).orEmpty() }
 
-        override fun readStoredAuthor(hostStamp: String, userId: Long): String? = readableUsers[hostStamp to userId]
-        override fun isThreadUserLinked(generationId: Long, userId: Long): Boolean = userId in threadUsers[key(threadKeyFor(generationId))].orEmpty()
+        override fun readPortableAuthors(hostStamp: String, userIds: Set<Long>): Map<Long, NativeOfflineTrialExportAuthor> =
+            userIds.mapNotNull { id -> readableUsers[hostStamp to id]?.let { NativeOfflinePortableArchive.decodeAuthor(it, id) } }
+                .associateBy { it.userId }
+        override fun readLinkedUserIds(generationId: Long, userIds: List<Long>): Set<Long> =
+            userIds.filterTo(HashSet()) { it in threadUsers[key(threadKeyFor(generationId))].orEmpty() }
         override fun readLinkedMediaKeys(generationId: Long, keys: List<String>): Set<String> =
             keys.filterTo(HashSet()) { it in threadMedia[key(threadKeyFor(generationId))].orEmpty() }
         override fun readLinkedAvatarKeys(generationId: Long, keys: List<String>): Set<String> =

@@ -397,6 +397,35 @@ class NativeOfflineTrialOrderTest {
             assertEquals(7L, encodedReply.post.postId)
             assertEquals(7, encodedReply.post.floor)
 
+            val responseWithNoHot = parseResponse.invoke(
+                null,
+                makePage.invoke(
+                    null,
+                    1,
+                    NativeOfflineTrialTargets.SORT_TYPE_HOT,
+                    true,
+                    longArrayOf(2L, 3L),
+                ),
+            )
+            val dataObj = responseWithNoHot.javaClass.getDeclaredField("data").get(responseWithNoHot)
+            val sortTypeClass = Class.forName("tbclient.PbPage.PbSortType", false, fixture.loader)
+            val sortCtor = sortTypeClass.getConstructor(Integer::class.java, String::class.java)
+            dataObj.javaClass.getDeclaredField("pb_sort_info").set(
+                dataObj,
+                listOf(sortCtor.newInstance(0, "正序"), sortCtor.newInstance(1, "倒序")),
+            )
+            val unsupportedHot = extract.invoke(
+                protocol,
+                12,
+                responseWithNoHot,
+                "555",
+                RequestContext(SortMode.HOT, false),
+            ) as NativeOfflineTrialTargets.ExtractedCapture
+            assertFalse(unsupportedHot.hotSortSupported)
+            assertNull(unsupportedHot.hotPage)
+            assertNull(unsupportedHot.defaultSortType)
+            assertTrue(firstPage.hotSortSupported)
+
         } finally {
             fixture.close()
         }

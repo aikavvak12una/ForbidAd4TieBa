@@ -148,13 +148,15 @@ internal class NativeOfflineArchiveSession(
             if (ticket != null) stageOrderingLocked(page, ticket)
             else if (seedOrdering) {
                 val selected = capture.request
+                val selectedHot = selected?.sortMode == NativeOfflineTrialTargets.SortMode.HOT && page.hotSortSupported
                 pendingDefaultSortType = if (selected?.onlyAuthor == false) when (selected.sortMode) {
-                    NativeOfflineTrialTargets.SortMode.HOT -> NativeOfflineTrialTargets.SORT_TYPE_HOT
+                    NativeOfflineTrialTargets.SortMode.HOT ->
+                        if (selectedHot) NativeOfflineTrialTargets.SORT_TYPE_HOT else page.defaultSortType
                     NativeOfflineTrialTargets.SortMode.ASC -> NativeOfflineTrialTargets.SORT_TYPE_ASC
                     NativeOfflineTrialTargets.SortMode.DESC -> NativeOfflineTrialTargets.SORT_TYPE_DESC
                     else -> null
                 } else page.defaultSortType
-                val positions = if (selected?.sortMode == NativeOfflineTrialTargets.SortMode.HOT) cachedPosts
+                val positions = if (selectedHot) cachedPosts
                     .filter { floors[it.id] != 1 }.withIndex().associate { (index, post) -> post.id to index + 1 } else emptyMap()
                 val hot = if (positions.isNotEmpty() && selected != null) NativeOfflineTrialTargets.HotPage(selected.onlyAuthor, 1, positions)
                     else page.hotPage

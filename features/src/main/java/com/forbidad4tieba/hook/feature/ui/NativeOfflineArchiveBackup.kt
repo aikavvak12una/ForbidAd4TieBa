@@ -2,6 +2,7 @@ package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.config.ModuleDataFiles
 import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
+import com.forbidad4tieba.hook.utils.toLowerHex
 import java.io.Closeable
 import java.io.File
 import java.io.InputStream
@@ -110,7 +111,7 @@ internal object NativeOfflineArchiveBackup {
                         else -> error("Unexpected backup entry")
                     }
                     val file = ModuleDataFiles.resolve(staging, "entry-${seen.size}")
-                    val digest = MessageDigest.getInstance("SHA-256")
+                    val digest = if (blob != null) MessageDigest.getInstance("SHA-256") else null
                     var size = 0L
                     file.outputStream().use { out ->
                         val buffer = ByteArray(32 * 1024)
@@ -119,7 +120,7 @@ internal object NativeOfflineArchiveBackup {
                             if (count < 0) break
                             size += count; total += count
                             require(size <= limit && total <= NativeOfflineArchiveTransfer.MAX_ARCHIVE_BYTES)
-                            digest.update(buffer, 0, count); out.write(buffer, 0, count)
+                            digest?.update(buffer, 0, count); out.write(buffer, 0, count)
                         }
                     }
                     when {
@@ -127,7 +128,7 @@ internal object NativeOfflineArchiveBackup {
                         entry.name == "manifest.json" -> manifest = JSONObject(file.readText(Charsets.UTF_8))
                         thread != null -> models[thread.groupValues[1]] = file
                         blob != null -> {
-                            val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                            val hash = checkNotNull(digest).digest().toLowerHex()
                             require(hash == blob.groupValues[1]) { "Backup asset digest mismatch" }
                             file.inputStream().use {
                                 val header = ByteArray(16); val count = it.read(header)

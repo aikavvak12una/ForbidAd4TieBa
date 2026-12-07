@@ -68,6 +68,25 @@ class NativeOfflineArchiveBackupTest {
         assertTrue(temporary.root.listFiles()!!.isEmpty())
     }
 
+    @Test fun combinedBackupRejectsChangedAssetBytesAndCleansStaging() {
+        val image = temporary.newFile("shared.jpg").apply { writeBytes(byteArrayOf(-1, -40, -1, -32, 0, 0, 0, 0)) }
+        val output = ByteArrayOutputStream()
+        NativeOfflineArchiveBackup.write(output, null, listOf("1001"), "12345") { id ->
+            saved(id).copy(media = listOf(NativeOfflineArchiveMedia("a".repeat(64), image, false)))
+        }
+        val broken = ByteArrayOutputStream()
+        ZipOutputStream(broken).use { zip -> entries(output.toByteArray()).forEach { (name, bytes) ->
+            zip.putNextEntry(ZipEntry(name))
+            zip.write(if (name.startsWith("assets/blobs/")) bytes.copyOf().apply { this[lastIndex] = 1 } else bytes)
+            zip.closeEntry()
+        } }
+        val failure = assertThrows(IllegalArgumentException::class.java) {
+            NativeOfflineArchiveBackup.read(broken.toByteArray().inputStream(), temporary.root).close()
+        }
+        assertEquals("Backup asset digest mismatch", failure.message)
+        assertEquals(setOf("shared.jpg"), temporary.root.listFiles()!!.map { it.name }.toSet())
+    }
+
     @Test fun exportDropsSaveTimesAndLinkParametersRecursivelyWithoutChangingLocalContent() {
         val address = "https://example.com/中文路径?token=private-marker#tracking"
         val block = NativeOfflineTrialExportBlock.Text(address, NativeOfflineTrialLink.Web.parse(address))
@@ -82,6 +101,14 @@ class NativeOfflineArchiveBackupTest {
         assertFalse(output.contains("updatedAt"))
         assertEquals(address, (source.content.posts.single().content.single() as NativeOfflineTrialExportBlock.Text).value)
         assertEquals(4, JSONObject(output).getJSONArray("replies").getJSONObject(0).getInt("uid"))
+    }
+
+    @Test fun importCannotNormalizeNonIntegerIdentityOrVersionIntoAcceptedIntegers() {
+        for ((field, value) in listOf("id" to 10.0, "v" to 1.0)) {
+            val model = JSONObject(NativeOfflineArchiveTransfer.export(saved("1001"), "12345").model)
+            model.getJSONArray("posts").getJSONObject(0).put(field, value)
+            assertThrows(IllegalArgumentException::class.java) { NativeOfflineArchiveTransfer.prepare(model, emptyMap()) }
+        }
     }
 
     @Test fun libraryShowsOnePortableRowPerThreadAndKeepsReplyAndImageCountsSeparate() {

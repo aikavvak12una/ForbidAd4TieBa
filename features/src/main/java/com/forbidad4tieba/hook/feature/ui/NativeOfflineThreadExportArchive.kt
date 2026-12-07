@@ -7,6 +7,7 @@ import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets.SortMode
 import com.forbidad4tieba.hook.symbol.model.nativeOfflineTrialSortMode
 import com.forbidad4tieba.hook.feature.ui.NativeOfflineArchiveDb.SubfloorOrder
 import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
+import com.forbidad4tieba.hook.utils.toLowerHex
 import com.forbidad4tieba.hook.ui.UiText.NativeOfflineTrial as Text
 import com.forbidad4tieba.hook.feature.ui.NativeOfflineThreadHtml.readerContent
 import com.forbidad4tieba.hook.feature.ui.NativeOfflineThreadHtml.exportHtml
@@ -173,7 +174,7 @@ internal object NativeOfflineThreadExportArchive {
         "/replies/$parentId/${if (order == SubfloorOrder.HOT) "hot/" else ""}$page.html"
 
     fun searchPath(query: String): String? = query.trim().takeIf { it.isNotEmpty() && it.length <= 200 }?.let {
-        "/search/${it.toByteArray(Charsets.UTF_8).joinToString("") { byte -> "%02x".format(byte) }}/1.html"
+        "/search/${it.toByteArray(Charsets.UTF_8).toLowerHex()}/1.html"
     }
 
     fun readerDocument(
@@ -197,9 +198,7 @@ internal object NativeOfflineThreadExportArchive {
         val localFloors = chronologicalHints.withIndex().associate { (index, hint) -> hint.postId to index + 1 }
         fun localPost(post: Post) = localFloors[post.postId.toLongOrNull()]?.let { post.copy(floor = it) } ?: post
         val alive = AtomicBoolean(true)
-        val first = postHints.asSequence().filter { it.floor == 1 }.minWithOrNull(
-            compareBy({ if (it.createdAt > 0) it.createdAt else Int.MAX_VALUE }, { it.postId }),
-        )
+        val first = chronologicalHints.firstOrNull { it.floor == 1 }
         val gallery = NativeOfflineReaderGallery(chronologicalHints.map { it.postId }, first?.authorId, subfloors, loadPage, alive::get) { asset ->
             validateAsset(asset)
             asset.takeIf { isUsableFile(it.file) }?.let {
@@ -219,7 +218,7 @@ internal object NativeOfflineThreadExportArchive {
         val threadTitle = metadata.forumName.takeIf(String::isNotBlank)?.let(Text::portableForum) ?: Text.PORTABLE_TITLE
         val threadScreen = ReaderScreen(ReaderScreenKind.THREAD, threadTitle)
         val order = NativeOfflineReaderOrder(
-            postHints.asSequence().filter { it.postId != first?.postId }
+            chronologicalHints.asSequence().filter { it.postId != first?.postId }
                 .map { NativeOfflineReaderOrder.Reply(it.postId, it.createdAt, it.authorId) }.toList(),
             first?.authorId, if (canonical) hotOrders.filter { it.current } else hotOrders,
             nativeOfflineTrialSortMode(defaultSortType) ?: SortMode.ASC,
@@ -248,7 +247,12 @@ internal object NativeOfflineThreadExportArchive {
                     fun context(hit: ReaderSearchHit): String? {
                         val id = hit.parentId ?: hit.post.postId.toLongOrNull() ?: return null
                         if (hit.parentId != null && hit.page > 0) return subfloorPath(id, page = hit.page) + "#post-${hit.post.postId}"
-                        val page = order.chronologicalPage(id) ?: return null
+                        if (id == first?.postId) return null
+                        val floor = localFloors[id] ?: return null
+                        // Reuse the displayed chronology, excluding the opener from reply pagination.
+                        val precedingOpener = first?.let { localFloors.getValue(it.postId) < floor } == true
+                        val replyIndex = floor - 1 - if (precedingOpener) 1 else 0
+                        val page = replyIndex / NativeOfflineReaderOrder.REPLIES_PER_PAGE + 1
                         return readerPath(SortMode.ASC, false, page) + "#post-$id"
                     }
                     readerContent(screen.title, posts, fragment, paging) {
@@ -619,15 +623,15 @@ internal class NativeOfflineReaderOrder(
     private val all = Scope(replies, hotOrders.filterNot { it.onlyAuthor })
     private val author = Scope(replies.filter { firstAuthorId != null && it.authorId == firstAuthorId }, hotOrders.filter { it.onlyAuthor })
 
-    fun chronologicalPage(postId: Long): Int? = all.ascending.indexOf(postId).takeIf { it >= 0 }?.let { it / REPLIES_PER_PAGE + 1 }
-
     fun window(sortMode: SortMode, onlyAuthor: Boolean, pageNumber: Int): Window? {
         val scope = if (onlyAuthor || sortMode == SortMode.LZ_ONLY) author else all
-        val mode = when (sortMode) {
+        val hasHot = scope.ranked.isNotEmpty()
+        val requested = when (sortMode) {
             SortMode.DEFAULT -> defaultMode
             SortMode.LZ_ONLY -> SortMode.ASC
             else -> sortMode
         }
+        val mode = if (requested == SortMode.HOT && !hasHot) SortMode.ASC else requested
         val ordered = when (mode) {
             SortMode.HOT -> scope.hot
             SortMode.DESC -> scope.descending
@@ -637,7 +641,7 @@ internal class NativeOfflineReaderOrder(
         if (pageNumber !in 1..totalPages) return null
         val from = (pageNumber - 1) * REPLIES_PER_PAGE
         val end = from + minOf(REPLIES_PER_PAGE, ordered.size - from)
-        return Window(ordered.subList(from, end), mode, scope.ascending.isNotEmpty(), ordered.size, pageNumber, totalPages)
+        return Window(ordered.subList(from, end), mode, hasHot, ordered.size, pageNumber, totalPages)
     }
 
     private class Scope(replies: List<Reply>, hotOrders: List<HotOrder>) {
@@ -655,8 +659,8 @@ internal class NativeOfflineReaderOrder(
         val hot: List<Long> = ranked.toHashSet().let { rankedIds -> ranked + ascending.filterNot(rankedIds::contains) }
     }
 
-    private companion object {
+    companion object {
         const val REPLIES_PER_PAGE = 24
-        fun Int.withUnknownLast() = if (this > 0) this else Int.MAX_VALUE
+        private fun Int.withUnknownLast() = if (this > 0) this else Int.MAX_VALUE
     }
 }

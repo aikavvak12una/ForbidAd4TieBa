@@ -218,10 +218,11 @@ internal class NativeOfflineArchiveRepository(
                 val reply = mergePost(requireNotNull(row.portable), row.subpostId, row.parentPostId) ?: return@mapNotNull null
                 row.copy(createdAt = reply.createdAt, authorId = reply.authorId, portable = NativeOfflinePortableArchive.encodePost(reply))
             }
+            val savedAuthors = database.readPortableAuthors(stamp, batch.users.mapTo(HashSet()) { it.userId })
             val authors = batch.users.mapNotNull { row ->
                 require(row.proto.isEmpty())
                 val incoming = requireNotNull(NativeOfflinePortableArchive.decodeAuthor(requireNotNull(row.portable), row.userId))
-                val saved = database.readStoredAuthor(stamp, row.userId)?.let { NativeOfflinePortableArchive.decodeAuthor(it, row.userId) }
+                val saved = savedAuthors[row.userId]
                 val merged = if (importing && saved != null) NativeOfflinePortableArchive.mergeAuthor(saved, incoming)
                     else NativeOfflinePortableArchive.mergeAuthor(incoming, saved)
                 if (merged == saved) null else row.copy(portable = NativeOfflinePortableArchive.encodeAuthor(merged))
@@ -236,6 +237,8 @@ internal class NativeOfflineArchiveRepository(
             } else header
             val linkedMedia = if (generationId != null && batch.threadMediaKeys.isNotEmpty()) database.readLinkedMediaKeys(generationId, batch.threadMediaKeys) else emptySet()
             val linkedAvatars = if (generationId != null && batch.threadAvatarKeys.isNotEmpty()) database.readLinkedAvatarKeys(generationId, batch.threadAvatarKeys) else emptySet()
+            val userIds = (batch.threadUserIds + batch.users.map { it.userId }).distinct()
+            val linkedUsers = if (generationId != null && userIds.isNotEmpty()) database.readLinkedUserIds(generationId, userIds) else emptySet()
             val hotPages = batch.hotPages.filterNot { it.onlyAuthor in existingScopes }.let { pages ->
                 if (exists && pages.size == 1 && !NativeOfflineArchiveHotOrder.changes(database.readHotOrders(key), pages.single())) emptyList() else pages
             }
@@ -267,8 +270,7 @@ internal class NativeOfflineArchiveRepository(
                 threadHeader = importedHeader,
                 defaultSortType = batch.defaultSortType.takeUnless { importing && exists || it == existingThread?.defaultSortType },
                 posts = posts, subposts = replies, users = authors,
-                threadUserIds = (batch.threadUserIds + batch.users.map { it.userId }).distinct()
-                    .filterNot { generationId != null && database.isThreadUserLinked(generationId, it) },
+                threadUserIds = userIds.filterNot(linkedUsers::contains),
                 hotPages = hotPages,
                 subfloorHotPages = subfloorHotPages,
                 media = batch.media.filterNot { incoming -> database.readMedia(incoming.key)?.let { it.mergedWith(incoming) == it } == true },
@@ -326,17 +328,25 @@ internal class NativeOfflineArchiveRepository(
         return existingFile(dir, record.relPath) != null
     }
 
-    fun stageImportedImage(accountId: String, key: String, inline: File?, gallery: File?, original: File?): NativeOfflineArchiveDb.MediaRecord {
+    fun stageImportedImage(accountId: String, key: String, inline: File?, gallery: File?, original: File?, newFiles: MutableList<File>? = null): NativeOfflineArchiveDb.MediaRecord {
         validateHashKey(key)
         val dir = archiveDir()
         val existing = db(accountId).readMedia(key)?.let { resolveMedia(dir, it) }
         val prepared = listOfNotNull(existing?.file, existing?.preview, existing?.gallery).distinct().toMutableList()
         fun install(source: File?, stage: PhotoBlob): File? {
             if (source == null) return null
+            val base = imageBaseFile(dir, key, stage)
+            val target = importedTarget(base, source)
+            // A retiring save may have written this stage without committing its record yet.
+            existingFile(dir, relativePath(dir, target))?.let { prepared += it; return it }
+            val existed = target.exists()
             return checkNotNull(NativeOfflineTrialImageFiles.copyWithExtension(
-                source.inputStream(), imageBaseFile(dir, key, stage), NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES,
+                source.inputStream(), base, NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES,
                 Long.MAX_VALUE, stagingDirectory(dir), prepared,
-            )).first.also { prepared += it }
+            )).first.also {
+                prepared += it
+                if (!existed && it == target) newFiles?.add(it)
+            }
         }
         val existingInline = existing?.preview ?: existing?.file?.takeIf { !existing.original && it != existing.gallery }
         val localInline = existingInline ?: install(inline, if (existing?.original == true) PhotoBlob.PREVIEW else PhotoBlob.DISPLAY)
@@ -349,6 +359,37 @@ internal class NativeOfflineArchiveRepository(
             preview?.let { relativePath(dir, it) }, primary.length(), preview?.length() ?: 0,
             localGallery?.let { relativePath(dir, it) }, localGallery?.length() ?: 0,
         )
+    }
+
+    fun stageImportedAvatar(accountId: String, key: String, source: File, newFiles: MutableList<File>): NativeOfflineArchiveDb.AvatarRecord {
+        validateHashKey(key)
+        db(accountId).readAvatar(key)?.takeIf { hasAvatarFile(accountId, it) }?.let { return it }
+        val dir = archiveDir()
+        val base = avatarBaseFile(dir, key)
+        val target = importedTarget(base, source)
+        val existed = target.exists()
+        val file = existingFile(dir, relativePath(dir, target)) ?: checkNotNull(NativeOfflineTrialImageFiles.copyWithExtension(
+            source.inputStream(), base, NativeOfflineArchiveMedia.MAX_SINGLE_AVATAR_BYTES, Long.MAX_VALUE, stagingDirectory(dir),
+        )).first.also { if (!existed) newFiles += it }
+        return NativeOfflineArchiveDb.AvatarRecord(key, relativePath(dir, file), file.length())
+    }
+
+    private fun importedTarget(base: File, source: File): File {
+        val header = ByteArray(16)
+        val size = source.inputStream().use { it.read(header) }
+        val extension = checkNotNull(NativeOfflineTrialImageFiles.detectExtension(header, size, source.length()))
+        return File("${base.path}.$extension")
+    }
+
+    /** Import and save stages run on the same ordered worker. Only this import's new paths are eligible. */
+    fun discardImportedFiles(accountId: String, files: List<File>, mediaKeys: List<String>, avatarKeys: List<String>) {
+        if (files.isEmpty()) return
+        val database = db(accountId)
+        val referenced = HashSet<String>()
+        mediaKeys.forEach { key -> database.readMedia(key)?.let { referenced += listOfNotNull(it.relPath, it.previewRelPath, it.galleryRelPath) } }
+        avatarKeys.forEach { key -> database.readAvatar(key)?.let { referenced += it.relPath } }
+        val dir = archiveDir()
+        deleteOrphanFiles(dir, files.map { relativePath(dir, it) }.filter { it !in referenced })
     }
 
     fun storeImageFromStream(
@@ -462,16 +503,24 @@ internal class NativeOfflineArchiveRepository(
         deadlineNanos: Long,
         maxBytes: Long = NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES,
     ): Pair<String, Long>? {
-        validateIdentifier(accountId)
-        validateHashKey(key)
-        val dir = archiveDir()
-        val base = imageBaseFile(dir, key, PhotoBlob.PREVIEW)
-        val written = NativeOfflineTrialImageFiles.copyWithExtension(
-            stream, base, maxBytes, deadlineNanos, stagingDirectory(dir), galleryAndPrimary(accountId, dir, key),
-        ) ?: return null
-        val size = written.first.length()
-        if (size <= 0L) return null
-        return relativePath(dir, written.first) to size
+        var copying = false
+        return try {
+            validateIdentifier(accountId)
+            validateHashKey(key)
+            val dir = archiveDir()
+            val base = imageBaseFile(dir, key, PhotoBlob.PREVIEW)
+            val staging = stagingDirectory(dir)
+            val reusable = galleryAndPrimary(accountId, dir, key)
+            copying = true
+            val written = NativeOfflineTrialImageFiles.copyWithExtension(
+                stream, base, maxBytes, deadlineNanos, staging, reusable,
+            ) ?: return null
+            val size = written.first.length()
+            if (size <= 0L) return null
+            relativePath(dir, written.first) to size
+        } finally {
+            if (!copying) runCatching { stream.close() }
+        }
     }
 
     fun storePreviewFromUrl(

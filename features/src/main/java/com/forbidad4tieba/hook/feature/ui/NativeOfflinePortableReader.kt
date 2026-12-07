@@ -361,7 +361,7 @@ internal object NativeOfflinePortableReader {
                     if (view === web && request.isForMainFrame && document.screen(path)?.kind == ReaderScreenKind.SUBFLOOR) {
                         subfloors?.dismiss()
                         subfloors = NativeOfflineReaderSubfloors(activity, surfaces, document, worker, night,
-                            ::isActive, ::configureWeb) { subfloors = null }.also { it.show(path) }
+                            ::isActive, ::configureWeb) { subfloors = null }.also { it.show(path, request.url.encodedFragment) }
                         return true
                     }
                     return !request.isForMainFrame || !document.acceptsPage(path) && path !in document.images

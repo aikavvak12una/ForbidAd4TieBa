@@ -123,12 +123,12 @@ internal class NativeOfflineReaderSubfloors(
         }
     }
 
-    fun show(path: String) {
+    fun show(path: String, fragment: String?) {
         container.addView(overlay, FrameLayout.LayoutParams(-1, -1))
         update(path)
         sheet.translationY = container.height.toFloat()
         sheet.animate().translationY(0f).setDuration(200).start()
-        web.loadUrl("https://appassets.androidplatform.net$path")
+        web.loadUrl("https://appassets.androidplatform.net$path" + fragment?.let { "#$it" }.orEmpty())
     }
 
     fun update(path: String) {
