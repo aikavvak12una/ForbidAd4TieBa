@@ -42,11 +42,16 @@ compile.log
 *.keystore
 *.p12
 *.key
+*.pem
+.env
+.env.*
+.dev.vars
 
 # Custom/Temporary files
 out.txt
 files.txt
 docs/
+logs/
 
 # Workspace-local (fork dev)
 AGENTS.md
@@ -55,5 +60,7 @@ target_app/
 local_docs/
 .mcp.json
 CLAUDE.md
+.claude/
 .codex/
 .codegraph/
+.wrangler/

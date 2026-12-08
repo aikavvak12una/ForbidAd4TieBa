@@ -1,0 +1,259 @@
+name: Release Signed APK
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - app/build.gradle.kts
+  workflow_dispatch:
+    inputs:
+      create_release:
+        description: Create or update GitHub Release
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  detect-version-change:
+    runs-on: ubuntu-latest
+    outputs:
+      should_release: ${{ steps.check.outputs.should_release }}
+      version_code: ${{ steps.check.outputs.version_code }}
+      version_name: ${{ steps.check.outputs.version_name }}
+      release_tag: ${{ steps.check.outputs.release_tag }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Check versionCode / versionName change
+        id: check
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          AFTER_SHA: ${{ github.sha }}
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+
+          def read_file_at(ref: str) -> str:
+              return subprocess.check_output(
+                  ["git", "show", f"{ref}:app/build.gradle.kts"],
+                  text=True,
+                  encoding="utf-8",
+              )
+
+          def extract_versions(content: str):
+              m_code = re.search(r'\bval\s+moduleVersionCode\s*=\s*(\d+)', content)
+              if not m_code:
+                  m_code = re.search(r'\bversionCode\s*=\s*(\d+)', content)
+              m_name = re.search(r'\bversionName\s*=\s*"([^"]+)"', content)
+              if not m_code or not m_name:
+                  raise SystemExit("Failed to parse versionCode/versionName from app/build.gradle.kts")
+              return m_code.group(1), m_name.group(1)
+
+          after_code, after_name = extract_versions(read_file_at(os.environ["AFTER_SHA"]))
+          event_name = os.environ["EVENT_NAME"]
+          before_sha = os.environ.get("BEFORE_SHA", "")
+
+          if event_name == "workflow_dispatch":
+              should_release = True
+              print(f"Manual dispatch: versionName={after_name}, versionCode={after_code}")
+          elif not before_sha or set(before_sha) == {"0"}:
+              should_release = False
+              print("Initial branch push without before SHA; skipping automatic release.")
+          else:
+              try:
+                  before_code, before_name = extract_versions(read_file_at(before_sha))
+              except subprocess.CalledProcessError:
+                  before_code, before_name = None, None
+              changed = (before_code != after_code) or (before_name != after_name)
+              should_release = changed
+              print(
+                  f"Version check: before=({before_name}, {before_code}) "
+                  f"-> after=({after_name}, {after_code}), changed={changed}"
+              )
+
+          release_tag = f"{after_code}-{after_name}"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"should_release={'true' if should_release else 'false'}\n")
+              out.write(f"version_code={after_code}\n")
+              out.write(f"version_name={after_name}\n")
+              out.write(f"release_tag={release_tag}\n")
+          PY
+
+  build-and-release:
+    needs: detect-version-change
+    if: needs.detect-version-change.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Verify signing secrets are configured
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          missing=()
+          [ -z "$RELEASE_KEYSTORE_BASE64" ] && missing+=("RELEASE_KEYSTORE_BASE64")
+          [ -z "$RELEASE_STORE_PASSWORD" ] && missing+=("RELEASE_STORE_PASSWORD")
+          [ -z "$RELEASE_KEY_ALIAS" ] && missing+=("RELEASE_KEY_ALIAS")
+          [ -z "$RELEASE_KEY_PASSWORD" ] && missing+=("RELEASE_KEY_PASSWORD")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Missing required GitHub Secrets for signed Release APK: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Decode release keystore
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/release.keystore"
+          chmod 600 "$RUNNER_TEMP/release.keystore"
+
+      - name: Accept Android SDK licenses
+        run: |
+          if [ -n "$ANDROID_HOME" ] && [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+
+      - name: Verify and build signed Release APK
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew verify \
+            "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8" \
+            "-PRELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore" \
+            "-PRELEASE_STORE_PASSWORD=$RELEASE_STORE_PASSWORD" \
+            "-PRELEASE_KEY_ALIAS=$RELEASE_KEY_ALIAS" \
+            "-PRELEASE_KEY_PASSWORD=$RELEASE_KEY_PASSWORD"
+
+      - name: Clean up decoded keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.keystore"
+
+      - name: Verify APK signature and compute SHA-256
+        id: artifact
+        env:
+          VERSION_NAME: ${{ needs.detect-version-change.outputs.version_name }}
+        run: |
+          APK_PATH="app/build/outputs/apk/release/FA4TB_${VERSION_NAME}_arm64-v8a.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "::error::Expected APK not found: $APK_PATH"
+            ls -la app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          APKSIGNER="$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner not found in Android SDK build-tools"
+            exit 1
+          fi
+          "$APKSIGNER" verify --print-certs "$APK_PATH"
+          SHA_PATH="${APK_PATH}.sha256"
+          (cd "$(dirname "$APK_PATH")" && sha256sum "$(basename "$APK_PATH")") > "$SHA_PATH"
+          cat "$SHA_PATH"
+          {
+            echo "apk_path=$APK_PATH"
+            echo "sha_path=$SHA_PATH"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: FA4TB-${{ needs.detect-version-change.outputs.version_name }}-c${{ needs.detect-version-change.outputs.version_code }}
+          path: |
+            ${{ steps.artifact.outputs.apk_path }}
+            ${{ steps.artifact.outputs.sha_path }}
+          retention-days: 30
+
+      - name: Extract release notes from manifest.json if present
+        id: notes
+        env:
+          VERSION_CODE: ${{ needs.detect-version-change.outputs.version_code }}
+          VERSION_NAME: ${{ needs.detect-version-change.outputs.version_name }}
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, pathlib
+
+          notes_file = pathlib.Path(os.environ["RUNNER_TEMP"]) / "release-notes.md"
+          target_code = int(os.environ["VERSION_CODE"])
+          target_name = os.environ["VERSION_NAME"]
+          lines = []
+
+          manifest_path = pathlib.Path("manifest.json")
+          if manifest_path.is_file():
+              try:
+                  envelope = json.loads(manifest_path.read_text(encoding="utf-8"))
+                  payload = json.loads(base64.b64decode(envelope["payloadBase64"]).decode("utf-8"))
+                  releases = payload.get("update", {}).get("releases", [])
+                  for rel in releases:
+                      if rel.get("versionCode") == target_code:
+                          date = rel.get("date", "")
+                          header = f"## v{target_name} ({target_code})" + (f" - {date}" if date else "")
+                          lines.append(header)
+                          for note in rel.get("notes", []):
+                              lines.append(f"- {note}")
+                          break
+              except Exception as exc:
+                  print(f"Skipping manifest notes extraction: {exc}")
+
+          if lines:
+              notes_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+              has_notes = "true"
+          else:
+              has_notes = "false"
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write(f"has_notes={has_notes}\n")
+              out.write(f"notes_file={notes_file}\n")
+          PY
+
+      - name: Create or update GitHub Release
+        if: github.event_name != 'workflow_dispatch' || inputs.create_release == true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.detect-version-change.outputs.release_tag }}
+          VERSION_NAME: ${{ needs.detect-version-change.outputs.version_name }}
+          VERSION_CODE: ${{ needs.detect-version-change.outputs.version_code }}
+          APK_PATH: ${{ steps.artifact.outputs.apk_path }}
+          SHA_PATH: ${{ steps.artifact.outputs.sha_path }}
+          HAS_NOTES: ${{ steps.notes.outputs.has_notes }}
+          NOTES_FILE: ${{ steps.notes.outputs.notes_file }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK_PATH" "$SHA_PATH" --clobber
+          else
+            if [ "$HAS_NOTES" = "true" ]; then
+              gh release create "$TAG" "$APK_PATH" "$SHA_PATH" \
+                --title "v${VERSION_NAME} (${VERSION_CODE})" \
+                --notes-file "$NOTES_FILE"
+            else
+              gh release create "$TAG" "$APK_PATH" "$SHA_PATH" \
+                --title "v${VERSION_NAME} (${VERSION_CODE})" \
+                --generate-notes
+            fi
+          fi

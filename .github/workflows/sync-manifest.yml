@@ -1,0 +1,76 @@
+name: Sync Signed Manifest
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - manifest.json
+  workflow_dispatch:
+
+concurrency:
+  group: sync-manifest
+  cancel-in-progress: false
+
+jobs:
+  verify-manifest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify ECDSA signature against app public key
+        run: |
+          python3 - <<'PY'
+          import base64, datetime, json, os, pathlib, re
+
+          verifier = pathlib.Path(
+              "features/src/main/java/com/forbidad4tieba/hook/ui/about/ManifestSignatureVerifier.kt"
+          ).read_text(encoding="utf-8")
+          m = re.search(r'DEFAULT_PUBLIC_KEY_BASE64\s*=\s*"([^"]+)"', verifier)
+          if not m:
+              raise SystemExit("Failed to extract DEFAULT_PUBLIC_KEY_BASE64")
+          pub_path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "manifest-public.txt"
+          pub_path.write_text(m.group(1) + "\n", encoding="utf-8")
+
+          envelope = json.loads(pathlib.Path("manifest.json").read_text(encoding="utf-8"))
+          payload = json.loads(base64.b64decode(envelope["payloadBase64"]).decode("utf-8"))
+          rev = int(payload.get("revision", 0))
+          if payload.get("schema") != 2 or not (2020010101 <= rev <= 2099123199):
+              raise SystemExit(f"Invalid manifest schema/revision: {payload.get('schema')}/{rev}")
+          year, rem = divmod(rev, 1_000_000)
+          month, rem = divmod(rem, 10_000)
+          day, seq = divmod(rem, 100)
+          if not (1 <= seq <= 99):
+              raise SystemExit(f"Invalid revision sequence (expected 01..99): {rev}")
+          datetime.date(year, month, day)
+          print(f"Manifest payload schema=2 dateRevision={rev}")
+          PY
+          java scripts/SignManifest.java verify "$RUNNER_TEMP/manifest-public.txt" manifest.json
+
+  purge-jsdelivr:
+    needs: verify-manifest
+    runs-on: ubuntu-latest
+    steps:
+      - name: Purge jsDelivr cache for manifest.json
+        env:
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+
+          repo = os.environ["REPO"]
+          branch = os.environ["BRANCH"]
+          purge_url = f"https://purge.jsdelivr.net/gh/{repo}@{branch}/manifest.json"
+          req = urllib.request.Request(purge_url, headers={"User-Agent": "TBHook-CI-Purge/1"})
+          with urllib.request.urlopen(req, timeout=20) as resp:
+              body = resp.read().decode("utf-8", "replace")
+              print(f"jsDelivr purge status={resp.status} url={purge_url} body={body}")
+          PY

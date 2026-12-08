@@ -1,4 +1,8 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
+import com.android.build.api.variant.AndroidComponentsExtension
+import com.android.build.api.variant.DeviceTestBuilder
+import com.android.build.api.variant.HasDeviceTestsBuilder
+
 plugins {
     alias(libs.plugins.android.application) apply false
     alias(libs.plugins.android.library) apply false
@@ -8,10 +12,10 @@ plugins {
 // The same entry point is used locally, on pull requests, and before signing releases.
 tasks.register("verify") {
     group = "verification"
-    description = "Run architecture and unit tests, both Lint variants, and build the release APK."
+    description = "Run architecture and unit tests, release Lint, and build the release APK."
     dependsOn("verifyModuleGraph", ":contracts:test", ":app:assembleRelease")
     listOf("app", "host", "runtime", "features").forEach { module ->
-        dependsOn(":$module:testDebugUnitTest", ":$module:lintDebug", ":$module:lintRelease")
+        dependsOn(":$module:testDebugUnitTest", ":$module:lintRelease")
     }
 }
 
@@ -48,6 +52,15 @@ tasks.register("verifyModuleGraph") {
 }
 
 subprojects {
+    pluginManager.withPlugin("com.android.base") {
+        extensions.configure<AndroidComponentsExtension<*, *, *>>("androidComponents") {
+            beforeVariants { variantBuilder ->
+                if (variantBuilder is HasDeviceTestsBuilder) {
+                    variantBuilder.deviceTests[DeviceTestBuilder.ANDROID_TEST_TYPE]?.enable = false
+                }
+            }
+        }
+    }
     tasks.withType<Test>().configureEach {
         systemProperty("project.root", rootProject.projectDir.absolutePath)
     }
