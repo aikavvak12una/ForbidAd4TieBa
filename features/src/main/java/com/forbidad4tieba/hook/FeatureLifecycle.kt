@@ -216,9 +216,6 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             XposedCompat.log("[MainHook] > ConfigManager initialized, app=${app.packageName}")
             if (isMainProcess) {
                 ModuleForegroundActivityTracker.register(app)
-                runStartupTask("apply cached runtime controls") {
-                    AboutInfoManager.applyCachedRuntimeControlsIfNeeded(app)
-                }
                 if (startupSettings.isDetailedLoggingEnabled) {
                     runStartupTask("log Titan startup") {
                         logTitanStartupIfNeeded(app, cl)

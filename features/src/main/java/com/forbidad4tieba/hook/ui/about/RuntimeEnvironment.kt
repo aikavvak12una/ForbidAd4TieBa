@@ -4,12 +4,10 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
-import android.util.Base64
 import com.forbidad4tieba.hook.core.XposedCompat
 import io.github.libxposed.api.XposedInterface
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
 import java.util.Locale
 import java.util.zip.ZipFile
 
@@ -23,7 +21,6 @@ internal data class RuntimeEnvironment(
     val xposedFrameworkVersionCode: String,
     val xposedFrameworkProperties: String,
     val xposedFrameworkCapabilities: List<String>,
-    val environmentRatingLevel: Int,
     val runtimeKind: String,
     val patchMode: String,
 ) {
@@ -38,7 +35,6 @@ internal data class RuntimeEnvironment(
             .put("xposedFrameworkVersionCode", xposedFrameworkVersionCode)
             .put("xposedFrameworkProperties", xposedFrameworkProperties)
             .put("xposedFrameworkCapabilities", JSONArray(xposedFrameworkCapabilities))
-            .put("environmentRatingLevel", environmentRatingLevel)
             .put("runtimeKind", runtimeKind)
             .put("patchMode", patchMode)
     }
@@ -70,13 +66,7 @@ internal object RuntimeEnvironmentProvider {
         val module = XposedCompat.module
         val frameworkProperties = runCatching { module?.frameworkProperties }.getOrNull()
         val frameworkName = runCatching { module?.frameworkName }.getOrNull().orUnknown()
-        val moduleInfo = runCatching { module?.moduleApplicationInfo }.getOrNull()
-        val ratingEvidence = EnvironmentRatingEvidence(
-            modulePackageName = moduleInfo?.packageName,
-            moduleApk = moduleInfo?.sourceDir?.let(::File),
-            hostCacheDir = runCatching { context.cacheDir }.getOrNull(),
-        )
-        val patchMode = collectPatchMode(context, ratingEvidence)
+        val patchMode = collectPatchMode(context, frameworkProperties)
 
         return RuntimeEnvironment(
             tiebaVersionName = collectTiebaVersionName(context),
@@ -88,7 +78,6 @@ internal object RuntimeEnvironmentProvider {
             xposedFrameworkVersionCode = runCatching { module?.frameworkVersionCode }.getOrNull()?.toString().orUnknown(),
             xposedFrameworkProperties = frameworkProperties?.toString().orUnknown(),
             xposedFrameworkCapabilities = formatFrameworkCapabilities(frameworkProperties),
-            environmentRatingLevel = ratingEvidence.level(frameworkProperties),
             runtimeKind = classifyRuntimeKind(frameworkName),
             patchMode = patchMode,
         )
@@ -138,8 +127,11 @@ internal object RuntimeEnvironmentProvider {
         }
     }
 
-    private fun collectPatchMode(context: Context, ratingEvidence: EnvironmentRatingEvidence): String {
-        val detection = detectPatchMode(context, ratingEvidence)
+    private fun collectPatchMode(
+        context: Context,
+        frameworkProperties: Long?,
+    ): String {
+        val detection = detectPatchMode(context, frameworkProperties)
         return when {
             detection.embeddedModulesFound -> "integrated"
             detection.configFound && detection.sourceChecked -> "local"
@@ -148,30 +140,43 @@ internal object RuntimeEnvironmentProvider {
         }
     }
 
-    private fun detectPatchMode(context: Context, ratingEvidence: EnvironmentRatingEvidence): PatchModeDetection {
-        var configFound = findPatchConfigFromManifest(context, ratingEvidence) != null
+    private fun detectPatchMode(
+        context: Context,
+        frameworkProperties: Long?,
+    ): PatchModeDetection {
+        var configFound = hasPatchConfigInManifest(context)
         var embeddedModulesFound = false
         var sourceChecked = false
         var sourceLooksPatched = false
 
-        for (sourcePath in collectPackageSourcePaths(context)) {
-            val normalizedPath = sourcePath.replace('\\', '/').lowercase(Locale.ROOT)
-            if (normalizedPath.contains("/npatch/") || normalizedPath.contains("-npatched.apk")) {
-                sourceLooksPatched = true
-            }
-            val result = inspectPatchZipSource(sourcePath, ratingEvidence) ?: continue
-            sourceChecked = true
-            configFound = configFound || result.configFound
-            embeddedModulesFound = embeddedModulesFound || result.embeddedModulesFound
-            sourceLooksPatched = sourceLooksPatched || result.sourceLooksPatched
-        }
-
-        val assetResult = inspectPatchAssets(context, ratingEvidence)
+        val assetResult = inspectPatchAssets(context)
         if (assetResult != null) {
             sourceChecked = true
             configFound = configFound || assetResult.configFound
             embeddedModulesFound = embeddedModulesFound || assetResult.embeddedModulesFound
             sourceLooksPatched = sourceLooksPatched || assetResult.sourceLooksPatched
+        }
+
+        val sourcePaths = collectPackageSourcePaths(context)
+        for (sourcePath in sourcePaths) {
+            val normalizedPath = sourcePath.replace('\\', '/').lowercase(Locale.ROOT)
+            if (normalizedPath.contains("/npatch/") || normalizedPath.contains("-npatched.apk")) {
+                sourceLooksPatched = true
+            }
+        }
+
+        // In system-privileged frameworks (e.g., standard Root LSPosed), skip enumerating the full
+        // host APK zip when neither manifest metadata, assets nor source paths show patch markers.
+        val isSystemFramework =
+            frameworkProperties != null && (frameworkProperties and XposedInterface.PROP_CAP_SYSTEM) != 0L
+        if (!isSystemFramework || configFound || embeddedModulesFound || sourceLooksPatched) {
+            for (sourcePath in sourcePaths) {
+                val result = inspectPatchZipSource(sourcePath) ?: continue
+                sourceChecked = true
+                configFound = configFound || result.configFound
+                embeddedModulesFound = embeddedModulesFound || result.embeddedModulesFound
+                sourceLooksPatched = sourceLooksPatched || result.sourceLooksPatched
+            }
         }
 
         return PatchModeDetection(
@@ -212,32 +217,21 @@ internal object RuntimeEnvironmentProvider {
         }.getOrNull()
     }
 
-    private fun findPatchConfigFromManifest(context: Context, ratingEvidence: EnvironmentRatingEvidence): JSONObject? {
+    private fun hasPatchConfigInManifest(context: Context): Boolean {
         val appInfos = listOfNotNull(
             context.applicationInfo,
             getApplicationInfoCompat(context),
         )
-        var firstConfig: JSONObject? = null
         for (appInfo in appInfos) {
             val metadata = appInfo.metaData ?: continue
             if (!metadata.containsKey(PATCH_MANIFEST_META_KEY)) continue
             val encoded = runCatching { metadata.getString(PATCH_MANIFEST_META_KEY) }.getOrNull()
-            val config = encoded?.takeIf { it.isNotBlank() }?.let(::decodePatchConfig)
-            ratingEvidence.observeConfig(config)
-            if (firstConfig == null) firstConfig = config
+            if (!encoded.isNullOrBlank()) return true
         }
-        return firstConfig
+        return false
     }
 
-    private fun decodePatchConfig(encoded: String): JSONObject? {
-        return runCatching {
-            require(encoded.length <= EnvironmentRatingEvidence.MAX_CONFIG_BYTES * 2)
-            val decoded = Base64.decode(encoded, Base64.DEFAULT)
-            JSONObject(String(decoded, Charsets.UTF_8))
-        }.getOrNull()
-    }
-
-    private fun inspectPatchZipSource(sourcePath: String, ratingEvidence: EnvironmentRatingEvidence): PatchModeDetection? {
+    private fun inspectPatchZipSource(sourcePath: String): PatchModeDetection? {
         return runCatching {
             ZipFile(sourcePath).use { zip ->
                 var embeddedModulesFound = false
@@ -252,16 +246,7 @@ internal object RuntimeEnvironmentProvider {
                         break
                     }
                 }
-                val configEntry = zip.getEntry(PATCH_CONFIG_ASSET_PATH)
-                val configFound = configEntry != null
-                if (configEntry != null) {
-                    try {
-                        zip.getInputStream(configEntry).use(ratingEvidence::observeConfigStream)
-                    } catch (_: Exception) {
-                        ratingEvidence.observeConfig(null)
-                    }
-                }
-                if (configFound || embeddedModulesFound) ratingEvidence.observePatchedArchive(zip)
+                val configFound = zip.getEntry(PATCH_CONFIG_ASSET_PATH) != null
                 PatchModeDetection(
                     configFound = configFound,
                     embeddedModulesFound = embeddedModulesFound,
@@ -272,17 +257,13 @@ internal object RuntimeEnvironmentProvider {
         }.getOrNull()
     }
 
-    private fun inspectPatchAssets(context: Context, ratingEvidence: EnvironmentRatingEvidence): PatchModeDetection? {
+    private fun inspectPatchAssets(context: Context): PatchModeDetection? {
         return runCatching {
             val configFound = runCatching {
-                context.assets.open("npatch/config.json").use(ratingEvidence::observeConfigStream)
-                true
+                context.assets.open("npatch/config.json").use { true }
             }.getOrDefault(false)
             val embeddedModuleNames = runCatching { context.assets.list("npatch/modules") }.getOrNull()
             val embeddedModulesFound = embeddedModuleNames?.any { it.endsWith(".apk", ignoreCase = true) } == true
-            if ((configFound || embeddedModulesFound) && embeddedModuleNames != null) {
-                ratingEvidence.observePatchedAssetModules(embeddedModuleNames)
-            }
             if (!configFound && !embeddedModulesFound) {
                 null
             } else {

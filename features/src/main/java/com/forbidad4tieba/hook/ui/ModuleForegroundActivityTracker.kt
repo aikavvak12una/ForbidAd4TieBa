@@ -5,11 +5,13 @@ import android.app.Application
 import android.os.Bundle
 import com.forbidad4tieba.hook.core.Constants
 import java.lang.ref.WeakReference
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal object ModuleForegroundActivityTracker {
     private val registered = AtomicBoolean(false)
     @Volatile private var resumedActivityRef: WeakReference<Activity>? = null
+    private val resumeListeners = CopyOnWriteArrayList<(Activity) -> Unit>()
 
     fun register(app: Application) {
         if (!registered.compareAndSet(false, true)) return
@@ -21,6 +23,9 @@ internal object ModuleForegroundActivityTracker {
             override fun onActivityResumed(activity: Activity) {
                 if (isTargetActivity(activity)) {
                     resumedActivityRef = WeakReference(activity)
+                    for (listener in resumeListeners) {
+                        listener(activity)
+                    }
                 }
             }
 
@@ -36,6 +41,14 @@ internal object ModuleForegroundActivityTracker {
                 clearIfCurrent(activity)
             }
         })
+    }
+
+    fun addResumeListener(listener: (Activity) -> Unit) {
+        resumeListeners.addIfAbsent(listener)
+    }
+
+    fun removeResumeListener(listener: (Activity) -> Unit) {
+        resumeListeners.remove(listener)
     }
 
     fun currentActivity(): Activity? {

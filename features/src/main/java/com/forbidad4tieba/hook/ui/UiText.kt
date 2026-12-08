@@ -486,6 +486,34 @@ object UiText {
         const val BUTTON_OK = "确认"
         const val BUTTON_CANCEL = "取消"
         const val REMOTE_DIALOG_NEVER_SHOW_AGAIN = "不再提示"
+        const val CHECK_UPDATE = "检查更新"
+        const val CHECK_UPDATE_DESC = "立即检查模块新版本"
+        const val CHECK_UPDATE_CHECKING = "正在检查更新..."
+        const val CHECK_UPDATE_FAILED = "检查更新失败，请稍后重试"
+        const val UPDATE_DIALOG_TITLE = "发现新版本"
+        const val UPDATE_BUTTON_IGNORE_VERSION = "忽略该版本"
+        const val UPDATE_BUTTON_DOWNLOAD = "跳转下载"
+        const val UPDATE_OLDER_RELEASES_HINT = "更早版本的更新日志请前往发布页查看"
+        const val UPDATE_NO_NOTES_HINT = "请前往发布页查看本次更新详情"
+        fun checkUpdateUpToDate(versionName: String, versionCode: Int): String =
+            "当前已是最新版本：$versionName ($versionCode)"
+        fun updateVersionSummary(
+            currentVersionName: String,
+            currentVersionCode: Int,
+            latestVersionName: String,
+            latestVersionCode: Int,
+            skippedVersionCount: Int,
+        ): String {
+            val base = "当前 $currentVersionName ($currentVersionCode) → 最新 $latestVersionName ($latestVersionCode)"
+            return if (skippedVersionCount > 1) "$base（跨越 $skippedVersionCount 个版本）" else base
+        }
+        fun updateReleaseHeading(versionName: String, versionCode: Int, date: String?): String {
+            return if (date.isNullOrBlank()) {
+                "v$versionName ($versionCode)"
+            } else {
+                "v$versionName ($versionCode) · $date"
+            }
+        }
         const val BUTTON_RESTART = "重启"
         const val BUTTON_COPY_SCAN_LOG = "复制日志"
         const val DIALOG_SCAN_TITLE = "反混淆扫描"

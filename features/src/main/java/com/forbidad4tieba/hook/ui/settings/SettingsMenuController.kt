@@ -263,6 +263,7 @@ internal object SettingsMenuController {
                     null,
                 ),
                 AboutItem(UiText.Settings.AUTHOR, UiText.Settings.AUTHOR_NAME, "https://github.com/aikavvak12una/ForbidAd4TieBa"),
+                AboutItem(UiText.Settings.CHECK_UPDATE, UiText.Settings.CHECK_UPDATE_DESC, null),
             )
             val aboutItemsContainer = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -276,33 +277,41 @@ internal object SettingsMenuController {
                 aboutItemsContainer.removeAllViews()
                 val aboutItems = defaultAboutItems + remoteAboutItems
                 for (aboutItem in aboutItems) {
-                    val onAboutClick = if (aboutItem.title == UiText.Settings.VERSION) {
-                        if (restrictedFeaturesUnlocked) {
-                            { showRuntimeEnvironmentDialog(context) }
-                        } else {
-                            versionClick@{
-                                if (RemoteEnvironmentState.isRestrictedFeatureUnlockBlocked(context)) {
-                                    Toast.makeText(
-                                        context,
-                                        UiText.Settings.RESTRICTED_FEATURE_UNSUPPORTED_ENVIRONMENT,
-                                        Toast.LENGTH_SHORT
-                                    ).show()
-                                    return@versionClick
-                                }
-                                versionTapCount += 1
-                                if (versionTapCount >= RESTRICTED_FEATURE_UNLOCK_TAP_COUNT) {
-                                    versionTapCount = 0
-                                    showRestrictedFeatureWarningDialog(context) {
-                                        settingsDialog?.dismiss()
-                                        Handler(Looper.getMainLooper()).post {
-                                            showModuleSettingsDialog(context, classLoader)
+                    val onAboutClick: (() -> Unit)? = when (aboutItem.title) {
+                        UiText.Settings.VERSION -> {
+                            if (restrictedFeaturesUnlocked) {
+                                { showRuntimeEnvironmentDialog(context) }
+                            } else {
+                                versionClick@{
+                                    if (RemoteEnvironmentState.isRestrictedFeatureUnlockBlocked(context)) {
+                                        Toast.makeText(
+                                            context,
+                                            UiText.Settings.RESTRICTED_FEATURE_UNSUPPORTED_ENVIRONMENT,
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                        return@versionClick
+                                    }
+                                    versionTapCount += 1
+                                    if (versionTapCount >= RESTRICTED_FEATURE_UNLOCK_TAP_COUNT) {
+                                        versionTapCount = 0
+                                        showRestrictedFeatureWarningDialog(context) {
+                                            settingsDialog?.dismiss()
+                                            Handler(Looper.getMainLooper()).post {
+                                                showModuleSettingsDialog(context, classLoader)
+                                            }
                                         }
                                     }
                                 }
                             }
                         }
-                    } else {
-                        null
+                        UiText.Settings.CHECK_UPDATE -> {
+                            {
+                                AboutInfoManager.checkForUpdateManually(context) { updatedItems ->
+                                    renderAboutItems(updatedItems)
+                                }
+                            }
+                        }
+                        else -> null
                     }
                     aboutItemsContainer.addView(
                         createAboutItem(
@@ -318,7 +327,7 @@ internal object SettingsMenuController {
                 }
             }
 
-            renderAboutItems(AboutInfoManager.loadCachedItemsForSettings())
+            renderAboutItems(AboutInfoManager.loadCachedItemsForSettings(context))
 
             root.addView(aboutContainer)
             val blockCountStats = BlockCountStats.snapshot(context)

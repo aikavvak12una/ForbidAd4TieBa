@@ -1,10 +1,9 @@
 package com.forbidad4tieba.hook.ui.about
 
 import android.content.Context
-import com.forbidad4tieba.hook.contracts.BuildIdentity
 import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.contracts.BuildIdentity
 import com.forbidad4tieba.hook.core.XposedCompat
-import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -12,8 +11,11 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Calendar
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.concurrent.thread
+
+internal enum class TelemetrySchedule {
+    ONCE_PER_DAY,
+    EVERY_COLD_START,
+}
 
 internal data class TelemetryConfig(
     val name: String,
@@ -21,23 +23,21 @@ internal data class TelemetryConfig(
     val method: String,
     val headers: Map<String, String>,
     val body: Any?,
-    val successOncePerDay: Boolean,
+    val schedule: TelemetrySchedule,
     val connectTimeoutMs: Int,
     val readTimeoutMs: Int,
-)
+) {
+    val successOncePerDay: Boolean
+        get() = schedule == TelemetrySchedule.ONCE_PER_DAY
+}
 
 internal object AboutTelemetry {
     private const val CONNECT_TIMEOUT_MS = 5000
     private const val READ_TIMEOUT_MS = 5000
+    private const val MIN_TIMEOUT_MS = 1000
+    private const val MAX_TIMEOUT_MS = 15000
     private const val KEY_TELEMETRY_LAST_SUCCESS_DATE = "about_telemetry_last_success_date"
     private const val TELEMETRY_ACCOUNT_ID_SALT = "forbidad4tieba.telemetry.account_id.v1"
-    private const val TELEMETRY_ACCOUNT_ID_FIRST_DELAY_MS = 5000L
-    private const val TELEMETRY_ACCOUNT_ID_RETRY_COUNT = 2
-    private const val TELEMETRY_ACCOUNT_ID_RETRY_DELAY_MS = 5000L
-    private val TELEMETRY_VARIABLE_PATTERN = Regex("""\$\{([A-Za-z0-9_]+)\}""")
-    private val telemetryAccountRetryRunning = AtomicBoolean(false)
-    private class PendingTelemetry(val configs: List<TelemetryConfig>, val environment: RuntimeEnvironment)
-    @Volatile private var pendingTelemetry: PendingTelemetry? = null
 
     private data class TelemetryVariables(
         val uuid: String,
@@ -58,7 +58,6 @@ internal object AboutTelemetry {
                 "xposedFrameworkVersionCode" -> environment.xposedFrameworkVersionCode
                 "xposedFrameworkProperties" -> environment.xposedFrameworkProperties
                 "xposedFrameworkCapabilities" -> environment.xposedFrameworkCapabilities.joinToString(",")
-                "environmentRatingLevel" -> environment.environmentRatingLevel.toString()
                 "runtimeKind" -> environment.runtimeKind
                 "patchMode" -> environment.patchMode
                 else -> null
@@ -72,6 +71,8 @@ internal object AboutTelemetry {
             }
         }
     }
+
+    private val TELEMETRY_VARIABLE_PATTERN = Regex("""\$\{([A-Za-z0-9_]+)\}""")
 
     fun parseConfig(root: JSONObject): List<TelemetryConfig> {
         val telemetry = root.opt("telemetry")
@@ -117,9 +118,9 @@ internal object AboutTelemetry {
                 request?.optString("method", "POST") ?: "POST",
             ).trim().ifEmpty { "POST" }
             val headers = parseTelemetryHeaders(
-                telemetry.optJSONObject("headers") ?: request?.optJSONObject("headers")
+                telemetry.optJSONObject("headers") ?: request?.optJSONObject("headers"),
             )
-            val successOncePerDay = parseTelemetrySuccessOncePerDay(telemetry)
+            val schedule = parseTelemetrySchedule(telemetry)
             val body = when {
                 telemetry.has("body") -> telemetry.opt("body")
                 request?.has("body") == true -> request.opt("body")
@@ -144,7 +145,7 @@ internal object AboutTelemetry {
                 method = method,
                 headers = headers,
                 body = body,
-                successOncePerDay = successOncePerDay,
+                schedule = schedule,
                 connectTimeoutMs = connectTimeoutMs,
                 readTimeoutMs = readTimeoutMs,
             )
@@ -154,11 +155,32 @@ internal object AboutTelemetry {
         }
     }
 
-    private fun parseTelemetrySuccessOncePerDay(telemetry: JSONObject): Boolean {
+    internal fun parseTelemetrySchedule(telemetry: JSONObject): TelemetrySchedule {
         return when (val schedule = telemetry.opt("schedule")) {
-            is Boolean -> schedule
-            is JSONObject -> schedule.optBoolean("successOncePerDay", true)
-            else -> telemetry.optBoolean("successOncePerDay", true)
+            is Boolean -> if (schedule) TelemetrySchedule.ONCE_PER_DAY else TelemetrySchedule.EVERY_COLD_START
+            is String -> parseScheduleMode(schedule) ?: TelemetrySchedule.ONCE_PER_DAY
+            is JSONObject -> {
+                val mode = schedule.optString("mode", "").trim()
+                parseScheduleMode(mode)
+                    ?: if (schedule.optBoolean("successOncePerDay", true)) {
+                        TelemetrySchedule.ONCE_PER_DAY
+                    } else {
+                        TelemetrySchedule.EVERY_COLD_START
+                    }
+            }
+            else -> if (telemetry.optBoolean("successOncePerDay", true)) {
+                TelemetrySchedule.ONCE_PER_DAY
+            } else {
+                TelemetrySchedule.EVERY_COLD_START
+            }
+        }
+    }
+
+    private fun parseScheduleMode(rawMode: String): TelemetrySchedule? {
+        return when (rawMode.trim().lowercase(Locale.ROOT)) {
+            "every_cold_start", "every_start", "cold_start", "always" -> TelemetrySchedule.EVERY_COLD_START
+            "once_per_day", "daily" -> TelemetrySchedule.ONCE_PER_DAY
+            else -> null
         }
     }
 
@@ -175,7 +197,7 @@ internal object AboutTelemetry {
             request?.has("timeoutMs") == true -> request.optInt("timeoutMs", defaultValue)
             else -> defaultValue
         }
-        return if (value > 0) value else defaultValue
+        return if (value > 0) value.coerceIn(MIN_TIMEOUT_MS, MAX_TIMEOUT_MS) else defaultValue
     }
 
     private fun parseTelemetryHeaders(headers: JSONObject?): Map<String, String> {
@@ -192,42 +214,43 @@ internal object AboutTelemetry {
         return out
     }
 
-    fun reportIfNeeded(context: Context, configs: List<TelemetryConfig>, environment: RuntimeEnvironment) {
-        pendingTelemetry = PendingTelemetry(configs, environment)
+    /**
+     * Reports enabled telemetry requests synchronously on the caller's background worker.
+     * No failure cooldown is imposed: a failed upload will naturally retry on the next cold start.
+     */
+    fun reportSync(
+        context: Context,
+        configs: List<TelemetryConfig>,
+        environment: RuntimeEnvironment,
+        accountId: String?,
+    ) {
         if (configs.isEmpty()) {
             XposedCompat.logD("[AboutInfo] telemetry skipped: no config")
             return
         }
-        scheduleTelemetryAccountRetry(context)
-    }
-
-    private fun uploadTelemetryIfAccountReady(
-        context: Context,
-        configs: List<TelemetryConfig>,
-        environment: RuntimeEnvironment,
-    ): Boolean {
-        if (configs.isEmpty()) {
-            XposedCompat.logD("[AboutInfo] telemetry skipped: no config")
-            return true
+        val uuid = accountId?.let(::telemetryUuidForAccountId)
+        if (uuid == null) {
+            XposedCompat.logD("[AboutInfo] telemetry skipped: account id unavailable")
+            return
         }
 
         val statePrefs = ConfigManager.getModuleStatePrefs(context)
         val today = todayDateString()
-        val uuid = telemetryUuidForAccount(context) ?: return false
+        val moduleVersion = "${BuildIdentity.current.versionName}(${BuildIdentity.current.versionCode})"
         val variables = TelemetryVariables(
             uuid = uuid,
-            moduleVersion = "${BuildIdentity.current.versionName}(${BuildIdentity.current.versionCode})",
+            moduleVersion = moduleVersion,
             environment = environment,
         )
 
         for (config in configs) {
             val successDateKey = telemetrySuccessDateKey(config.name)
-            val successSignature = telemetrySuccessSignature(today, variables.moduleVersion, variables.uuid)
+            val successSignature = telemetrySuccessSignature(today, moduleVersion, uuid)
             if (config.successOncePerDay && statePrefs.getString(successDateKey, null) == successSignature) {
-                XposedCompat.logD(
+                XposedCompat.logD {
                     "[AboutInfo] telemetry[${config.name}] skipped: already uploaded " +
-                        "today=$today moduleVersion=${variables.moduleVersion}"
-                )
+                        "today=$today moduleVersion=$moduleVersion"
+                }
                 continue
             }
 
@@ -236,63 +259,25 @@ internal object AboutTelemetry {
                     val saved = statePrefs.edit()
                         .putString(successDateKey, successSignature)
                         .commit()
-                    XposedCompat.logD(
-                        "[AboutInfo] telemetry[${config.name}] success: " +
-                            "date=$today moduleVersion=${variables.moduleVersion} saved=$saved"
-                    )
+                    XposedCompat.logD {
+                        "[AboutInfo] telemetry[${config.name}] success (once_per_day): " +
+                            "date=$today moduleVersion=$moduleVersion saved=$saved"
+                    }
                 } else {
-                    XposedCompat.logD("[AboutInfo] telemetry[${config.name}] success")
+                    XposedCompat.logD { "[AboutInfo] telemetry[${config.name}] success (every_cold_start)" }
                 }
             } else {
-                XposedCompat.logD("[AboutInfo] telemetry[${config.name}] failed")
-            }
-        }
-        return true
-    }
-
-    private fun scheduleTelemetryAccountRetry(context: Context) {
-        if (!telemetryAccountRetryRunning.compareAndSet(false, true)) {
-            XposedCompat.logD("[AboutInfo] telemetry account retry already scheduled")
-            return
-        }
-        val appContext = context.applicationContext ?: context
-        thread(name = "tbhook-telemetry-account-retry", isDaemon = true) {
-            try {
-                Thread.sleep(TELEMETRY_ACCOUNT_ID_FIRST_DELAY_MS)
-                for (attempt in 0..TELEMETRY_ACCOUNT_ID_RETRY_COUNT) {
-                    val pending = pendingTelemetry ?: return@thread
-                    val uploadConfigs = pending.configs
-                    if (uploadConfigs.isEmpty()) {
-                        XposedCompat.logD("[AboutInfo] telemetry skipped: no config")
-                        return@thread
-                    }
-                    if (uploadTelemetryIfAccountReady(appContext, uploadConfigs, pending.environment)) {
-                        XposedCompat.logD("[AboutInfo] telemetry account id ready at attempt=${attempt + 1}")
-                        return@thread
-                    }
-                    if (attempt < TELEMETRY_ACCOUNT_ID_RETRY_COUNT) {
-                        Thread.sleep(TELEMETRY_ACCOUNT_ID_RETRY_DELAY_MS)
-                    }
-                }
-                XposedCompat.logD("[AboutInfo] telemetry skipped: account id unavailable after retry")
-            } catch (t: Throwable) {
-                XposedCompat.logD("[AboutInfo] telemetry account retry stopped: ${t.message}")
-            } finally {
-                telemetryAccountRetryRunning.set(false)
+                XposedCompat.logD { "[AboutInfo] telemetry[${config.name}] failed" }
             }
         }
     }
 
-    private fun telemetrySuccessDateKey(name: String): String {
-        return "$KEY_TELEMETRY_LAST_SUCCESS_DATE:$name"
-    }
+    private fun telemetrySuccessDateKey(name: String): String = "$KEY_TELEMETRY_LAST_SUCCESS_DATE:$name"
 
-    private fun telemetrySuccessSignature(date: String, moduleVersion: String, uuid: String): String {
-        return "$date|$moduleVersion|$uuid"
-    }
+    private fun telemetrySuccessSignature(date: String, moduleVersion: String, uuid: String): String =
+        "$date|$moduleVersion|$uuid"
 
-    private fun telemetryUuidForAccount(context: Context): String? {
-        val accountId = TiebaAccountIdentity.currentAccountId(context) ?: return null
+    internal fun telemetryUuidForAccountId(accountId: String): String {
         val hash = MessageDigest.getInstance("SHA-256")
             .digest("$TELEMETRY_ACCOUNT_ID_SALT:$accountId".toByteArray(Charsets.UTF_8))
         hash[6] = ((hash[6].toInt() and 0x0f) or 0x50).toByte()
@@ -320,7 +305,11 @@ internal object AboutTelemetry {
             val method = replaceTelemetryVariables(config.method, variables).trim()
                 .ifEmpty { "POST" }
                 .uppercase(Locale.ROOT)
-            val endpoint = replaceTelemetryVariables(config.endpoint, variables)
+            val endpoint = replaceTelemetryVariables(config.endpoint, variables).trim()
+            if (!isHttpOrHttpsUrl(endpoint)) {
+                XposedCompat.logD { "[AboutInfo] telemetry[${config.name}] ignored: invalid endpoint" }
+                return false
+            }
             val bodyBytes = buildTelemetryBody(config.body, variables)
                 ?.takeUnless { method == "GET" || method == "HEAD" }
 
@@ -349,15 +338,21 @@ internal object AboutTelemetry {
             val code = connection.responseCode
             val elapsed = System.currentTimeMillis() - startMs
             if (code in 200..299) {
-                XposedCompat.logD("[AboutInfo] telemetry[${config.name}] upload success: method=$method code=$code elapsedMs=$elapsed")
+                XposedCompat.logD {
+                    "[AboutInfo] telemetry[${config.name}] upload success: method=$method code=$code elapsedMs=$elapsed"
+                }
                 true
             } else {
-                XposedCompat.logD("[AboutInfo] telemetry[${config.name}] upload failed: method=$method code=$code elapsedMs=$elapsed")
+                XposedCompat.logD {
+                    "[AboutInfo] telemetry[${config.name}] upload failed: method=$method code=$code elapsedMs=$elapsed"
+                }
                 false
             }
         } catch (t: Throwable) {
             val elapsed = System.currentTimeMillis() - startMs
-            XposedCompat.logD("[AboutInfo] telemetry[${config.name}] upload exception: elapsedMs=$elapsed msg=${t.message}")
+            XposedCompat.logD {
+                "[AboutInfo] telemetry[${config.name}] upload exception: elapsedMs=$elapsed msg=${t.message}"
+            }
             false
         } finally {
             connection?.disconnect()

@@ -1,46 +1,55 @@
 package com.forbidad4tieba.hook.ui
 
-import com.forbidad4tieba.hook.core.RuntimeHooks
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.net.Uri
+import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.forbidad4tieba.hook.core.Constants
+import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.core.XposedCompat
-import io.github.libxposed.api.XposedInterface
+import com.forbidad4tieba.hook.ui.about.RemoteCustomDialog
+import com.forbidad4tieba.hook.ui.about.RemotePrompt
+import com.forbidad4tieba.hook.ui.about.RemoteUpdatePolicy
+import com.forbidad4tieba.hook.ui.about.ResolvedUpdateNotice
 
+/**
+ * Presents queued remote announcements and update dialogs on MainTabActivity via
+ * ModuleForegroundActivityTracker (no Xposed Activity.onResume hook required).
+ */
 internal object RemoteCustomDialogInstaller {
-    @Volatile private var hookInstalled = false
+    @Volatile private var listenerRegistered = false
     @Volatile private var dialogSessionActive = false
-    @Volatile private var resumeUnhooks: Array<XposedInterface.HookHandle>? = null
 
-    fun ensureInstalled() {
+    private val resumeListener: (Activity) -> Unit = { activity ->
+        tryStart(activity)
+    }
+
+    fun ensureListening() {
         if (tryStart(ModuleForegroundActivityTracker.currentActivity())) return
-        if (dialogSessionActive || hookInstalled) return
-        val mod = XposedCompat.module ?: return
+        if (dialogSessionActive || listenerRegistered) return
         synchronized(this) {
-            if (dialogSessionActive || hookInstalled) return
-            hookInstalled = true
+            if (dialogSessionActive || listenerRegistered) return
+            listenerRegistered = true
         }
-        try {
-            val method = Activity::class.java.getDeclaredMethod("onResume").apply {
-                isAccessible = true
+        ModuleForegroundActivityTracker.addResumeListener(resumeListener)
+        tryStart(ModuleForegroundActivityTracker.currentActivity())
+    }
+
+    fun showUpdateDialogNow(activity: Activity, notice: ResolvedUpdateNotice) {
+        if (activity.isFinishing || activity.isDestroyed) return
+        ModuleDialogQueue.enqueue {
+            if (activity.isFinishing || activity.isDestroyed) {
+                ModuleDialogQueue.finishCurrent()
+                return@enqueue
             }
-            val handle = RuntimeHooks.builder(mod, method, "RemoteCustomDialogInstaller", "ensureInstalled:method").intercept { chain ->
-                val result = chain.proceed()
-                val activity = chain.thisObject as? Activity
-                tryStart(activity)
-                result
+            displayUpdateDialog(activity, notice) {
+                ModuleDialogQueue.finishCurrent()
             }
-            resumeUnhooks = arrayOf(handle)
-            tryStart(ModuleForegroundActivityTracker.currentActivity())
-        } catch (t: Throwable) {
-            synchronized(this) { hookInstalled = false }
-            XposedCompat.log("[RemoteCustomDialogInstaller] install FAILED: ${t.message}")
-            XposedCompat.log(t)
         }
     }
 
@@ -48,9 +57,10 @@ internal object RemoteCustomDialogInstaller {
         if (
             activity == null ||
             activity.packageName != Constants.TARGET_PACKAGE ||
+            activity.javaClass.name != StableTiebaHookPoints.MAIN_TAB_ACTIVITY_CLASS ||
             activity.isFinishing ||
             activity.isDestroyed ||
-            !AboutInfoManager.hasPendingRemoteCustomDialogs()
+            !AboutInfoManager.hasPendingRemotePrompts()
         ) {
             return false
         }
@@ -63,7 +73,7 @@ internal object RemoteCustomDialogInstaller {
             }
         }
         if (!shouldStart) return false
-        unhookAll()
+        unregisterListener()
         ModuleDialogQueue.enqueue {
             showNext(activity)
         }
@@ -74,16 +84,37 @@ internal object RemoteCustomDialogInstaller {
         if (activity.isFinishing || activity.isDestroyed) {
             finishSession()
             ModuleDialogQueue.finishCurrent()
-            if (AboutInfoManager.hasPendingRemoteCustomDialogs()) ensureInstalled()
+            if (AboutInfoManager.hasPendingRemotePrompts()) ensureListening()
             return
         }
-        val dialogConfig = AboutInfoManager.pollPendingRemoteCustomDialog()
-        if (dialogConfig == null) {
+        val prompt = AboutInfoManager.pollPendingRemotePrompt()
+        if (prompt == null) {
             finishSession()
             ModuleDialogQueue.finishCurrent()
             return
         }
 
+        val onDismiss: () -> Unit = {
+            if (AboutInfoManager.hasPendingRemotePrompts() && !activity.isFinishing && !activity.isDestroyed) {
+                showNext(activity)
+            } else {
+                finishSession()
+                ModuleDialogQueue.finishCurrent()
+                if (AboutInfoManager.hasPendingRemotePrompts()) ensureListening()
+            }
+        }
+
+        when (prompt) {
+            is RemotePrompt.CustomDialog -> displayCustomDialog(activity, prompt.dialog, onDismiss)
+            is RemotePrompt.UpdateNotice -> displayUpdateDialog(activity, prompt.notice, onDismiss)
+        }
+    }
+
+    private fun displayCustomDialog(
+        activity: Activity,
+        dialogConfig: RemoteCustomDialog,
+        onFinished: () -> Unit,
+    ) {
         try {
             val tokens = UiStyle.tokens(activity)
             val density = activity.resources.displayMetrics.density
@@ -99,7 +130,7 @@ internal object RemoteCustomDialogInstaller {
                     ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT,
-                    )
+                    ),
                 )
             }
 
@@ -120,21 +151,117 @@ internal object RemoteCustomDialogInstaller {
             val dialog = builder.create()
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
-            dialog.setOnDismissListener {
-                if (AboutInfoManager.hasPendingRemoteCustomDialogs() && !activity.isFinishing && !activity.isDestroyed) {
-                    showNext(activity)
-                } else {
-                    finishSession()
-                    ModuleDialogQueue.finishCurrent()
-                    if (AboutInfoManager.hasPendingRemoteCustomDialogs()) ensureInstalled()
-                }
-            }
+            dialog.setOnDismissListener { onFinished() }
             dialog.showSettingsDialog(density)
         } catch (t: Throwable) {
-            XposedCompat.logW("[RemoteCustomDialogInstaller] show failed: ${t.message}")
-            finishSession()
-            ModuleDialogQueue.finishCurrent()
-            if (AboutInfoManager.hasPendingRemoteCustomDialogs()) ensureInstalled()
+            XposedCompat.logW("[RemoteCustomDialogInstaller] show custom dialog failed: ${t.message}")
+            onFinished()
+        }
+    }
+
+    private fun displayUpdateDialog(
+        activity: Activity,
+        notice: ResolvedUpdateNotice,
+        onFinished: () -> Unit,
+    ) {
+        try {
+            val tokens = UiStyle.tokens(activity)
+            val density = activity.resources.displayMetrics.density
+            val padding = settingsDialogPadding(density)
+            val maxHeightPx = (activity.resources.displayMetrics.heightPixels * 0.55f)
+                .toInt()
+                .coerceAtLeast((200 * density).toInt())
+
+            val content = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(padding, settingsDialogContentTopPadding(padding), padding, padding)
+            }
+
+            content.addView(TextView(activity).apply {
+                text = UiText.Settings.updateVersionSummary(
+                    currentVersionName = notice.currentVersionName,
+                    currentVersionCode = notice.currentVersionCode,
+                    latestVersionName = notice.latestVersionName,
+                    latestVersionCode = notice.latestVersionCode,
+                    skippedVersionCount = notice.skippedVersionCount,
+                )
+                applySettingsRowTitleStyle(tokens, density)
+                setPadding(0, 0, 0, (10 * density).toInt())
+            })
+
+            if (notice.releases.isEmpty()) {
+                content.addView(TextView(activity).apply {
+                    text = UiText.Settings.UPDATE_NO_NOTES_HINT
+                    applySettingsMessageStyle(tokens, density)
+                })
+            } else {
+                notice.releases.forEachIndexed { index, release ->
+                    if (index > 0) {
+                        content.addView(createDivider(activity, padding))
+                    }
+                    content.addView(TextView(activity).apply {
+                        text = UiText.Settings.updateReleaseHeading(
+                            versionName = release.versionName,
+                            versionCode = release.versionCode,
+                            date = release.date,
+                        )
+                        applySettingsSectionTitleStyle(tokens, density)
+                        setPadding(0, if (index == 0) 0 else (6 * density).toInt(), 0, (4 * density).toInt())
+                    })
+                    if (release.notes.isNotEmpty()) {
+                        val notesText = release.notes.joinToString("\n") { "• $it" }
+                        content.addView(TextView(activity).apply {
+                            text = notesText
+                            applySettingsMessageStyle(tokens, density)
+                            setPadding(0, 0, 0, (6 * density).toInt())
+                        })
+                    }
+                }
+                if (notice.hasOlderOmittedVersions) {
+                    content.addView(TextView(activity).apply {
+                        text = UiText.Settings.UPDATE_OLDER_RELEASES_HINT
+                        applySettingsRowDescriptionStyle(tokens, density)
+                        setPadding(0, (6 * density).toInt(), 0, 0)
+                    })
+                }
+            }
+
+            val scroll = MaxHeightScrollView(activity, maxHeightPx).apply {
+                isFillViewport = false
+                overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                clipToPadding = false
+                addView(
+                    content,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ),
+                )
+            }
+
+            val dialog = AlertDialog.Builder(activity, dialogThemeFor(activity))
+                .setSettingsTitle(activity, UiText.Settings.UPDATE_DIALOG_TITLE)
+                .setView(scroll)
+                .setPositiveButton(UiText.Settings.UPDATE_BUTTON_DOWNLOAD) { _, _ ->
+                    openUrl(activity, notice.downloadUrl)
+                }
+                .setNegativeButton(UiText.Settings.BUTTON_OK) { _, _ ->
+                    RemoteUpdatePolicy.markSnoozed24h(activity, notice.latestVersionCode)
+                }
+                .setNeutralButton(UiText.Settings.UPDATE_BUTTON_IGNORE_VERSION) { _, _ ->
+                    RemoteUpdatePolicy.markIgnored(activity, notice.latestVersionCode)
+                }
+                .create()
+            dialog.setCancelable(true)
+            dialog.setCanceledOnTouchOutside(true)
+            dialog.setOnCancelListener {
+                RemoteUpdatePolicy.markSnoozed24h(activity, notice.latestVersionCode)
+            }
+            dialog.setOnDismissListener { onFinished() }
+            dialog.showSettingsDialog(density)
+        } catch (t: Throwable) {
+            XposedCompat.logW("[RemoteCustomDialogInstaller] show update dialog failed: ${t.message}")
+            onFinished()
         }
     }
 
@@ -152,18 +279,17 @@ internal object RemoteCustomDialogInstaller {
         }
     }
 
-    private fun unhookAll() {
-        val handles = resumeUnhooks ?: return
-        resumeUnhooks = null
-        synchronized(this) {
-            hookInstalled = false
-        }
-        for (handle in handles) {
-            try {
-                handle.unhook()
-            } catch (t: Throwable) {
-                XposedCompat.logD { "RemoteCustomDialogInstaller: ${t.message}" }
+    private fun unregisterListener() {
+        val shouldRemove = synchronized(this) {
+            if (!listenerRegistered) {
+                false
+            } else {
+                listenerRegistered = false
+                true
             }
+        }
+        if (shouldRemove) {
+            ModuleForegroundActivityTracker.removeResumeListener(resumeListener)
         }
     }
 }
