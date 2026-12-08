@@ -105,10 +105,11 @@ object ConfigManager {
         val storedVersion = p.getInt(KEY_USER_SETTINGS_VERSION_CODE, 0)
 
         if (storedVersion < minSupportedVersion) {
-            p.edit()
+            val editor = p.edit()
                 .clear()
                 .putInt(KEY_USER_SETTINGS_VERSION_CODE, currentVersion)
-                .apply()
+            FirstInstallWarningState.markFreshInstallPending(editor)
+            editor.apply()
             Diagnostics.log(
                 "[ConfigManager] user settings reset: " +
                     "storedVersion=$storedVersion, minSupportedVersion=$minSupportedVersion, " +
@@ -117,10 +118,17 @@ object ConfigManager {
             return
         }
 
-        if (storedVersion != currentVersion) {
-            p.edit()
-                .putInt(KEY_USER_SETTINGS_VERSION_CODE, currentVersion)
-                .apply()
+        val needsVersionUpdate = storedVersion != currentVersion
+        val needsFirstInstallSeed = FirstInstallWarningState.needsExistingUserSeed(p)
+        if (needsVersionUpdate || needsFirstInstallSeed) {
+            val editor = p.edit()
+            if (needsVersionUpdate) {
+                editor.putInt(KEY_USER_SETTINGS_VERSION_CODE, currentVersion)
+            }
+            if (needsFirstInstallSeed) {
+                FirstInstallWarningState.seedExistingUserAcknowledged(editor)
+            }
+            editor.apply()
         }
     }
 

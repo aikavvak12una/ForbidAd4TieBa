@@ -1,7 +1,6 @@
 package com.forbidad4tieba.hook
 
 import com.forbidad4tieba.hook.config.SettingsDiagnostics
-import com.forbidad4tieba.hook.config.RemoteEnvironmentState
 import com.forbidad4tieba.hook.symbol.contract.*
 
 import com.forbidad4tieba.hook.contracts.BuildIdentity
@@ -11,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.config.FirstInstallWarningState
 import com.forbidad4tieba.hook.config.ModuleUserDataCleaner
 import com.forbidad4tieba.hook.config.SettingsSnapshot
 import com.forbidad4tieba.hook.config.backup.SettingsBackup
@@ -22,6 +22,7 @@ import com.forbidad4tieba.hook.feature.ad.CustomPostModelScoreStats
 import com.forbidad4tieba.hook.feature.signin.AutoSignInManager
 import com.forbidad4tieba.hook.feature.ui.AutoRefreshHook
 import com.forbidad4tieba.hook.ui.AboutInfoManager
+import com.forbidad4tieba.hook.ui.FirstInstallWarningInstaller
 import com.forbidad4tieba.hook.ui.ModuleForegroundActivityTracker
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.settings.SettingsScanController
@@ -343,9 +344,9 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
         if (needsInitialScanDialog) {
             XposedCompat.log("[MainHook] > Symbols unavailable, installing initial scan dialog hook")
             SettingsScanController.ensureInitialScanDialogHook(cl)
-        } else if (RemoteEnvironmentState.hasPendingPostScanEnvironmentWarning(appContext)) {
-            XposedCompat.log("[MainHook] > Installing post-scan environment warning hook")
-            SettingsScanController.ensurePostScanEnvironmentWarningHook()
+        } else if (FirstInstallWarningState.isPending(appContext)) {
+            XposedCompat.log("[MainHook] > Installing first-install warning listener")
+            FirstInstallWarningInstaller.ensureListening()
         }
         try {
             AboutInfoManager.fetchAtStartupIfNeeded(appContext)

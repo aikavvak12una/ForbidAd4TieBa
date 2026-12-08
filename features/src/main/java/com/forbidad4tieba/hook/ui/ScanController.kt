@@ -1,6 +1,5 @@
 package com.forbidad4tieba.hook.ui
 
-import com.forbidad4tieba.hook.config.RemoteEnvironmentState
 import android.content.Context
 import android.widget.Toast
 import com.forbidad4tieba.hook.HookSymbolResolver
@@ -32,9 +31,6 @@ internal object ScanController {
                 cl = cl,
                 forceRescan = true,
             )
-            if (symbols.source != "unsupported") {
-                RemoteEnvironmentState.markPostScanEnvironmentWarningPending(appCtx)
-            }
             val versionWarning = ScanMessages.versionWarning(symbols)
             when {
                 versionWarning != null -> toastOnMain(appCtx, versionWarning)

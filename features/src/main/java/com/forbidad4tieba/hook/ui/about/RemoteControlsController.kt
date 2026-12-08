@@ -28,13 +28,12 @@ internal object RemoteControlsController {
             )
             RemoteEnvironmentState.applyRemoteEnvironmentControls(
                 context = context,
-                showWarningDialog = result.showWarningDialog,
                 lockHiddenFeatures = result.lockHiddenFeatures,
             )
             RemoteCustomDialogs.enqueueCustomDialogs(context, result.customDialogs)
             XposedCompat.logD {
                 "[AboutInfo] remote controls applied: " +
-                    "showWarningDialog=${result.showWarningDialog} lockHiddenFeatures=${result.lockHiddenFeatures} " +
+                    "lockHiddenFeatures=${result.lockHiddenFeatures} " +
                     "matchedRules=${result.matchedRuleCount} customDialogs=${result.customDialogs.size}"
             }
         }

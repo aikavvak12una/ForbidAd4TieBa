@@ -22,13 +22,11 @@ internal data class RemoteRule(
 )
 
 internal sealed class RemoteAction {
-    object ShowWarningDialog : RemoteAction()
     object LockHiddenFeatures : RemoteAction()
     data class CustomDialog(val dialog: RemoteCustomDialog) : RemoteAction()
 }
 
 internal data class EvaluatedRemoteControls(
-    val showWarningDialog: Boolean,
     val lockHiddenFeatures: Boolean,
     val customDialogs: List<RemoteCustomDialog>,
     val matchedRuleCount: Int,
@@ -120,7 +118,6 @@ internal object RemoteControlPolicy {
                 continue
             }
             when (action.optString("type", "").trim()) {
-                "showWarningDialog" -> out.add(RemoteAction.ShowWarningDialog)
                 "lockHiddenFeatures" -> out.add(RemoteAction.LockHiddenFeatures)
                 "customDialog" -> parseRemoteCustomDialog(action, ruleId)?.let {
                     out.add(RemoteAction.CustomDialog(it))
@@ -210,7 +207,6 @@ internal object RemoteControlPolicy {
         rules: List<RemoteRule>,
         conditionContext: RemoteConditionContext,
     ): EvaluatedRemoteControls {
-        var showWarningDialog = false
         var lockHiddenFeatures = false
         val customDialogs = ArrayList<RemoteCustomDialog>()
         var matchedRuleCount = 0
@@ -223,7 +219,6 @@ internal object RemoteControlPolicy {
             matchedRuleCount += 1
             for (action in rule.actions) {
                 when (action) {
-                    RemoteAction.ShowWarningDialog -> showWarningDialog = true
                     RemoteAction.LockHiddenFeatures -> lockHiddenFeatures = true
                     is RemoteAction.CustomDialog -> {
                         customDialogs.add(action.dialog)
@@ -233,7 +228,6 @@ internal object RemoteControlPolicy {
         }
 
         return EvaluatedRemoteControls(
-            showWarningDialog = showWarningDialog,
             lockHiddenFeatures = lockHiddenFeatures,
             customDialogs = customDialogs,
             matchedRuleCount = matchedRuleCount,

@@ -5,6 +5,7 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 /** Aggregates domain declarations. No reflection, preference IO or callback use. */
 internal object SettingsCatalog {
     val preferences: List<Preference<*>> = listOf(
+        FirstInstallWarningState.preferences,
         RemoteEnvironmentState.preferences,
         BottomTabLiquidGlassPreferences.preferences,
         AdPreferences.preferences,

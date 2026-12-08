@@ -1,8 +1,6 @@
 package com.forbidad4tieba.hook.ui.settings
 
 import com.forbidad4tieba.hook.config.SettingsDiagnostics
-import com.forbidad4tieba.hook.config.RemoteEnvironmentState
-import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -15,7 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.forbidad4tieba.hook.HookInstaller
@@ -33,15 +30,12 @@ import com.forbidad4tieba.hook.ui.SETTINGS_VALUE_TEXT_SP
 import com.forbidad4tieba.hook.ui.ScanController
 import com.forbidad4tieba.hook.ui.ScanMessages
 import com.forbidad4tieba.hook.ui.InitialScanDialogInstaller
-import com.forbidad4tieba.hook.ui.ModuleDialogQueue
-import com.forbidad4tieba.hook.ui.PostScanEnvironmentWarningInstaller
 import com.forbidad4tieba.hook.ui.SettingsVersionInfoProvider
 import com.forbidad4tieba.hook.ui.UiStyle
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.applySettingsBrandTagStyle
 import com.forbidad4tieba.hook.ui.applySettingsCodeTextStyle
 import com.forbidad4tieba.hook.ui.applySettingsDialogTitleStyle
-import com.forbidad4tieba.hook.ui.applySettingsMessageStyle
 import com.forbidad4tieba.hook.ui.applySettingsRowTitleStyle
 import com.forbidad4tieba.hook.ui.showSettingsDialog
 import com.forbidad4tieba.hook.ui.createDialogScrollContainer
@@ -53,14 +47,11 @@ import com.forbidad4tieba.hook.ui.settings.SettingsEffects.restartHostApp
 import com.forbidad4tieba.hook.ui.settingsDialogContentTopPadding
 import com.forbidad4tieba.hook.ui.settingsDialogPadding
 import com.forbidad4tieba.hook.ui.settingsRowVerticalPadding
-import com.forbidad4tieba.hook.ui.updateButtonEnabledState
 import com.forbidad4tieba.hook.utils.ReflectionUtils
 import java.util.Collections
 import kotlin.concurrent.thread
 
 internal object SettingsScanController {
-    private const val INITIAL_SCAN_ENVIRONMENT_WARNING_DELAY_SECONDS = 10
-
     private const val SCAN_RUNNING_PULSE_INITIAL_DELAY_MS = 1000L
 
     private const val SCAN_RUNNING_PULSE_INTERVAL_MS = 1500L
@@ -68,102 +59,6 @@ internal object SettingsScanController {
     fun ensureInitialScanDialogHook(classLoader: ClassLoader) {
         InitialScanDialogInstaller.ensureInstalled(classLoader) { activity, cl ->
             startSymbolScanWithDialog(activity, cl, clearUserData = false)
-        }
-    }
-
-    fun ensurePostScanEnvironmentWarningHook() {
-        PostScanEnvironmentWarningInstaller.ensureInstalled { activity ->
-            if (!RemoteEnvironmentState.hasPendingPostScanEnvironmentWarning(activity)) {
-                return@ensureInstalled
-            }
-            ModuleDialogQueue.enqueue {
-                if (
-                    activity.isFinishing ||
-                    activity.isDestroyed ||
-                    !RemoteEnvironmentState.consumePendingPostScanEnvironmentWarning(activity)
-                ) {
-                    ModuleDialogQueue.finishCurrent()
-                    return@enqueue
-                }
-                showEnvironmentWarningDialog(activity) {
-                    ModuleDialogQueue.finishCurrent()
-                }
-            }
-        }
-    }
-
-    private fun showEnvironmentWarningDialog(
-        activity: Activity,
-        onConfirmed: () -> Unit,
-    ) {
-        try {
-            val tokens = UiStyle.tokens(activity)
-            val density = activity.resources.displayMetrics.density
-            val padding = settingsDialogPadding(density)
-            val messageView = TextView(activity).apply {
-                text = UiText.Settings.INITIAL_SCAN_ENVIRONMENT_WARNING_MESSAGE
-                applySettingsMessageStyle(tokens, density)
-                setPadding(padding, settingsDialogContentTopPadding(padding), padding, padding)
-            }
-            val scroll = ScrollView(activity).apply {
-                addView(
-                    messageView,
-                    ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                    )
-                )
-            }
-
-            val handler = Handler(Looper.getMainLooper())
-            var countdownRunnable: Runnable? = null
-            val dialog = AlertDialog.Builder(activity, dialogThemeFor(activity))
-                .setSettingsTitle(activity, UiText.Settings.INITIAL_SCAN_ENVIRONMENT_WARNING_TITLE)
-                .setView(scroll)
-                .setPositiveButton(
-                    UiText.Settings.initialScanEnvironmentWarningConfirmWaiting(
-                        INITIAL_SCAN_ENVIRONMENT_WARNING_DELAY_SECONDS
-                    ),
-                    null,
-                )
-                .create()
-            dialog.setCancelable(false)
-            dialog.setCanceledOnTouchOutside(false)
-
-            dialog.setOnShowListener {
-                val confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                confirmButton.setTextColor(tokens.danger)
-                var secondsLeft = INITIAL_SCAN_ENVIRONMENT_WARNING_DELAY_SECONDS
-                confirmButton.updateButtonEnabledState(false)
-
-                countdownRunnable = object : Runnable {
-                    override fun run() {
-                        secondsLeft -= 1
-                        if (secondsLeft <= 0) {
-                            confirmButton.text = UiText.Settings.BUTTON_OK
-                            confirmButton.updateButtonEnabledState(true)
-                        } else {
-                            confirmButton.text =
-                                UiText.Settings.initialScanEnvironmentWarningConfirmWaiting(secondsLeft)
-                            handler.postDelayed(this, 1000L)
-                        }
-                    }
-                }
-                handler.postDelayed(countdownRunnable!!, 1000L)
-
-                confirmButton.setOnClickListener {
-                    RemoteEnvironmentState.markEnvironmentWarningAcknowledged(activity)
-                    dialog.dismiss()
-                }
-            }
-            dialog.setOnDismissListener {
-                countdownRunnable?.let { handler.removeCallbacks(it) }
-                onConfirmed()
-            }
-            dialog.showSettingsDialog(density)
-        } catch (t: Throwable) {
-            XposedCompat.logW("[SettingsMenuHook] showEnvironmentWarningDialog failed: ${t.message}")
-            onConfirmed()
         }
     }
 
@@ -456,9 +351,6 @@ internal object SettingsScanController {
                     HookSymbolResolver.featureStatusMap(symbols),
                     refreshRuntime = true,
                 )
-                if (symbols.source != "unsupported") {
-                    RemoteEnvironmentState.markPostScanEnvironmentWarningPending(activity)
-                }
                 source = symbols.source
                 scanSymbols = symbols
             } catch (t: Throwable) {

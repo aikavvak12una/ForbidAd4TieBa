@@ -33,8 +33,6 @@ class ConfigManagerTest {
     private val availabilityField = ConfigManager::class.java.getDeclaredField("scanFeatureAvailability").apply {
         isAccessible = true
     }
-    private val warningField = RemoteEnvironmentState::class.java
-        .getDeclaredField("environmentWarningDialogActive").apply { isAccessible = true }
     private val buildIdentityField = BuildIdentity::class.java
         .getDeclaredField("installed").apply { isAccessible = true }
 
@@ -102,7 +100,6 @@ class ConfigManagerTest {
         val previousSnapshot = snapshotField.get(null)
         val previousVersion = versionField.getLong(null)
         val previousAvailability = availabilityField.get(null)
-        val previousWarningActive = warningField.getBoolean(null)
         val previousRemoteLock = RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote
         val previousBuildIdentity = buildIdentityField.get(null)
         val build = ModuleBuildInfo("test", 1, 1, debug = true)
@@ -119,9 +116,7 @@ class ConfigManagerTest {
         )
         val state = TestPreferences(
             mutableMapOf(
-                RemoteEnvironmentState.REMOTE_ENVIRONMENT_WARNING_DIALOG_ACTIVE.key to false,
                 RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key to false,
-                RemoteEnvironmentState.PENDING_POST_SCAN_ENVIRONMENT_WARNING.key to false,
             ),
             readMethods = setOf("getBoolean"),
         )
@@ -137,7 +132,6 @@ class ConfigManagerTest {
             snapshotField.set(ConfigManager, SettingsSnapshot.bootstrap().copy(isAutoSignInEnabled = true))
             versionField.setLong(ConfigManager, 7L)
             availabilityField.set(ConfigManager, emptyMap<String, ConfigManager.ScanFeatureAvailabilityState>())
-            warningField.setBoolean(null, false)
             RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = false
 
             ConfigManager.resetRuntimeAfterUserDataClear(context)
@@ -210,7 +204,6 @@ class ConfigManagerTest {
             snapshotField.set(null, previousSnapshot)
             versionField.setLong(null, previousVersion)
             availabilityField.set(null, previousAvailability)
-            warningField.setBoolean(null, previousWarningActive)
             RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = previousRemoteLock
             buildIdentityField.set(null, previousBuildIdentity)
         }

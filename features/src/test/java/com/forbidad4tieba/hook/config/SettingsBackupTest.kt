@@ -25,11 +25,9 @@ class SettingsBackupTest {
     }
     @Test fun portableChoicesExcludeLocalConfirmationAndHostMetadataWhileLegacyCountsRemainReadable() {
         val unlock = AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key
-        val warning = RemoteEnvironmentState.ENVIRONMENT_WARNING_ACKNOWLEDGED.key
         val remoteLock = RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key
         val stored = UserSettings(mapOf(
             unlock to true,
-            warning to true,
             remoteLock to true,
             "user_settings_version_code" to 51,
             "account_cookie" to "not a module setting",
@@ -41,7 +39,6 @@ class SettingsBackupTest {
 
         assertEquals(portable, decoded.settings)
         assertFalse(unlock in decoded.settings)
-        assertFalse(warning in decoded.settings)
         assertEquals(counts, decoded.blockCounts)
         assertFalse(encoded.contains(remoteLock))
         assertFalse(encoded.contains("user_settings_version_code"))
@@ -115,15 +112,15 @@ class SettingsBackupTest {
     }
 
     @Test fun importIgnoresUnknownKeysAndOnlyOverwritesSettingsRepresentedInTheBackup() {
-        val warning = RemoteEnvironmentState.ENVIRONMENT_WARNING_ACKNOWLEDGED.key
+        val autoSignIn = AccountPreferences.ENABLE_AUTO_SIGN_IN.key
         val unlock = AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key
         val stored = TestPreferences(
-            mutableMapOf<String, Any>(warning to true, unlock to true, "unrecognized" to "local"),
+            mutableMapOf<String, Any>(autoSignIn to true, unlock to true, "unrecognized" to "local"),
             readMethods = setOf("getAll"),
             editorMethods = setOf("putBoolean", "remove", "commit"),
         )
         val document = SettingsBackupDocument.decode(
-            """{"format":"FA4TB","settings":{"$warning":null,"unrecognized":{"unexpected":true}}}""",
+            """{"format":"FA4TB","settings":{"$autoSignIn":null,"unrecognized":{"unexpected":true}}}""",
         )
         val (replacement, previous) = BackupPreferences.prepareReplace(stored.prefs, document.settings)
 
@@ -131,7 +128,7 @@ class SettingsBackupTest {
         assertTrue(replacement.commit())
         assertEquals(mapOf(unlock to true, "unrecognized" to "local"), stored.values)
         assertTrue(previous.commit())
-        assertEquals(true, stored.values[warning])
+        assertEquals(true, stored.values[autoSignIn])
     }
 
     @Test fun malformedBackupNeverProducesAnApplicableDocument() {
@@ -169,15 +166,15 @@ class SettingsBackupTest {
     }
 
     @Test fun cacheIsInvalidatedOnlyAfterTheRestoredDataIsCommitted() {
-        val warning = RemoteEnvironmentState.ENVIRONMENT_WARNING_ACKNOWLEDGED.key
+        val autoSignIn = AccountPreferences.ENABLE_AUTO_SIGN_IN.key
         val settings = TestPreferences(
-            mutableMapOf(warning to false), readMethods = setOf("getAll"),
+            mutableMapOf(autoSignIn to false), readMethods = setOf("getAll"),
             editorMethods = setOf("putBoolean", "remove", "commit"),
         )
         val result = SettingsBackup.commitRestore(
-            listOf(BackupPreferences.prepareReplace(settings.prefs, mapOf(warning to true))),
+            listOf(BackupPreferences.prepareReplace(settings.prefs, mapOf(autoSignIn to true))),
         ) {
-            assertEquals(true, settings.values[warning])
+            assertEquals(true, settings.values[autoSignIn])
             true
         }
 
