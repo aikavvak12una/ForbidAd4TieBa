@@ -293,9 +293,7 @@ object ImageViewerNativeShareHook {
 
     private fun downloadRemoteImageToContentUri(context: Context, imageUrl: String, runtime: ImageViewerNativeShareSymbols): Uri? {
         if (imageUrl.isBlank()) return null
-        val targetFile = createShareStagingFile(context, imageUrl) ?: return null
-
-        val ok = runCatching {
+        return runCatching { stageImage(context.cacheDir, guessImageExt(imageUrl), { targetFile ->
             val connection = URL(imageUrl).openConnection()
             try {
                 if (connection is HttpURLConnection) {
@@ -309,44 +307,51 @@ object ImageViewerNativeShareHook {
                         input.copyTo(output, 16 * 1024)
                     }
                 }
-                targetFile.length() > 0L
             } finally {
                 if (connection is HttpURLConnection) {
                     connection.disconnect()
                 }
             }
-        }.getOrElse { t ->
+        }, { fileToContentUri(context, it, runtime) }) }.getOrElse { t ->
             XposedCompat.logW("[ImageViewerNativeShareHook] remote image download failed: ${t.message}")
-            false
+            null
         }
-
-        if (!ok) return null
-        return fileToContentUri(context, targetFile, runtime)
     }
 
-    private fun createShareStagingFile(context: Context, nameHint: String): File? {
-        val dir = File(context.cacheDir, SHARE_STAGING_DIR)
+    internal fun <T : Any> stageImage(
+        cacheDir: File,
+        extension: String,
+        write: (File) -> Unit,
+        publish: (File) -> T?,
+    ): T? {
+        val dir = File(cacheDir, SHARE_STAGING_DIR)
         if (!dir.exists() && !dir.mkdirs()) return null
         if (!dir.isDirectory) return null
-        val ext = guessImageExt(nameHint)
-        return runCatching { File.createTempFile("share_", ext, dir) }.getOrNull()
+        val target = File.createTempFile("share_", extension, dir)
+        var published = false
+        try {
+            write(target)
+            val result = if (target.length() > 0L) publish(target) else null
+            published = result != null
+            return result
+        } finally {
+            if (!published && target.exists() && !target.delete()) {
+                XposedCompat.logW("[ImageViewerNativeShareHook] failed to remove unpublished image: ${target.name}")
+            }
+        }
     }
 
     private fun stageLocalFileToContentUri(context: Context, sourceFile: File, runtime: ImageViewerNativeShareSymbols): Uri? {
-        val targetFile = createShareStagingFile(context, sourceFile.name) ?: return null
-        val copied = runCatching {
+        return runCatching { stageImage(context.cacheDir, guessImageExt(sourceFile.name), { targetFile ->
             sourceFile.inputStream().use { input ->
                 FileOutputStream(targetFile).use { output ->
                     input.copyTo(output, 16 * 1024)
                 }
             }
-            targetFile.length() > 0L
-        }.getOrElse { t ->
+        }, { fileToContentUri(context, it, runtime) }) }.getOrElse { t ->
             XposedCompat.logW("[ImageViewerNativeShareHook] stage local file failed: ${t.message}")
-            false
+            null
         }
-        if (!copied) return null
-        return fileToContentUri(context, targetFile, runtime)
     }
 
     private fun guessImageExt(imageUrl: String): String {
@@ -382,8 +387,7 @@ object ImageViewerNativeShareHook {
 
     private fun canOpenUri(context: Context, uri: Uri): Boolean {
         return runCatching {
-            context.contentResolver.openInputStream(uri)?.use { }
-            true
+            context.contentResolver.openInputStream(uri)?.use { true } ?: false
         }.getOrDefault(false)
     }
 

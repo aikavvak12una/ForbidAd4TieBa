@@ -129,6 +129,7 @@ object StableTiebaHookPoints {
     const val SPRITE_ANIMATION_TIP_MANAGER_CLASS =
         "com.baidu.tieba.statemachine.animationtip.SpriteAnimationTipManager"
     const val GALLERY_SWIPE_LAYOUT_CLASS = "com.baidu.tbadk.coreExtra.view.GallerySwipeLayout"
+    const val MULTI_IMAGE_VIEW_CLASS = "com.baidu.tbadk.coreExtra.view.MultiImageView"
     const val IMAGE_VIEWER_ACTIVITY_CLASS = "com.baidu.tieba.image.ImageViewerActivity"
     const val MSG_CENTER_CONTAINER_VIEW_MODEL_CLASS =
         "com.baidu.tieba.immessagecenter.msgtab.ui.vm.MsgCenterContainerViewModel"
@@ -195,6 +196,9 @@ object StableTiebaHookPoints {
     const val METHOD_IS_HOME_PRE_LOAD_MORE_OPT = "isHomePreLoadMoreOpt"
     const val METHOD_SET_GUIDE_VISIBILITY = "setGuideVisibility"
     const val METHOD_SET_GUIDE_TOUCHING = "setGuideTouching"
+    const val METHOD_SET_URL_DATA = "setUrlData"
+    const val METHOD_SET_ADD_SIZE = "setAddSize"
+    const val METHOD_SET_LIVE_ROOM_ENTRANCE_BUTTON_VISIBILITY = "setLiveRoomEntranceButtonVisibility"
     const val METHOD_SET_RED_DOT_VISIBLE = "setRedDotVisible"
     const val METHOD_FIND_TYPE = "findType"
     const val METHOD_SEND_MESSAGE = "sendMessage"

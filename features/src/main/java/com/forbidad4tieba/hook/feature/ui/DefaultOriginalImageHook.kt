@@ -111,9 +111,10 @@ object DefaultOriginalImageHook {
                     if (isAutoTriggeredForCurrentData(item)) return@intercept result
 
                     val view = item as? View ?: return@intercept result
+                    val data = getAssistData(view)
                     view.postDelayed({
                         try {
-                            tryAutoTriggerFromView(view, source = "setPrimaryItem@$position", requireCurrentItem = true)
+                            if (getAssistData(view) === data) tryAutoTriggerFromView(view, source = "setPrimaryItem@$position")
                         } catch (t: Throwable) {
                             XposedCompat.logD { "[DefaultOriginalImageHook] auto-trigger setPrimaryItem failed: ${t.message}" }
                         }
@@ -147,7 +148,7 @@ object DefaultOriginalImageHook {
                 if (!isInSetPrimaryDispatch()) {
                     view.postDelayed({
                         try {
-                            tryAutoTriggerFromView(view, source = "ctor", requireCurrentItem = true)
+                            tryAutoTriggerFromView(view, source = "ctor")
                         } catch (t: Throwable) {
                             XposedCompat.logD { "[DefaultOriginalImageHook] auto-trigger ctor failed: ${t.message}" }
                         }
@@ -165,9 +166,10 @@ object DefaultOriginalImageHook {
                 val result = chain.proceed()
                 if (!ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE]) return@intercept result
                 val view = chain.thisObject as? View ?: return@intercept result
+                val data = getAssistData(view)
                 view.postDelayed({
                     try {
-                        tryAutoTriggerFromView(view, source = "setAssistUrl", requireCurrentItem = true)
+                        if (getAssistData(view) === data) tryAutoTriggerFromView(view, source = "setAssistUrl")
                     } catch (t: Throwable) {
                         XposedCompat.logD { "[DefaultOriginalImageHook] auto-trigger setAssistUrl failed: ${t.message}" }
                     }
@@ -191,15 +193,15 @@ object DefaultOriginalImageHook {
     private fun tryAutoTriggerFromView(
         view: View,
         source: String,
-        requireCurrentItem: Boolean,
     ) {
         if (!ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE]) return
         val urlDragClass = runtimeTargets?.urlDragImageViewClass ?: return
         if (!urlDragClass.isInstance(view)) return
         if (!isImageViewerScene(view)) return
-        if (requireCurrentItem && !isCurrentPagerItem(view)) return
+        if (!view.isAttachedToWindow) return
+        if (!isCurrentPagerItem(view)) return
         if (isAutoTriggeredForCurrentData(view)) return
-        scheduleAutoTrigger(view, retryCount = 0, source = source, requireCurrentItem = requireCurrentItem)
+        scheduleAutoTrigger(view, retryCount = 0, source = source)
     }
 
     // Callbacks consume members restored and validated by OriginalImageContract.
@@ -237,10 +239,15 @@ object DefaultOriginalImageHook {
         item: Any,
         retryCount: Int,
         source: String,
-        requireCurrentItem: Boolean,
+        requestData: Any? = getAssistData(item),
     ) {
         val view = item as? View ?: return
-        if (requireCurrentItem && !isCurrentPagerItem(view)) {
+        if (getAssistData(item) !== requestData) return
+        if (!view.isAttachedToWindow || !isImageViewerScene(item)) {
+            clearAutoTriggerPending(item)
+            return
+        }
+        if (!isCurrentPagerItem(view)) {
             clearAutoTriggerPending(item)
             return
         }
@@ -269,7 +276,7 @@ object DefaultOriginalImageHook {
                     clearAutoTriggerPending(item)
                     markAutoTriggered(item)
                     XposedCompat.log("[DefaultOriginalImageHook] auto-triggered ($source)")
-                    verifyAndRetryTrigger(item, source, triggerMethod)
+                    if (requestData != null) verifyAndRetryTrigger(item, source, triggerMethod, requestData)
                 }
                 .onFailure { t ->
                     clearAutoTriggerPending(item)
@@ -286,7 +293,7 @@ object DefaultOriginalImageHook {
             return
         }
         view.postDelayed(
-            { scheduleAutoTrigger(item, retryCount + 1, source, requireCurrentItem) },
+            { scheduleAutoTrigger(item, retryCount + 1, source, requestData) },
             RETRY_DELAY_MS,
         )
     }
@@ -295,10 +302,11 @@ object DefaultOriginalImageHook {
         item: Any,
         source: String,
         triggerMethod: Method,
+        requestData: Any,
     ) {
         val view = item as? View ?: return
         view.postDelayed({
-            if (!ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE]) return@postDelayed
+            if (!isCurrentRequest(view, requestData)) return@postDelayed
             if (isOriginalProcessingOrReady(item)) return@postDelayed
 
             XposedCompat.log("[DefaultOriginalImageHook] retry ($source)")
@@ -306,9 +314,11 @@ object DefaultOriginalImageHook {
             runCatching { triggerMethod.invoke(item) }
 
             view.postDelayed({
+                if (!isCurrentRequest(view, requestData)) return@postDelayed
                 if (isOriginalProcessingOrReady(item)) return@postDelayed
                 if (tryDirectStartOriginalDownload(item, source)) {
                     view.postDelayed({
+                        if (!isCurrentRequest(view, requestData)) return@postDelayed
                         if (!isOriginalProcessingOrReady(item)) {
                             clearAutoTriggered(item)
                             if (warnedNoStartAfterRetry.compareAndSet(false, true)) {
@@ -369,7 +379,16 @@ object DefaultOriginalImageHook {
     private fun isImageViewerScene(item: Any): Boolean {
         val view = item as? View ?: return false
         val activity = ReflectionUtils.findActivityFromContext(view.context) ?: return false
-        return activity.javaClass.name == StableTiebaHookPoints.IMAGE_VIEWER_ACTIVITY_CLASS
+        return !activity.isFinishing && !activity.isDestroyed &&
+            activity.javaClass.name == StableTiebaHookPoints.IMAGE_VIEWER_ACTIVITY_CLASS
+    }
+
+    private fun isCurrentRequest(view: View, data: Any): Boolean {
+        if (getAssistData(view) !== data) return false
+        if (ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE] &&
+            view.isAttachedToWindow && isImageViewerScene(view) && isCurrentPagerItem(view)) return true
+        if (!isOriginalProcessingOrReady(view)) clearAutoTriggered(view)
+        return false
     }
 
     private fun enterSetPrimaryDispatch() {
@@ -385,22 +404,15 @@ object DefaultOriginalImageHook {
         return (setPrimaryDispatchDepth.get() ?: 0) > 0
     }
 
-    private fun currentDataIdentity(item: Any): Int {
-        return getAssistData(item)?.let { System.identityHashCode(it) } ?: 0
-    }
-
     private fun isAutoTriggeredForCurrentData(item: Any): Boolean {
         val view = item as? View ?: return false
-        val dataIdentity = currentDataIdentity(item)
-        return dataIdentity != 0 && view.getTag(TAG_AUTO_TRIGGERED_DATA_ID) == dataIdentity
+        val data = getAssistData(item) ?: return false
+        return view.getTag(TAG_AUTO_TRIGGERED_DATA_ID) === data
     }
 
     private fun markAutoTriggered(item: Any) {
         val view = item as? View ?: return
-        val dataIdentity = currentDataIdentity(item)
-        if (dataIdentity != 0) {
-            view.setTag(TAG_AUTO_TRIGGERED_DATA_ID, dataIdentity)
-        }
+        view.setTag(TAG_AUTO_TRIGGERED_DATA_ID, getAssistData(item))
     }
 
     private fun clearAutoTriggered(item: Any) {
@@ -410,9 +422,9 @@ object DefaultOriginalImageHook {
 
     private fun markAutoTriggerPending(item: Any): Boolean {
         val view = item as? View ?: return false
-        val dataIdentity = currentDataIdentity(item)
-        if (view.getTag(TAG_PENDING_TRIGGER_DATA_ID) == dataIdentity) return false
-        view.setTag(TAG_PENDING_TRIGGER_DATA_ID, dataIdentity)
+        val data = getAssistData(item) ?: view
+        if (view.getTag(TAG_PENDING_TRIGGER_DATA_ID) === data) return false
+        view.setTag(TAG_PENDING_TRIGGER_DATA_ID, data)
         return true
     }
 
@@ -423,16 +435,13 @@ object DefaultOriginalImageHook {
 
     private fun isDirectStartAttemptedForCurrentData(item: Any): Boolean {
         val view = item as? View ?: return false
-        val dataIdentity = currentDataIdentity(item)
-        return dataIdentity != 0 && view.getTag(TAG_DIRECT_START_DATA_ID) == dataIdentity
+        val data = getAssistData(item) ?: return false
+        return view.getTag(TAG_DIRECT_START_DATA_ID) === data
     }
 
     private fun markDirectStartAttempted(item: Any) {
         val view = item as? View ?: return
-        val dataIdentity = currentDataIdentity(item)
-        if (dataIdentity != 0) {
-            view.setTag(TAG_DIRECT_START_DATA_ID, dataIdentity)
-        }
+        view.setTag(TAG_DIRECT_START_DATA_ID, getAssistData(item))
     }
 
     private fun isCurrentPagerItem(view: View): Boolean {
