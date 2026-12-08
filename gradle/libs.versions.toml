@@ -1,11 +1,11 @@
 [versions]
 agp = "9.2.1"
 junit = "4.13.2"
-json = "20240303"
-dexkit = "2.3.0"
+json = "20260814"
+dexkit = "2.3.1"
 kotlin = "2.2.10"
-konsist = "0.17.3"
-androidx-annotation = "1.9.1"
+konsist = "0.18.1"
+androidx-annotation = "1.11.0"
 
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
