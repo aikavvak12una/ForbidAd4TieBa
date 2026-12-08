@@ -1,15 +1,14 @@
 package com.forbidad4tieba.hook.feature.ui
 
+import java.io.File
 import java.net.URLClassLoader
+import java.nio.file.Files
 import javax.tools.ToolProvider
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 /** Executes the production lifecycle against a small Android event driver, without launching a UI. */
 class NativeOfflineTrialVisitTest {
-    @get:Rule val temp = TemporaryFolder()
 
     @Test
     fun attachesWithoutLaunchingAndFlushesOnceAfterConfigurationReattachment() = fixture().use { cl ->
@@ -68,57 +67,8 @@ class NativeOfflineTrialVisitTest {
     }
 
     private fun fixture(): URLClassLoader {
-        val src = temp.newFolder("src")
-        val out = temp.newFolder("classes")
-        val sources = mapOf(
-            "android/os/Bundle.java" to "package android.os; public class Bundle {}",
-            "android/os/Looper.java" to """
-                package android.os;
-                public class Looper { private static final Looper MAIN = new Looper();
-                    public static Looper getMainLooper() { return MAIN; }
-                    public static Looper myLooper() { return MAIN; } }
-            """,
-            "android/os/Handler.java" to """
-                package android.os;
-                public class Handler { public Handler(Looper looper) {}
-                    public boolean postDelayed(Runnable task, long delay) { return true; }
-                    public void removeCallbacks(Runnable task) {} }
-            """,
-            "android/content/Intent.java" to """
-                package android.content;
-                public class Intent { private final java.util.Map<String, String> extras = new java.util.HashMap<>();
-                    public Intent putExtra(String key, String value) { extras.put(key, value); return this; }
-                    public String getStringExtra(String key) { return extras.get(key); }
-                    public void removeExtra(String key) { extras.remove(key); } }
-            """,
-            "android/app/Activity.java" to """
-                package android.app;
-                public class Activity { private final android.content.Intent intent;
-                    public boolean changing, finishing, destroyed; public int launches;
-                    public Activity(android.content.Intent intent) { this.intent = intent; }
-                    public android.content.Intent getIntent() { return intent; }
-                    public boolean isChangingConfigurations() { return changing; }
-                    public boolean isFinishing() { return finishing; }
-                    public boolean isDestroyed() { return destroyed; }
-                    public void startActivity(android.content.Intent intent) { launches++; } }
-            """,
-            "android/app/Application.java" to """
-                package android.app;
-                public class Application { public int registers, unregisters;
-                    public interface ActivityLifecycleCallbacks {
-                        void onActivityCreated(Activity a, android.os.Bundle b); void onActivityDestroyed(Activity a);
-                        void onActivityStarted(Activity a); void onActivityResumed(Activity a);
-                        void onActivityPaused(Activity a); void onActivityStopped(Activity a);
-                        void onActivitySaveInstanceState(Activity a, android.os.Bundle b); }
-                    public void registerActivityLifecycleCallbacks(ActivityLifecycleCallbacks cb) { registers++; }
-                    public void unregisterActivityLifecycleCallbacks(ActivityLifecycleCallbacks cb) { unregisters++; } }
-            """,
-        )
-        val files = sources.map { (name, content) -> src.resolve(name).apply { parentFile?.mkdirs(); writeText(content.trimIndent()) } }
-        assertEquals(0, requireNotNull(ToolProvider.getSystemJavaCompiler()).run(null, null, null,
-            "-d", out.absolutePath, *files.map { it.absolutePath }.toTypedArray()))
         val productionType = NativeOfflineTrialVisit::class.java.name
-        return object : URLClassLoader(arrayOf(out.toURI().toURL()), javaClass.classLoader) {
+        return object : URLClassLoader(arrayOf(compiledClassesDir.toURI().toURL()), javaClass.classLoader) {
             override fun loadClass(name: String, resolve: Boolean): Class<*> {
                 val loaded = when {
                     name.startsWith("android.") -> findLoadedClass(name) ?: findClass(name)
@@ -131,6 +81,63 @@ class NativeOfflineTrialVisitTest {
                 if (resolve) resolveClass(loaded)
                 return loaded
             }
+        }
+    }
+
+    private companion object {
+        val compiledClassesDir: File by lazy {
+            val root = Files.createTempDirectory("offline-visit-fixture-").toFile()
+            Runtime.getRuntime().addShutdownHook(Thread { root.deleteRecursively() })
+            val src = File(root, "src").apply { check(mkdirs()) }
+            val out = File(root, "classes").apply { check(mkdirs()) }
+            val sources = mapOf(
+                "android/os/Bundle.java" to "package android.os; public class Bundle {}",
+                "android/os/Looper.java" to """
+                    package android.os;
+                    public class Looper { private static final Looper MAIN = new Looper();
+                        public static Looper getMainLooper() { return MAIN; }
+                        public static Looper myLooper() { return MAIN; } }
+                """,
+                "android/os/Handler.java" to """
+                    package android.os;
+                    public class Handler { public Handler(Looper looper) {}
+                        public boolean postDelayed(Runnable task, long delay) { return true; }
+                        public void removeCallbacks(Runnable task) {} }
+                """,
+                "android/content/Intent.java" to """
+                    package android.content;
+                    public class Intent { private final java.util.Map<String, String> extras = new java.util.HashMap<>();
+                        public Intent putExtra(String key, String value) { extras.put(key, value); return this; }
+                        public String getStringExtra(String key) { return extras.get(key); }
+                        public void removeExtra(String key) { extras.remove(key); } }
+                """,
+                "android/app/Activity.java" to """
+                    package android.app;
+                    public class Activity { private final android.content.Intent intent;
+                        public boolean changing, finishing, destroyed; public int launches;
+                        public Activity(android.content.Intent intent) { this.intent = intent; }
+                        public android.content.Intent getIntent() { return intent; }
+                        public boolean isChangingConfigurations() { return changing; }
+                        public boolean isFinishing() { return finishing; }
+                        public boolean isDestroyed() { return destroyed; }
+                        public void startActivity(android.content.Intent intent) { launches++; } }
+                """,
+                "android/app/Application.java" to """
+                    package android.app;
+                    public class Application { public int registers, unregisters;
+                        public interface ActivityLifecycleCallbacks {
+                            void onActivityCreated(Activity a, android.os.Bundle b); void onActivityDestroyed(Activity a);
+                            void onActivityStarted(Activity a); void onActivityResumed(Activity a);
+                            void onActivityPaused(Activity a); void onActivityStopped(Activity a);
+                            void onActivitySaveInstanceState(Activity a, android.os.Bundle b); }
+                        public void registerActivityLifecycleCallbacks(ActivityLifecycleCallbacks cb) { registers++; }
+                        public void unregisterActivityLifecycleCallbacks(ActivityLifecycleCallbacks cb) { unregisters++; } }
+                """,
+            )
+            val files = sources.map { (name, content) -> src.resolve(name).apply { parentFile?.mkdirs(); writeText(content.trimIndent()) } }
+            assertEquals(0, requireNotNull(ToolProvider.getSystemJavaCompiler()).run(null, null, null,
+                "-proc:none", "-d", out.absolutePath, *files.map { it.absolutePath }.toTypedArray()))
+            out
         }
     }
 }

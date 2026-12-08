@@ -242,7 +242,7 @@ class NativeOfflineTrialTargets internal constructor(
     }
 }
 
-private class NativeOfflineTrialProtocol(cl: ClassLoader) {
+internal class NativeOfflineTrialProtocol(cl: ClassLoader) {
     private val envelope = NativeOfflineProto("tbclient.PbPage.PbPageResIdl", cl)
     private val data = NativeOfflineProto("tbclient.PbPage.DataRes", cl)
     private val post = NativeOfflineProto("tbclient.Post", cl)

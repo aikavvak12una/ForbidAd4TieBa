@@ -6,8 +6,6 @@ import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets.HotOrder
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets.PostOrderHint
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets.RequestContext
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets.SortMode
-import java.lang.reflect.InvocationTargetException
-import java.lang.reflect.Method
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -37,8 +35,7 @@ class NativeOfflineTrialOrderTest {
 
     @Test
     fun cachedFavoriteProjectionPreservesTextImagesAuthorsLikesAndInlineReplies() = compileFixture().use { fixture ->
-        val type = Class.forName("com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol")
-        val protocol = type.getDeclaredConstructor(ClassLoader::class.java).apply { isAccessible = true }.newInstance(fixture.loader)
+        val protocol = NativeOfflineTrialProtocol(fixture.loader)
         val content = NativeOfflineProto("tbclient.PbContent", fixture.loader)
         val text = content.build(mapOf(content.field("type") to 0, content.field("text") to "cached body"))
         val photo = content.build(mapOf(content.field("type") to 3, content.field("src") to "https://img.example/cached.jpg",
@@ -47,9 +44,7 @@ class NativeOfflineTrialOrderTest {
         val author = NativeOfflineTrialAuthor(100, listOf("name", "nickname", "portrait", null, null), details)
         val child = NativeOfflineTrialCachedPost(71, 555, 0, 123, author, listOf(text), emptyList(), 9)
         val source = NativeOfflineTrialCachedPost(7, 555, 7, 120, author, listOf(text, photo), listOf(child), 23)
-        val encoded = type.getDeclaredMethod("encodeCachedPost", NativeOfflineTrialCachedPost::class.java).apply {
-            isAccessible = true
-        }.invoke(protocol, source) as NativeOfflineTrialTargets.EncodedReply
+        val encoded = protocol.encodeCachedPost(source)
         assertEquals(listOf(NativeOfflineTrialExportBlock.Text("cached body")), encoded.post.readable.content.filterIsInstance<NativeOfflineTrialExportBlock.Text>())
         assertEquals(1, encoded.post.images.size)
         val picture = encoded.post.readable.content.filterIsInstance<NativeOfflineTrialExportBlock.Image>().single()
@@ -70,42 +65,14 @@ class NativeOfflineTrialOrderTest {
         }.orEmpty()
 
     @Test
-    fun missingImageFieldsKeepBaseProtocolRestorable() {
-        val fixture = compileFixture(includeImageFields = false)
-        try {
-            val protocolClass = Class.forName(
-                "com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol",
-                true,
-                NativeOfflineTrialTargets::class.java.classLoader,
-            )
-            val protocol = protocolClass.getDeclaredConstructor(ClassLoader::class.java).apply {
-                isAccessible = true
-            }.newInstance(fixture.loader)
-            val available = protocolClass.getDeclaredMethod("getImageProjectionAvailable").apply {
-                isAccessible = true
-            }.invoke(protocol)
-            assertEquals(false, available)
-        } finally {
-            fixture.close()
-        }
+    fun missingImageFieldsKeepBaseProtocolRestorable() = compileFixture(includeImageFields = false).use { fixture ->
+        assertFalse(NativeOfflineTrialProtocol(fixture.loader).imageProjectionAvailable)
     }
 
     @Test
-    fun enrichesNumberedPostBytesWithoutReplacingSavedBodyOrLosingDetails() {
-        val fixture = compileFixture()
-        try {
-            val protocolClass = Class.forName(
-                "com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol",
-                true,
-                NativeOfflineTrialTargets::class.java.classLoader,
-            )
-            val protocol = protocolClass.getDeclaredConstructor(ClassLoader::class.java).apply {
-                isAccessible = true
-            }.newInstance(fixture.loader)
-            val merge = protocolClass.getDeclaredMethod("mergePostBytes", ByteArray::class.java, ByteArray::class.java).apply {
-                isAccessible = true
-            }
-            val wireHelper = fixture.loader.loadClass("com.squareup.wire.Wire")
+    fun enrichesNumberedPostBytesWithoutReplacingSavedBodyOrLosingDetails() = compileFixture().use { fixture ->
+        val protocol = NativeOfflineTrialProtocol(fixture.loader)
+        val wireHelper = fixture.loader.loadClass("com.squareup.wire.Wire")
             val wire = wireHelper.getConstructor(emptyArray<Class<*>>().javaClass).newInstance(emptyArray<Class<*>>() as Any)
             val postType = fixture.loader.loadClass("tbclient.Post")
             val parse = wireHelper.getMethod("parseFrom", ByteArray::class.java, Class::class.java)
@@ -161,7 +128,7 @@ class NativeOfflineTrialOrderTest {
             count.set(revisit, 4)
             schema.set(revisit, "saved-subfloor-schema")
             text.set((content.get(revisit) as List<*>).first(), "revisited body")
-            val enrichedBytes = merge.invoke(protocol, firstBytes, serialize.invoke(revisit)) as ByteArray
+            val enrichedBytes = protocol.mergePostBytes(firstBytes, serialize.invoke(revisit) as ByteArray)
             val enriched = parse.invoke(wire, enrichedBytes, postType)
             assertEquals(4, count.get(enriched))
             assertEquals("saved-subfloor-schema", schema.get(enriched))
@@ -173,14 +140,11 @@ class NativeOfflineTrialOrderTest {
             ))
 
             val thinBytes = makePost.invoke(null, 7L, 0, 70, 100L, 5L) as ByteArray
-            val preserved = parse.invoke(wire, merge.invoke(protocol, enrichedBytes, thinBytes), postType)
+            val preserved = parse.invoke(wire, protocol.mergePostBytes(enrichedBytes, thinBytes), postType)
             assertEquals(7, postType.getField("floor").get(preserved))
             assertEquals(4, count.get(preserved))
             assertEquals("saved-subfloor-schema", schema.get(preserved))
             assertEquals("reply-7", text.get((content.get(preserved) as List<*>).first()))
-        } finally {
-            fixture.close()
-        }
     }
 
     @Test
@@ -230,14 +194,7 @@ class NativeOfflineTrialOrderTest {
     }
 
     private fun CompiledHostFixture.archiveMergeFixture(): ArchiveMergeFixture {
-        val protocolType = Class.forName("com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol")
-        val codec = protocolType.getDeclaredConstructor(ClassLoader::class.java).apply { isAccessible = true }.newInstance(loader)
-        val merge = protocolType.getDeclaredMethod("mergePostBytes", ByteArray::class.java, ByteArray::class.java).apply {
-            isAccessible = true
-        }
-        val export = protocolType.getDeclaredMethod("exportPosts", String::class.java, ByteArray::class.java, List::class.java, List::class.java).apply {
-            isAccessible = true
-        }
+        val codec = NativeOfflineTrialProtocol(loader)
         val wire = loader.loadClass("com.squareup.wire.Wire")
         val parser = wire.getConstructor(emptyArray<Class<*>>().javaClass).newInstance(emptyArray<Class<*>>() as Any)
         val postType = loader.loadClass("tbclient.Post")
@@ -245,11 +202,11 @@ class NativeOfflineTrialOrderTest {
         val floorField = postType.getField("floor")
         return ArchiveMergeFixture(
             wire,
-            { stored, incoming -> merge.invoke(codec, stored, incoming) as ByteArray },
+            codec::mergePostBytes,
             { bytes ->
                 val floor = floorField.get(parse.invoke(parser, bytes, postType)) as Int
-                val result = export.invoke(codec, "555", null, listOf(NativeOfflineTrialExportPostInput(7, floor, 70, 100L, bytes)), emptyList<ByteArray>())
-                (result as List<*>).single() as NativeOfflineTrialExportPost
+                codec.exportPosts("555", null, listOf(NativeOfflineTrialExportPostInput(7, floor, 70, 100L, bytes)), emptyList())
+                    .single()
             },
         )
     }
@@ -263,29 +220,18 @@ class NativeOfflineTrialOrderTest {
     @Test
     fun revisitedInlinePreviewsKeepEveryObservedReplyWithoutDuplicatingIds() {
         compileFixture(includeImageFields = false).use { fixture ->
-            val protocolClass = Class.forName("com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol")
-            val protocol = protocolClass.getDeclaredConstructor(ClassLoader::class.java).apply {
-                isAccessible = true
-            }.newInstance(fixture.loader)
-            val merge = protocolClass.getDeclaredMethod("mergePostBytes", ByteArray::class.java, ByteArray::class.java).apply {
-                isAccessible = true
-            }
-            val export = protocolClass.getDeclaredMethod("exportPosts", String::class.java, ByteArray::class.java, List::class.java, List::class.java).apply {
-                isAccessible = true
-            }
+            val protocol = NativeOfflineTrialProtocol(fixture.loader)
             val wire = fixture.loader.loadClass("com.squareup.wire.Wire")
             val makePost = wire.getMethod("postWithInlinePreview", LongArray::class.java)
             val inlineIds = wire.getMethod("inlinePreviewIds", ByteArray::class.java)
             fun encoded(vararg replies: Long): ByteArray = makePost.invoke(null, replies) as ByteArray
-            fun archivedReplies(bytes: ByteArray): Map<Long, List<NativeOfflineTrialExportBlock>> {
-                val exported = export.invoke(protocol, "555", null, listOf(NativeOfflineTrialExportPostInput(7, 7, 70, 100L, bytes)), emptyList<ByteArray>()) as List<*>
-                val replies = (exported.single() as NativeOfflineTrialExportPost).subposts
-                return replies.associate { it.postId to it.content }
-            }
+            fun archivedReplies(bytes: ByteArray): Map<Long, List<NativeOfflineTrialExportBlock>> =
+                protocol.exportPosts("555", null, listOf(NativeOfflineTrialExportPostInput(7, 7, 70, 100L, bytes)), emptyList())
+                    .single().subposts.associate { it.postId to it.content }
 
             val first = encoded(71, 72)
-            val second = merge.invoke(protocol, first, encoded(72, 73)) as ByteArray
-            val third = merge.invoke(protocol, second, encoded(72, 74, 75, 76)) as ByteArray
+            val second = protocol.mergePostBytes(first, encoded(72, 73))
+            val third = protocol.mergePostBytes(second, encoded(72, 74, 75, 76))
             assertArrayEquals(longArrayOf(71, 72, 73), inlineIds.invoke(null, second) as LongArray)
             assertArrayEquals(longArrayOf(72, 74, 75, 76, 71, 73), inlineIds.invoke(null, third) as LongArray)
             assertEquals((71L..76L).associateWith { listOf(NativeOfflineTrialExportBlock.Text("child-$it")) }, archivedReplies(third))
@@ -293,24 +239,8 @@ class NativeOfflineTrialOrderTest {
     }
 
     @Test
-    fun hotCaptureRetainsPagePositionsAcrossPagesAndDoesNotInventThem() {
-        val fixture = compileFixture()
-        try {
-            val protocolClass = Class.forName(
-                "com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol",
-                true,
-                NativeOfflineTrialTargets::class.java.classLoader,
-            )
-            val protocol = protocolClass.getDeclaredConstructor(ClassLoader::class.java).apply {
-                isAccessible = true
-            }.newInstance(fixture.loader)
-            val extract = protocolClass.getDeclaredMethod(
-                "extractCapture",
-                Int::class.javaPrimitiveType,
-                Any::class.java,
-                String::class.java,
-                RequestContext::class.java,
-            ).apply { isAccessible = true }
+    fun hotCaptureRetainsPagePositionsAcrossPagesAndDoesNotInventThem() = compileFixture().use { fixture ->
+            val protocol = NativeOfflineTrialProtocol(fixture.loader)
             val wireHelper = fixture.loader.loadClass("com.squareup.wire.Wire")
             val makePage = wireHelper.getMethod(
                 "hotPageBytes",
@@ -320,7 +250,6 @@ class NativeOfflineTrialOrderTest {
                 LongArray::class.java,
             )
             val parseResponse = wireHelper.getMethod("responseFromBytes", ByteArray::class.java)
-            val responsePostIds = wireHelper.getMethod("responsePostIds", Any::class.java)
             val makeReply = wireHelper.getMethod(
                 "replyPost",
                 Long::class.javaPrimitiveType,
@@ -337,13 +266,12 @@ class NativeOfflineTrialOrderTest {
                 vararg ids: Long,
                 request: RequestContext? = RequestContext(SortMode.HOT, false),
             ) =
-                extract.invoke(
-                    protocol,
+                protocol.extractCapture(
                     12,
-                    parseResponse.invoke(null, makePage.invoke(null, pageNumber, sortType, includeFirst, ids)),
+                    requireNotNull(parseResponse.invoke(null, makePage.invoke(null, pageNumber, sortType, includeFirst, ids))),
                     "555",
                     request,
-                ) as NativeOfflineTrialTargets.ExtractedCapture
+                )
 
             val firstPage = capture(1, NativeOfflineTrialTargets.SORT_TYPE_HOT, true, 2L, 3L)
             val secondPage = capture(2, NativeOfflineTrialTargets.SORT_TYPE_HOT, false, 4L, 5L)
@@ -391,13 +319,11 @@ class NativeOfflineTrialOrderTest {
                 null,
                 null,
             )
-            val encodeReply = protocolClass.getDeclaredMethod("encodeReply", NativeOfflineTrialReplyCapture.Reply::class.java)
-                .apply { isAccessible = true }
-            val encodedReply = encodeReply.invoke(protocol, singleReply) as NativeOfflineTrialTargets.EncodedReply
+            val encodedReply = requireNotNull(protocol.encodeReply(singleReply))
             assertEquals(7L, encodedReply.post.postId)
             assertEquals(7, encodedReply.post.floor)
 
-            val responseWithNoHot = parseResponse.invoke(
+            val responseWithNoHot = requireNotNull(parseResponse.invoke(
                 null,
                 makePage.invoke(
                     null,
@@ -406,7 +332,7 @@ class NativeOfflineTrialOrderTest {
                     true,
                     longArrayOf(2L, 3L),
                 ),
-            )
+            ))
             val dataObj = responseWithNoHot.javaClass.getDeclaredField("data").get(responseWithNoHot)
             val sortTypeClass = Class.forName("tbclient.PbPage.PbSortType", false, fixture.loader)
             val sortCtor = sortTypeClass.getConstructor(Integer::class.java, String::class.java)
@@ -414,42 +340,21 @@ class NativeOfflineTrialOrderTest {
                 dataObj,
                 listOf(sortCtor.newInstance(0, "正序"), sortCtor.newInstance(1, "倒序")),
             )
-            val unsupportedHot = extract.invoke(
-                protocol,
+            val unsupportedHot = protocol.extractCapture(
                 12,
                 responseWithNoHot,
                 "555",
                 RequestContext(SortMode.HOT, false),
-            ) as NativeOfflineTrialTargets.ExtractedCapture
+            )
             assertFalse(unsupportedHot.hotSortSupported)
             assertNull(unsupportedHot.hotPage)
             assertNull(unsupportedHot.defaultSortType)
             assertTrue(firstPage.hotSortSupported)
-
-        } finally {
-            fixture.close()
-        }
     }
 
     @Test
-    fun onlyAllRepliesCaptureChangesTheDefaultWithoutDroppingFilteredContent() {
-        val fixture = compileFixture()
-        try {
-            val protocolClass = Class.forName(
-                "com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol",
-                true,
-                NativeOfflineTrialTargets::class.java.classLoader,
-            )
-            val protocol = protocolClass.getDeclaredConstructor(ClassLoader::class.java).apply {
-                isAccessible = true
-            }.newInstance(fixture.loader)
-            val extract = protocolClass.getDeclaredMethod(
-                "extractCapture",
-                Int::class.javaPrimitiveType,
-                Any::class.java,
-                String::class.java,
-                RequestContext::class.java,
-            ).apply { isAccessible = true }
+    fun onlyAllRepliesCaptureChangesTheDefaultWithoutDroppingFilteredContent() = compileFixture().use { fixture ->
+            val protocol = NativeOfflineTrialProtocol(fixture.loader)
             val wireHelper = fixture.loader.loadClass("com.squareup.wire.Wire")
             val makePage = wireHelper.getMethod(
                 "hotPageBytes",
@@ -487,13 +392,8 @@ class NativeOfflineTrialOrderTest {
                 return value
             }
 
-            fun capture(response: Any, request: RequestContext?) = extract.invoke(
-                protocol,
-                12,
-                response,
-                "555",
-                request,
-            ) as NativeOfflineTrialTargets.ExtractedCapture
+            fun capture(response: Any, request: RequestContext?) =
+                protocol.extractCapture(12, response, "555", request)
 
             val paginationResponse = response(includeFirst = false)
             val attributedPagination = capture(paginationResponse, RequestContext(SortMode.HOT, false))
@@ -528,30 +428,11 @@ class NativeOfflineTrialOrderTest {
                 assertArrayEquals(saved.proto, unattributedPagination.posts.single { it.postId == saved.postId }.proto)
             }
             assertArrayEquals(attributedPagination.users.single().proto, unattributedPagination.users.single().proto)
-        } finally {
-            fixture.close()
-        }
     }
 
     @Test
-    fun hotCaptureRetainsUnnumberedFloorsInTheStoredProtocol() {
-        val fixture = compileFixture()
-        try {
-            val protocolClass = Class.forName(
-                "com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol",
-                true,
-                NativeOfflineTrialTargets::class.java.classLoader,
-            )
-            val protocol = protocolClass.getDeclaredConstructor(ClassLoader::class.java).apply {
-                isAccessible = true
-            }.newInstance(fixture.loader)
-            val extract = protocolClass.getDeclaredMethod(
-                "extractCapture",
-                Int::class.javaPrimitiveType,
-                Any::class.java,
-                String::class.java,
-                RequestContext::class.java,
-            ).apply { isAccessible = true }
+    fun hotCaptureRetainsUnnumberedFloorsInTheStoredProtocol() = compileFixture().use { fixture ->
+            val protocol = NativeOfflineTrialProtocol(fixture.loader)
             val wireHelper = fixture.loader.loadClass("com.squareup.wire.Wire")
             val makePage = wireHelper.getMethod(
                 "hotPageBytes",
@@ -572,13 +453,7 @@ class NativeOfflineTrialOrderTest {
             fun postsIn(envelope: Any): List<*> = responsePosts.get(responseData.get(envelope)) as List<*>
             postFloor.set(postsIn(response).single { postId.get(it) == 3L }, 0)
 
-            val captured = extract.invoke(
-                protocol,
-                12,
-                response,
-                "555",
-                RequestContext(SortMode.HOT, false),
-            ) as NativeOfflineTrialTargets.ExtractedCapture
+            val captured = protocol.extractCapture(12, response, "555", RequestContext(SortMode.HOT, false))
             assertEquals(listOf(1L to 1, 3L to 0, 2L to 2), captured.posts.map { it.postId to it.floor })
             assertEquals(listOf(HotOrder(false, 3L, 2, 1), HotOrder(false, 2L, 2, 2)), captured.hotOrders)
             val wire = wireHelper.getConstructor(emptyArray<Class<*>>().javaClass).newInstance(emptyArray<Class<*>>() as Any)
@@ -586,35 +461,12 @@ class NativeOfflineTrialOrderTest {
             captured.posts.forEach { saved ->
                 assertEquals(saved.floor, postFloor.get(parse.invoke(wire, saved.proto, postType)))
             }
-        } finally {
-            fixture.close()
-        }
     }
 
     @Test
-    fun capturesAndExportsInlineSubpostsWithNoEmbeddedThreadId() {
-        val fixture = compileFixture(includeImageFields = true)
-        try {
+    fun capturesAndExportsInlineSubpostsWithNoEmbeddedThreadId(): Unit = compileFixture(includeImageFields = true).use { fixture ->
             val loader = fixture.loader
-            val protocolClass = Class.forName(
-                "com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialProtocol",
-                true,
-                NativeOfflineTrialTargets::class.java.classLoader,
-            )
-            val protocol = protocolClass.getDeclaredConstructor(ClassLoader::class.java).apply {
-                isAccessible = true
-            }.newInstance(loader)
-            val extract = protocolClass.getDeclaredMethod(
-                "extractCapture",
-                Int::class.javaPrimitiveType,
-                Any::class.java,
-                String::class.java,
-                RequestContext::class.java,
-            ).apply { isAccessible = true }
-            val export = protocolClass.getDeclaredMethod(
-                "exportPosts", String::class.java, ByteArray::class.java, List::class.java, List::class.java,
-            )
-                .apply { isAccessible = true }
+            val protocol = NativeOfflineTrialProtocol(loader)
             val wireHelper = loader.loadClass("com.squareup.wire.Wire")
             val pageBytes = wireHelper.getMethod(
                 "hotPageBytes",
@@ -667,7 +519,7 @@ class NativeOfflineTrialOrderTest {
             val inlineChildren = requireNotNull(subPostBuilderType.getMethod("build", Boolean::class.javaPrimitiveType).invoke(subPostBuilder, false))
             postType.getField("sub_post_list").set(parentPost, inlineChildren)
 
-            val captured = extract.invoke(protocol, 12, response, "555", RequestContext(SortMode.ASC, false)) as NativeOfflineTrialTargets.ExtractedCapture
+            val captured = protocol.extractCapture(12, response, "555", RequestContext(SortMode.ASC, false))
             assertEquals(listOf(1L, 2L), captured.posts.map { it.postId })
             assertEquals(listOf("inline-portrait"), captured.users.single { it.userId == 300L }.portraits)
             val savedParent = captured.posts.single { it.postId == 2L }
@@ -684,8 +536,7 @@ class NativeOfflineTrialOrderTest {
 
             val inputs = captured.posts.map { NativeOfflineTrialExportPostInput(it.postId, it.floor, it.createdAt, it.authorId, it.proto) }
             val users = captured.users.map { it.proto }
-            val exported = (export.invoke(protocol, "555", captured.headerProto, inputs, users) as List<*>)
-                .map { it as NativeOfflineTrialExportPost }
+            val exported = protocol.exportPosts("555", captured.headerProto, inputs, users)
             assertEquals(listOf(1L, 2L), exported.map { it.postId })
             val exportedParent = exported.single { it.postId == 2L }
             assertEquals(2, exportedParent.floor)
@@ -703,34 +554,23 @@ class NativeOfflineTrialOrderTest {
                 NativeOfflineTrialExportBlock.Image(descriptor.key, "inline image"),
             ), exportedChild.content)
 
-            val extractPortable = protocolClass.getDeclaredMethod(
-                "extractCapture",
-                Int::class.javaPrimitiveType,
-                Any::class.java,
-                String::class.java,
-                RequestContext::class.java,
-                Boolean::class.javaPrimitiveType,
-            ).apply { isAccessible = true }
-            val portable = extractPortable.invoke(protocol, 12, response, "555", RequestContext(SortMode.ASC, false), false)
-                as NativeOfflineTrialTargets.ExtractedCapture
+            val portable = protocol.extractCapture(12, response, "555", RequestContext(SortMode.ASC, false), encodeNative = false)
             val portableParent = portable.posts.single { it.postId == 2L }
             assertTrue(portableParent.proto.isEmpty())
             assertEquals(exportedParent, portableParent.readable)
             assertEquals(listOf(descriptor), portableParent.images)
 
-            assertTrue(assertThrows(InvocationTargetException::class.java) {
-                export.invoke(protocol, "777", captured.headerProto, inputs, users)
-            }.targetException is IllegalArgumentException)
+            assertThrows(IllegalArgumentException::class.java) {
+                protocol.exportPosts("777", captured.headerProto, inputs, users)
+            }
 
             postThreadId.set(savedPost, 777L)
             val foreignPost = postType.getMethod("toByteArray").invoke(savedPost) as ByteArray
             val conflictingInputs = inputs.map { input -> if (input.postId == 2L) input.copy(proto = foreignPost) else input }
-            assertTrue(assertThrows(InvocationTargetException::class.java) {
-                export.invoke(protocol, "555", captured.headerProto, conflictingInputs, users)
-            }.targetException is IllegalArgumentException)
-        } finally {
-            fixture.close()
-        }
+            assertThrows(IllegalArgumentException::class.java) {
+                protocol.exportPosts("555", captured.headerProto, conflictingInputs, users)
+            }
+            Unit
     }
 
     /** Protocol fixtures declare only their fields; the same copy/build contract is used by each message. */

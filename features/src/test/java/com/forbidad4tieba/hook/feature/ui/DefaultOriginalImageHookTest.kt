@@ -9,17 +9,16 @@ import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.testing.FakeHookApi
 import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
+import java.io.File
 import java.lang.reflect.Proxy
 import java.net.URLClassLoader
+import java.nio.file.Files
 import javax.tools.ToolProvider
 import org.junit.Assert.*
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 /** Runs the installed assist-data callback and its real delayed work with an Android event driver. */
 class DefaultOriginalImageHookTest {
-    @get:Rule val temp = TemporaryFolder()
 
     @Test
     fun leavingTheCurrentPageStopsRetryDownloads() = withDriver { d ->
@@ -142,55 +141,9 @@ class DefaultOriginalImageHookTest {
     }
 
     private fun fixture(): URLClassLoader {
-        val src = temp.newFolder("src")
-        val out = temp.newFolder("classes")
-        val sources = mapOf(
-            "android/content/Context.java" to "package android.content; public class Context {}",
-            "android/content/ContextWrapper.java" to "package android.content; public class ContextWrapper extends Context { public Context getBaseContext() { return null; } }",
-            "android/app/Activity.java" to "package android.app; public class Activity extends android.content.Context { public boolean isFinishing() { return false; } public boolean isDestroyed() { return false; } }",
-            "com/baidu/tieba/image/ImageViewerActivity.java" to "package com.baidu.tieba.image; public class ImageViewerActivity extends android.app.Activity {}",
-            "android/view/ViewParent.java" to "package android.view; public interface ViewParent {}",
-            "android/view/View.java" to """
-                package android.view;
-                public class View implements ViewParent {
-                    public ViewParent parent; public boolean attached = true;
-                    private final java.util.Map<Integer,Object> tags = new java.util.HashMap<>();
-                    private static long now, sequence;
-                    private static final java.util.PriorityQueue<Job> queue = new java.util.PriorityQueue<>();
-                    private static class Job implements Comparable<Job> { long at, order; Runnable task;
-                        Job(Runnable t, long delay) { at=now+delay; order=sequence++; task=t; }
-                        public int compareTo(Job other) { int cmp=Long.compare(at,other.at); return cmp!=0?cmp:Long.compare(order,other.order); } }
-                    public static void tick() { Job job=queue.poll(); if(job!=null) { now=job.at; job.task.run(); } }
-                    public boolean postDelayed(Runnable task, long delay) { queue.add(new Job(task,delay)); return true; }
-                    public ViewParent getParent() { return parent; }
-                    public Object getTag() { return "0"; }
-                    public Object getTag(int key) { return tags.get(key); }
-                    public void setTag(int key,Object data) { tags.put(key,data); }
-                    public android.content.Context getContext() { return new com.baidu.tieba.image.ImageViewerActivity(); }
-                    public boolean isAttachedToWindow() { return attached; }
-                }
-            """,
-            "android/view/ViewGroup.java" to "package android.view; public class ViewGroup extends View {}",
-            "fixture/Image.java" to """
-                package fixture;
-                public class Image extends android.view.View {
-                    public Data data;
-                    public static class Data { public boolean show=true, blocked; public int process=-1, triggers, downloads; public String url="https://example.com/original"; }
-                    public static class Pager extends android.view.ViewGroup { public int current; public int getCurrentItem() { return current; } }
-                    public void setAssistUrl(Data value) { data=value; }
-                    public Data getData() { return data; }
-                    public String getOriginText() { return "original"; }
-                    public void trigger() { data.triggers++; }
-                    public void download(String name) { data.downloads++; data.process=0; }
-                }
-            """,
-        )
-        val files = sources.map { (name, text) -> src.resolve(name).apply { parentFile?.mkdirs(); writeText(text.trimIndent()) } }
-        assertEquals(0, requireNotNull(ToolProvider.getSystemJavaCompiler()).run(null, null, null,
-            "-d", out.absolutePath, *files.map { it.absolutePath }.toTypedArray()))
         val production = listOf(DefaultOriginalImageHook::class.java.name,
             "com.forbidad4tieba.hook.symbol.model.DefaultOriginalImageSymbols", "com.forbidad4tieba.hook.utils.ReflectionUtils")
-        return object : URLClassLoader(arrayOf(out.toURI().toURL()), javaClass.classLoader) {
+        return object : URLClassLoader(arrayOf(compiledClassesDir.toURI().toURL()), javaClass.classLoader) {
             override fun loadClass(name: String, resolve: Boolean): Class<*> {
                 val loaded = when {
                     name.startsWith("android.") || name.startsWith("fixture.") || name.startsWith("com.baidu.") -> findLoadedClass(name) ?: findClass(name)
@@ -203,6 +156,60 @@ class DefaultOriginalImageHookTest {
                 if (resolve) resolveClass(loaded)
                 return loaded
             }
+        }
+    }
+
+    private companion object {
+        val compiledClassesDir: File by lazy {
+            val root = Files.createTempDirectory("default-original-image-fixture-").toFile()
+            Runtime.getRuntime().addShutdownHook(Thread { root.deleteRecursively() })
+            val src = File(root, "src").apply { check(mkdirs()) }
+            val out = File(root, "classes").apply { check(mkdirs()) }
+            val sources = mapOf(
+                "android/content/Context.java" to "package android.content; public class Context {}",
+                "android/content/ContextWrapper.java" to "package android.content; public class ContextWrapper extends Context { public Context getBaseContext() { return null; } }",
+                "android/app/Activity.java" to "package android.app; public class Activity extends android.content.Context { public boolean isFinishing() { return false; } public boolean isDestroyed() { return false; } }",
+                "com/baidu/tieba/image/ImageViewerActivity.java" to "package com.baidu.tieba.image; public class ImageViewerActivity extends android.app.Activity {}",
+                "android/view/ViewParent.java" to "package android.view; public interface ViewParent {}",
+                "android/view/View.java" to """
+                    package android.view;
+                    public class View implements ViewParent {
+                        public ViewParent parent; public boolean attached = true;
+                        private final java.util.Map<Integer,Object> tags = new java.util.HashMap<>();
+                        private static long now, sequence;
+                        private static final java.util.PriorityQueue<Job> queue = new java.util.PriorityQueue<>();
+                        private static class Job implements Comparable<Job> { long at, order; Runnable task;
+                            Job(Runnable t, long delay) { at=now+delay; order=sequence++; task=t; }
+                            public int compareTo(Job other) { int cmp=Long.compare(at,other.at); return cmp!=0?cmp:Long.compare(order,other.order); } }
+                        public static void tick() { Job job=queue.poll(); if(job!=null) { now=job.at; job.task.run(); } }
+                        public boolean postDelayed(Runnable task, long delay) { queue.add(new Job(task,delay)); return true; }
+                        public ViewParent getParent() { return parent; }
+                        public Object getTag() { return "0"; }
+                        public Object getTag(int key) { return tags.get(key); }
+                        public void setTag(int key,Object data) { tags.put(key,data); }
+                        public android.content.Context getContext() { return new com.baidu.tieba.image.ImageViewerActivity(); }
+                        public boolean isAttachedToWindow() { return attached; }
+                    }
+                """,
+                "android/view/ViewGroup.java" to "package android.view; public class ViewGroup extends View {}",
+                "fixture/Image.java" to """
+                    package fixture;
+                    public class Image extends android.view.View {
+                        public Data data;
+                        public static class Data { public boolean show=true, blocked; public int process=-1, triggers, downloads; public String url="https://example.com/original"; }
+                        public static class Pager extends android.view.ViewGroup { public int current; public int getCurrentItem() { return current; } }
+                        public void setAssistUrl(Data value) { data=value; }
+                        public Data getData() { return data; }
+                        public String getOriginText() { return "original"; }
+                        public void trigger() { data.triggers++; }
+                        public void download(String name) { data.downloads++; data.process=0; }
+                    }
+                """,
+            )
+            val files = sources.map { (name, text) -> src.resolve(name).apply { parentFile?.mkdirs(); writeText(text.trimIndent()) } }
+            assertEquals(0, requireNotNull(ToolProvider.getSystemJavaCompiler()).run(null, null, null,
+                "-proc:none", "-d", out.absolutePath, *files.map { it.absolutePath }.toTypedArray()))
+            out
         }
     }
 }
