@@ -9,8 +9,14 @@ import java.lang.reflect.Modifier
 
 /** Restore members once from Feed's cached names and their semantic owners. */
 internal object FeedTargetRestoration {
-    fun customPostAdapter(cl: ClassLoader, name: String?): Class<*>? {
-        if (name != StableTiebaHookPoints.HOME_TEMPLATE_ADAPTER_CLASS) return null
+    fun customPostAdapter(
+        cl: ClassLoader,
+        name: String?,
+        expectedName: String = StableTiebaHookPoints.HOME_TEMPLATE_ADAPTER_CLASS,
+    ): Class<*>? {
+        if (expectedName != StableTiebaHookPoints.HOME_TEMPLATE_ADAPTER_CLASS &&
+            expectedName != StableTiebaHookPoints.FORUM_TEMPLATE_ADAPTER_CLASS) return null
+        if (name != expectedName) return null
         val base = ScanReflection.safeFindClass(StableTiebaHookPoints.FEED_TEMPLATE_ADAPTER_CLASS, cl) ?: return null
         return ScanReflection.safeFindClass(name, cl)?.takeIf { it !== base && base.isAssignableFrom(it) }
     }

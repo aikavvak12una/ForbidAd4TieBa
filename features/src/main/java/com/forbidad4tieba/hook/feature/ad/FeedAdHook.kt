@@ -54,8 +54,15 @@ object FeedAdHook {
         val settings = ConfigManager.snapshot()
         val blockFeedAds = settings.isFeedAdBlockEnabled
         val blockRecommendBanner = settings.isStrategyAdBlockEnabled
-        val rules = settings.customPostRules
-        val customPostFilter = targets.customPostFilter?.takeIf { targets.customPostAdapterClass?.isInstance(adapter) == true }
+        val rules = when {
+            targets.customPostAdapterClass?.isInstance(adapter) == true -> settings.customPostRules
+            adapter != null &&
+                targets.customPostForumAdapterClass?.isInstance(adapter) == true &&
+                isAllowedForumCustomPostTab(targets.forumTabIdReader?.invoke(adapter)) ->
+                settings.customPostRules?.forForum
+            else -> null
+        }
+        val customPostFilter = targets.customPostFilter
         if (customPostFilter != null && rules != null) {
             return CustomPostCardBlockHook.filterList(
                 list = list,
@@ -120,6 +127,12 @@ object FeedAdHook {
             null
         }
     }
+
+    private fun isAllowedForumCustomPostTab(tabId: Int?): Boolean =
+        tabId == FORUM_TAB_ID_HOT || tabId == FORUM_TAB_ID_LATEST
+
+    private const val FORUM_TAB_ID_HOT = 1
+    private const val FORUM_TAB_ID_LATEST = 503
 
     private val AD_KEYS = setOf(
         "video_ad",

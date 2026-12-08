@@ -46,6 +46,43 @@ class CustomPostFilterMatcherTest {
     }
 
     @Test
+    fun forumHelpRuleUsesForumStructuredMarkersWithoutAffectingOrdinaryOrHomeRules() {
+        val forumHelp = rules(help = true).forForum!!
+        val forumOff = rules(vote = true).forForum!!
+        val homeHelp = rules(help = true)
+
+        for (params in listOf(
+            mapOf("thread_type" to "71", "card_type" to "question"),
+            mapOf("thread_type" to "71", "card_type" to "question_good"),
+            mapOf("thread_type" to 71, "card_type" to "normal"),
+            mapOf("thread_type" to "71"),
+            mapOf("thread_type" to "0", "card_type" to "question"),
+            mapOf("thread_type" to "0", "card_type" to "question_good"),
+            mapOf("thread_type" to "0", "card_type" to "question_feelyou"),
+            mapOf("thread_type" to "0", "card_type" to "questionBonusThread"),
+        )) {
+            val blocked = CustomPostFilterMatcher.decideByFeedHeadParams(params, forumHelp)
+            assertTrue(params.toString(), blocked.blocked)
+            assertTrue(blocked.reason!!.startsWith("custom_post_type:help:forum:"))
+            assertSame(params.toString(), CustomPostFilterMatcher.KEEP,
+                CustomPostFilterMatcher.decideByFeedHeadParams(params, forumOff))
+            assertSame(params.toString(), CustomPostFilterMatcher.KEEP,
+                CustomPostFilterMatcher.decideByFeedHeadParams(params, homeHelp))
+        }
+
+        for (kept in listOf(
+            mapOf("thread_type" to "0", "card_type" to "normal"),
+            mapOf("thread_type" to "0", "card_type" to "normal", "title" to "求助各路大佬"),
+            mapOf("thread_type" to "0", "card_type" to "normal", "is_special_thread" to "1"),
+            mapOf("thread_type" to "0", "card_type" to "question_extra"),
+            mapOf("thread_type" to "75", "card_type" to "normalScore"),
+        )) {
+            assertSame(kept.toString(), CustomPostFilterMatcher.KEEP,
+                CustomPostFilterMatcher.decideByFeedHeadParams(kept, forumHelp))
+        }
+    }
+
+    @Test
     fun specialCardTypesUseExactFieldsAndIndependentSwitches() {
         assertTrue(CustomPostFilterMatcher.decideByFeedHeadParams(
             mapOf("card_type" to "brandLotteryAd", "thread_type" to "76"),
@@ -82,16 +119,52 @@ class CustomPostFilterMatcherTest {
     fun templateRulesUseExactKeysAndDoNotLeakAcrossSwitches() {
         val cases = listOf(
             Triple(
+                listOf("feed_input_guide", "quest_card_item", "feed_anwser_box"),
+                "feed_mount_host",
+                rules(help = true),
+            ),
+            Triple(
                 listOf("card_vote", "card_multi_vote", "feed_discuss", "feed_pk"),
                 "video",
                 rules(vote = true),
             ),
-            Triple(listOf("feed_origin_mount"), "sideway_list", rules(reply = true)),
+            Triple(
+                listOf("feed_origin_mount", "origin_card"),
+                "feed_mount_host",
+                rules(reply = true),
+            ),
+            Triple(
+                listOf("recommend_info", "hot_card", "hot_topic_card", "multi_thread_card", "template_stub_hot_card", "recommend_topic_card"),
+                "hot_topic",
+                rules(hot = true),
+            ),
+            Triple(
+                listOf("feed_link_store", "feed_store", "feed_landmine_goods"),
+                "feed_link",
+                rules(goods = true),
+            ),
+            Triple(
+                listOf("feed_mount_book", "feed_download"),
+                "feed_mount_host",
+                rules(gameBooking = true),
+            ),
+            Triple(
+                listOf("feed_score", "feed_score_mount"),
+                "feedback_score",
+                rules(score = true),
+            ),
+            Triple(
+                listOf("live", "live_card", "ala_live_attention"),
+                "reply",
+                rules(live = true),
+            ),
             Triple(
                 listOf(
                     "recommend_card_forum_attention",
                     "recommend_card_person_attention",
                     "recommend_card_list",
+                    "recommend_forum",
+                    "recommend_bar_layout",
                     "sideway_list",
                 ),
                 "hot_topic_card",
@@ -107,6 +180,25 @@ class CustomPostFilterMatcherTest {
                 CustomPostFilterMatcher.decideByTemplateKey(unrelatedKey, activeRules).blocked)
             assertFalse(blockedKeys.first() + "_extra",
                 CustomPostFilterMatcher.decideByTemplateKey(blockedKeys.first() + "_extra", activeRules).blocked)
+        }
+        for (preservedKey in listOf("feed_mount_host", "card_reply_mount", "reply", "feedback_score", "feed_top_card")) {
+            assertFalse(
+                preservedKey,
+                CustomPostFilterMatcher.decideByTemplateKey(
+                    preservedKey,
+                    rules(
+                        help = true,
+                        vote = true,
+                        reply = true,
+                        hot = true,
+                        goods = true,
+                        gameBooking = true,
+                        score = true,
+                        live = true,
+                        recommendForum = true,
+                    ),
+                ).blocked,
+            )
         }
     }
 
@@ -139,23 +231,28 @@ class CustomPostFilterMatcherTest {
 
     private fun rules(
         thresholds: List<ModelScoreSettings.ModelScoreThreshold> = emptyList(),
+        hot: Boolean = false,
+        live: Boolean = false,
         lottery: Boolean = false,
         recommendForum: Boolean = false,
         reply: Boolean = false,
         vote: Boolean = false,
+        goods: Boolean = false,
+        gameBooking: Boolean = false,
+        score: Boolean = false,
         help: Boolean = false,
         userIds: Set<String> = emptySet(),
     ) = CustomPostFilterRules(
         vote = vote,
         video = false,
         reply = reply,
-        hot = false,
-        goods = false,
-        gameBooking = false,
+        hot = hot,
+        goods = goods,
+        gameBooking = gameBooking,
         help = help,
-        score = false,
+        score = score,
         lottery = lottery,
-        live = false,
+        live = live,
         recommendForum = recommendForum,
         unfollowedForum = false,
         forumKeyword = false,

@@ -8,29 +8,39 @@ import org.junit.Test
 
 class DependencyRolesTest {
     private val customRequired = listOf("feedTemplateKeyMethod", "feedTemplatePayloadMethod", "feedTemplateLoadMoreMethod",
-        "feedCustomPostAdapterClass", "feedCardDataListField", "feedCardBindMethodSpec")
+        "feedCardDataListField", "feedCardBindMethodSpec")
+    private val customScopes = listOf(
+        "feedCustomPostAdapterClass",
+        "feedCustomPostForumAdapterClass",
+        "feedForumTabBundleSpec",
+    )
     private val customOptional = listOf("feedHeadParamsField", "feedCardSchemaGetterSpec",
         "feedRecommendCardNestedDataMethod", "feedRecommendCardNestedDataListField")
     private val loadMore = listOf("autoLoadMoreConfigClass", "autoLoadMoreConfigMethod",
         "pbCommentPreloadConfigMethodSpec", "pbCommentBatchSpec")
 
     @Test fun eachFeedRoleRetainsItsIndependentRequiredOrOptionalMeaning() {
-        val keys = customRequired + customOptional
+        val keys = customRequired + customScopes + customOptional
         val ready = textSymbols(keys)
         assertEquals(HookFeatureState.FULL, FeedContract.capabilities(ready).getValue(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER).state)
         for (missing in keys) {
             val symbols = textSymbols(keys, setOf(missing))
             val status = FeedContract.capabilities(symbols).getValue(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)
             assertEquals(missing, if (missing in customRequired) HookFeatureState.DISABLED else HookFeatureState.PARTIAL, status.state)
-            assertEquals(if (missing in customRequired) listOf(missing) else emptyList<String>(), status.missingCritical)
+            assertEquals(if (missing in customRequired || missing in customScopes) listOf(missing) else emptyList<String>(), status.missingCritical)
             assertEquals(if (missing in customOptional) listOf(missing) else emptyList<String>(), status.missingOptional)
         }
         val schemaMissing = textSymbols(keys, setOf("feedCardSchemaGetterSpec"))
         assertEquals(HookPointState.MISSING, FeedContract.points(schemaMissing).single { it.name.endsWith(".TopicSchema") }.state)
+        val scopesMissing = textSymbols(keys, customScopes.toSet())
+        val disabled = FeedContract.capabilities(scopesMissing).getValue(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)
+        assertEquals(HookFeatureState.DISABLED, disabled.state)
+        assertEquals(customScopes, disabled.missingCritical)
+        assertEquals(HookPointState.MISSING, FeedContract.points(scopesMissing).single { it.name == "CustomPostCardBlockHook" }.state)
     }
 
     @Test fun loadMoreFailureDisablesCustomFilteringButRetainsFeedAds() {
-        val partial = textSymbols(customRequired + customOptional, setOf("feedTemplateLoadMoreMethod"))
+        val partial = textSymbols(customRequired + customScopes + customOptional, setOf("feedTemplateLoadMoreMethod"))
         assertEquals(HookFeatureState.PARTIAL, FeedContract.templateAdapterCapability(partial).state)
         assertEquals(listOf("feedTemplateLoadMoreMethod"), FeedContract.templateAdapterCapability(partial).missingOptional)
         assertEquals(HookFeatureState.DISABLED, FeedContract.capabilities(partial).getValue(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER).state)

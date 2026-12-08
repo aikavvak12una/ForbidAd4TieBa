@@ -19,7 +19,13 @@ internal data class CustomPostFilterRules(
     val userIds: Set<String>,
     val modelScore: Boolean,
     val modelScoreThresholds: List<ModelScoreSettings.ModelScoreThreshold>,
+    val scope: Scope = Scope.HOME,
 ) {
+    enum class Scope {
+        HOME,
+        FORUM,
+    }
+
     val needsTemplateKeyCheck: Boolean =
         vote ||
             video ||
@@ -29,6 +35,7 @@ internal data class CustomPostFilterRules(
             gameBooking ||
             help ||
             score ||
+            live ||
             recommendForum
 
     val needsFeedHeadParamsCheck: Boolean =
@@ -58,6 +65,16 @@ internal data class CustomPostFilterRules(
             forumKeyword ||
             userId ||
             modelScore
+
+    // Prepared with the published rules; forum callbacks do not copy settings or inspect page views.
+    val forForum: CustomPostFilterRules? = when (scope) {
+        Scope.FORUM -> takeIf { hasAnyRule }
+        Scope.HOME -> copy(
+            scope = Scope.FORUM,
+            unfollowedForum = false,
+            forumKeyword = false,
+        ).takeIf { it.hasAnyRule }
+    }
 
     companion object {
         fun from(settings: SettingsSnapshot): CustomPostFilterRules? {

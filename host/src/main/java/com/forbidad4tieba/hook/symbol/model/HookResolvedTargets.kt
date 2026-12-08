@@ -1,5 +1,6 @@
 package com.forbidad4tieba.hook.symbol.model
 
+import android.os.Bundle
 import java.lang.reflect.Constructor
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -244,12 +245,33 @@ data class CustomPostCardFilterSymbols(
     val schemaGetter: Method? = null,
 )
 
+data class ForumTabBundleSymbols(
+    val listenerField: Field,
+    val holderClass: Class<*>,
+    val bundleField: Field,
+) {
+    fun readTabId(adapter: Any): Int? {
+        val listener = runCatching { listenerField.get(adapter) }.getOrNull() ?: return null
+        if (!holderClass.isInstance(listener)) return null
+        val bundle = runCatching { bundleField.get(listener) as? Bundle }.getOrNull() ?: return null
+        val tabId = runCatching { bundle.getInt(KEY_FORUM_TAB_ID, MISSING_TAB_ID) }.getOrNull() ?: return null
+        return tabId.takeIf { it != MISSING_TAB_ID }
+    }
+
+    private companion object {
+        const val KEY_FORUM_TAB_ID = "forum_tab_id"
+        const val MISSING_TAB_ID = Int.MIN_VALUE
+    }
+}
+
 data class FeedAdSymbols(
     val setListMethod: Method,
     val loadMoreMethod: Method?,
     val templateKeyMethod: Method,
     val customPostFilter: CustomPostCardFilterSymbols?,
     val customPostAdapterClass: Class<*>?,
+    val customPostForumAdapterClass: Class<*>?,
+    val forumTabIdReader: ((Any) -> Int?)? = null,
 )
 
 data class FeedInfoLogSymbols(

@@ -16,6 +16,7 @@ import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.scan.FeedCardSchemaSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.FeedCardSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.FeedTemplateSymbolScanner
+import com.forbidad4tieba.hook.symbol.scan.ForumTabBundleSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.RecommendCardSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
@@ -28,6 +29,8 @@ object FeedContract : SymbolContract("Feed") {
     val feedTemplatePayloadMethod = text("feedTemplatePayloadMethod")
     val feedTemplateLoadMoreMethod = text("feedTemplateLoadMoreMethod")
     val feedCustomPostAdapterClass = text("feedCustomPostAdapterClass")
+    val feedCustomPostForumAdapterClass = text("feedCustomPostForumAdapterClass")
+    val feedForumTabBundleSpec = text("feedForumTabBundleSpec")
     val feedCardBindMethod = text("feedCardBindMethod")
     val feedCardBindMethodSpec = text("feedCardBindMethodSpec")
     val feedCardDataListField = text("feedCardDataListField")
@@ -40,7 +43,8 @@ object FeedContract : SymbolContract("Feed") {
     private val payload = SymbolDependencies(feedTemplatePayloadMethod)
     private val loadMore = SymbolDependencies(feedTemplateLoadMoreMethod)
     private val customScope = SymbolDependencies(feedCustomPostAdapterClass)
-    private val customRequired = templateKey + payload + loadMore + customScope + SymbolDependencies(feedCardDataListField, feedCardBindMethodSpec)
+    private val forumScope = SymbolDependencies(feedCustomPostForumAdapterClass, feedForumTabBundleSpec)
+    private val customRequired = templateKey + payload + loadMore + SymbolDependencies(feedCardDataListField, feedCardBindMethodSpec)
     private val headParams = SymbolDependencies(feedHeadParamsField)
     private val topicSchema = SymbolDependencies(feedCardSchemaGetterSpec)
     private val recommendCard = SymbolDependencies(feedRecommendCardNestedDataMethod, feedRecommendCardNestedDataListField)
@@ -52,6 +56,14 @@ object FeedContract : SymbolContract("Feed") {
         }
         output[feedCustomPostAdapterClass] = runScanStep("CustomPostCardBlockHook.Scope", logger, scanErrors, null) {
             FeedTargetRestoration.customPostAdapter(cl, StableTiebaHookPoints.HOME_TEMPLATE_ADAPTER_CLASS)?.name
+        }
+        output[feedCustomPostForumAdapterClass] = runScanStep("CustomPostCardBlockHook.ForumScope", logger, scanErrors, null) {
+            FeedTargetRestoration.customPostAdapter(
+                cl, StableTiebaHookPoints.FORUM_TEMPLATE_ADAPTER_CLASS, StableTiebaHookPoints.FORUM_TEMPLATE_ADAPTER_CLASS,
+            )?.name
+        }
+        output[feedForumTabBundleSpec] = runScanStep("CustomPostCardBlockHook.ForumTabScope", logger, scanErrors, null) {
+            ForumTabBundleSymbolScanner.scan(context, cl, logger)
         }
         runScanInto("FeedInfoLogHook.Bind", output) { staged ->
             FeedCardSymbolScanner.scanBind(cl, logger, staged)
@@ -102,7 +114,23 @@ object FeedContract : SymbolContract("Feed") {
             val customPostAdapterClass = if (includeCustomPostFilter) {
                 FeedTargetRestoration.customPostAdapter(cl, resolvedSymbols[feedCustomPostAdapterClass])
             } else null
-            val customPostFilter = if (customPostAdapterClass != null) {
+            val forumAdapterClass = if (includeCustomPostFilter) {
+                FeedTargetRestoration.customPostAdapter(
+                    cl, resolvedSymbols[feedCustomPostForumAdapterClass], StableTiebaHookPoints.FORUM_TEMPLATE_ADAPTER_CLASS,
+                )
+            } else null
+            val forumTabBundle = if (forumAdapterClass != null) {
+                ForumTabBundleSymbolScanner.restore(cl, resolvedSymbols[feedForumTabBundleSpec]).also {
+                    if (it == null) {
+                        Diagnostics.log("[CustomPostCardBlockHook] forum scope skipped: forum tab bundle chain unavailable")
+                    }
+                }
+            } else null
+            val customPostForumAdapterClass = forumAdapterClass?.takeIf { forumTabBundle != null }
+            val forumTabIdReader: ((Any) -> Int?)? = forumTabBundle?.let { bundle ->
+                { adapter -> bundle.readTabId(adapter) }
+            }
+            val customPostFilter = if (customPostAdapterClass != null || customPostForumAdapterClass != null) {
                 runCatching { resolveCustomPostCardFilterSymbols(cl, resolvedSymbols, templateKeyMethod) }
                     .onFailure { Diagnostics.log("[CustomPostCardBlockHook] targets invalid: ${it.message}") }
                     .getOrNull().also {
@@ -117,6 +145,8 @@ object FeedContract : SymbolContract("Feed") {
                 templateKeyMethod = templateKeyMethod,
                 customPostFilter = customPostFilter,
                 customPostAdapterClass = customPostAdapterClass,
+                customPostForumAdapterClass = customPostForumAdapterClass,
+                forumTabIdReader = forumTabIdReader,
             )
         } catch (t: Throwable) {
             Diagnostics.log("[FeedAdHook] symbol resolve FAILED: ${t.message}")
@@ -230,7 +260,11 @@ object FeedContract : SymbolContract("Feed") {
         statusFromMissing(templateKey.missing(symbols), loadMore.missing(symbols))
 
     internal override fun capabilities(symbols: HookSymbols): Map<String, HookFeatureStatus> = linkedMapOf(
-        HookFeatureKey.ENABLE_CUSTOM_POST_FILTER to statusFromMissing(customRequired.missing(symbols), customOptional.missing(symbols)),
+        HookFeatureKey.ENABLE_CUSTOM_POST_FILTER to combineSubFeatureStatuses(
+            listOf(customScope, forumScope).map { scope ->
+                statusFromMissing((customRequired + scope).missing(symbols), customOptional.missing(symbols))
+            },
+        ),
         HookFeatureKey.BLOCK_AD_FEED to combineSubFeatureStatuses(
             listOf(templateAdapterCapability(symbols), BannerAdContract.pathStatus(symbols)),
         ),
@@ -258,9 +292,14 @@ object FeedContract : SymbolContract("Feed") {
             customScope.checks(symbols),
         )
         add(
+            "CustomPostCardBlockHook.ForumScope",
+            "Forum adapter ${symbols[feedCustomPostForumAdapterClass]} [tab=${symbols[feedForumTabBundleSpec]}]",
+            forumScope.checks(symbols),
+        )
+        add(
             "CustomPostCardBlockHook",
-            "${symbols[feedCustomPostAdapterClass]}.setList / FeedTemplateAdapter.${symbols[FeedContract.feedTemplateLoadMoreMethod]}",
-            customRequired.checks(symbols),
+            "Home ${symbols[feedCustomPostAdapterClass]} / Forum ${symbols[feedCustomPostForumAdapterClass]}: setList / FeedTemplateAdapter.${symbols[FeedContract.feedTemplateLoadMoreMethod]}",
+            customRequired.checks(symbols) + ("customPostAdapterScope" to (customScope.missing(symbols).isEmpty() || forumScope.missing(symbols).isEmpty())),
         )
         add(
             "CustomPostCardBlockHook.HeadParams",
@@ -294,6 +333,11 @@ object FeedContract : SymbolContract("Feed") {
     internal override fun isCacheValid(symbols: HookSymbols, cl: ClassLoader): Boolean {
         if (!symbols[feedCustomPostAdapterClass].isNullOrBlank() &&
             FeedTargetRestoration.customPostAdapter(cl, symbols[feedCustomPostAdapterClass]) == null) return false
+        if (!symbols[feedCustomPostForumAdapterClass].isNullOrBlank() &&
+            FeedTargetRestoration.customPostAdapter(
+                cl, symbols[feedCustomPostForumAdapterClass], StableTiebaHookPoints.FORUM_TEMPLATE_ADAPTER_CLASS,
+            ) == null) return false
+        if (!ForumTabBundleSymbolScanner.isCacheValid(cl, symbols[feedForumTabBundleSpec])) return false
         if (!symbols[feedTemplateKeyMethod].isNullOrBlank()) {
             val key = FeedTargetRestoration.templateKey(cl, symbols[feedTemplateKeyMethod]) ?: return false
             if (!symbols[feedTemplatePayloadMethod].isNullOrBlank() &&

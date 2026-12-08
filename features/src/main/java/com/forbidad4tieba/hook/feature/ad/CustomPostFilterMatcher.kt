@@ -9,12 +9,14 @@ internal object CustomPostFilterMatcher {
     private const val BUTTON_NAME_KEY = "button_name"
     private const val GAME_EXT_KEY = "game_ext"
     private const val THREAD_TYPE_NORMAL = "0"
+    private const val THREAD_TYPE_HELP = "71"
     private const val THREAD_TYPE_SCORE = "75"
     private const val THREAD_TYPE_LOTTERY = "76"
     private const val CARD_TYPE_NORMAL = "normal"
     private const val CARD_TYPE_QUESTION = "question"
     private const val CARD_TYPE_QUESTION_GOOD = "question_good"
     private const val CARD_TYPE_QUESTION_FEELYOU = "question_feelyou"
+    private const val CARD_TYPE_QUESTION_BONUS_THREAD = "questionBonusThread"
     private const val CARD_TYPE_COMMENT_FORWARD = "commentForwardCard"
     private const val CARD_TYPE_NORMAL_SCORE = "normalScore"
     private const val CARD_TYPE_BRAND_LOTTERY_AD = "brandLotteryAd"
@@ -28,6 +30,8 @@ internal object CustomPostFilterMatcher {
         "recommend_card_forum_attention",
         "recommend_card_person_attention",
         "recommend_card_list",
+        "recommend_forum",
+        "recommend_bar_layout",
         "sideway_list",
     )
 
@@ -55,6 +59,7 @@ internal object CustomPostFilterMatcher {
             PostType.GAME_BOOKING -> rules.gameBooking
             PostType.HELP -> rules.help
             PostType.SCORE -> rules.score
+            PostType.LIVE -> rules.live
             PostType.RECOMMEND_FORUM -> rules.recommendForum
         }
         return if (enabled) {
@@ -117,16 +122,19 @@ internal object CustomPostFilterMatcher {
                 )
             }
         }
-        val specialThread = if (rules.help) params.stringValue("is_special_thread") else null
-        if (rules.help &&
-            threadType == THREAD_TYPE_NORMAL &&
-            isHelpCardType(cardType) &&
-            specialThread == SPECIAL_THREAD_TRUE
-        ) {
-            return Decision(
-                blocked = true,
-                reason = "custom_post_type:help:thread_type=$threadType,card_type=$cardType,is_special_thread=$specialThread",
-            )
+        if (rules.help) {
+            val specialThread = if (rules.scope == CustomPostFilterRules.Scope.HOME) {
+                params.stringValue("is_special_thread")
+            } else {
+                null
+            }
+            val helpSignal = findHelpSignal(rules.scope, threadType, cardType, specialThread)
+            if (helpSignal != null) {
+                return Decision(
+                    blocked = true,
+                    reason = "custom_post_type:help:$helpSignal",
+                )
+            }
         }
         if (rules.score &&
             threadType == THREAD_TYPE_SCORE &&
@@ -175,11 +183,48 @@ internal object CustomPostFilterMatcher {
         return decideByModelScoreThreshold(params, rules)
     }
 
-    private fun isHelpCardType(cardType: String?): Boolean {
+    private fun findHelpSignal(
+        scope: CustomPostFilterRules.Scope,
+        threadType: String?,
+        cardType: String?,
+        specialThread: String?,
+    ): String? = when (scope) {
+        CustomPostFilterRules.Scope.HOME -> {
+            if (threadType == THREAD_TYPE_NORMAL &&
+                isHomeHelpCardType(cardType) &&
+                specialThread == SPECIAL_THREAD_TRUE
+            ) {
+                "thread_type=$threadType,card_type=$cardType,is_special_thread=$specialThread"
+            } else {
+                null
+            }
+        }
+
+        CustomPostFilterRules.Scope.FORUM -> {
+            when {
+                threadType == THREAD_TYPE_HELP -> if (cardType != null) {
+                    "forum:thread_type=$threadType,card_type=$cardType"
+                } else {
+                    "forum:thread_type=$threadType"
+                }
+                isForumQuestionCardType(cardType) -> "forum:card_type=$cardType"
+                else -> null
+            }
+        }
+    }
+
+    private fun isHomeHelpCardType(cardType: String?): Boolean {
         return cardType == CARD_TYPE_NORMAL ||
             cardType == CARD_TYPE_QUESTION ||
             cardType == CARD_TYPE_QUESTION_GOOD ||
             cardType == CARD_TYPE_QUESTION_FEELYOU
+    }
+
+    private fun isForumQuestionCardType(cardType: String?): Boolean {
+        return cardType == CARD_TYPE_QUESTION ||
+            cardType == CARD_TYPE_QUESTION_GOOD ||
+            cardType == CARD_TYPE_QUESTION_FEELYOU ||
+            cardType == CARD_TYPE_QUESTION_BONUS_THREAD
     }
 
     private fun findPromotionButtonName(params: Map<*, *>): String? {
@@ -212,14 +257,15 @@ internal object CustomPostFilterMatcher {
 
     private fun classifyByTemplateKey(templateKey: String): PostType? {
         return when (templateKey) {
-            "feed_input_guide" -> PostType.HELP
+            "feed_input_guide", "quest_card_item", "feed_anwser_box" -> PostType.HELP
             "card_vote", "card_multi_vote", "feed_discuss", "feed_pk" -> PostType.VOTE
             "video", "video_card", "staggered_video" -> PostType.VIDEO
-            "feed_origin_mount" -> PostType.REPLY
-            "recommend_info", "hot_card", "hot_topic_card", "multi_thread_card" -> PostType.HOT
-            "feed_link_store" -> PostType.GOODS
-            "feed_mount_book" -> PostType.GAME_BOOKING
-            "feed_score" -> PostType.SCORE
+            "feed_origin_mount", "origin_card" -> PostType.REPLY
+            "recommend_info", "hot_card", "hot_topic_card", "multi_thread_card", "template_stub_hot_card", "recommend_topic_card" -> PostType.HOT
+            "feed_link_store", "feed_store", "feed_landmine_goods" -> PostType.GOODS
+            "feed_mount_book", "feed_download" -> PostType.GAME_BOOKING
+            "feed_score", "feed_score_mount" -> PostType.SCORE
+            "live", "live_card", "ala_live_attention" -> PostType.LIVE
             in RECOMMEND_FORUM_TEMPLATE_KEYS -> PostType.RECOMMEND_FORUM
             else -> null
         }
@@ -261,6 +307,7 @@ internal object CustomPostFilterMatcher {
         GAME_BOOKING("game_booking"),
         HELP("help"),
         SCORE("score"),
+        LIVE("live"),
         RECOMMEND_FORUM("recommend_forum"),
     }
 

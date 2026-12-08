@@ -23,6 +23,8 @@ object StableTiebaHookPoints {
     const val MAIN_TAB_BOTTOM_OPT_INDICATOR_CLASS = "com.baidu.tbadk.mainTab.MainTabBottomOptIndicator"
     const val FEED_TEMPLATE_ADAPTER_CLASS = "com.baidu.tieba.feed.list.FeedTemplateAdapter"
     const val HOME_TEMPLATE_ADAPTER_CLASS = "com.baidu.tieba.homepage.personalize.HomeTemplateAdapter"
+    const val FORUM_TEMPLATE_ADAPTER_CLASS = "com.baidu.tieba.forum.template.FrsTemplateAdapter"
+    const val FORUM_FEED_FRAGMENT_CLASS = "com.baidu.tieba.forum.tab.FrsFeedFragment"
     const val TEMPLATE_ADAPTER_CLASS = "com.baidu.tieba.feed.list.TemplateAdapter"
     const val FEED_CARD_VIEW_CLASS = "com.baidu.tieba.feed.card.FeedCardView"
     const val FEED_CARD_REPLY_VIEW_CLASS = "com.baidu.tieba.feed.component.CardReplyView"
