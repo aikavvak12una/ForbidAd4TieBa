@@ -1,5 +1,9 @@
 package com.forbidad4tieba.hook.feature.perf
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Paint
+import android.view.View
 import com.forbidad4tieba.hook.core.OwnedHookSet
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.core.XposedCompat
@@ -11,6 +15,7 @@ import io.github.libxposed.api.XposedInterface
 import io.github.libxposed.api.XposedModule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -46,98 +51,70 @@ class PbSimilarAndFloorDecorationsHookTest {
     }
 
     @Test
-    fun floorDecorationsHookScopesPendantSuppressionAndLiveRingOverride() = withRuntime { api ->
-        val dispatch = Fixture::class.java.getDeclaredMethod("dispatchAvatar")
-        val getter = Fixture::class.java.getDeclaredMethod("getPendantData")
-        val liveRing = Fixture::class.java.getDeclaredMethod("handleLive", Boolean::class.javaPrimitiveType)
-        val bubbleV2 = Fixture::class.java.getDeclaredMethod("getBubbleV2")
-        val floorBubble = Fixture::class.java.getDeclaredMethod(
-            "applyBubble",
-            Any::class.java,
-            Any::class.java,
-            Boolean::class.javaPrimitiveType,
-        )
-        val threadSkin = Fixture::class.java.getDeclaredMethod(
-            "setData",
-            Any::class.java,
-            Any::class.java,
-            Any::class.java,
-        )
-        val targets = PbFloorDecorationsTargets(
-            pendantDispatch = dispatch to getter,
-            liveRingLottie = liveRing,
-            themeBubbleV2 = bubbleV2,
-            commentFloorBubble = floorBubble,
-            threadSkin = threadSkin,
-        )
-
+    fun onlyPostPageBindingsOverrideSharedDecorationMethods() = withRuntime { api ->
+        val type = Fixture::class.java
+        val dispatch = type.getDeclaredMethod("dispatchAvatar", View::class.java)
+        val pendant = type.getDeclaredMethod("getPendantData")
+        val bubble = type.getDeclaredMethod("getBubbleV2")
+        val floor = type.getDeclaredMethod("applyBubble", Any::class.java, View::class.java, Boolean::class.javaPrimitiveType)
+        val live = type.getDeclaredMethod("handleLive", Boolean::class.javaPrimitiveType)
+        val skin = type.getDeclaredMethod("setData", Any::class.java, Any::class.java, Any::class.java)
+        val head = type.getDeclaredMethod("initHead", Context::class.java)
+        val targets = PbFloorDecorationsTargets(pendantDispatch = dispatch to pendant, liveRingLottie = live,
+            customHeadInit = head, themeBubbleV2 = bubble, commentFloorBubble = floor, threadSkin = skin,
+            pbActivityClasses = listOf(PostContext::class.java))
         var enabled = true
-        PbFloorDecorationsHook.install(api.value, targets) { enabled }
-        assertEquals(setOf(dispatch, getter, liveRing, bubbleV2, floorBubble, threadSkin), api.callbacks.keys)
+        PbFloorDecorationsHook.install(api.value, targets, viewContext = { (it as TestView).owner }) { enabled }
+        val post = TestView(WrappedContext(PostContext()))
+        val other = TestView(WrappedContext())
+        fun read(method: java.lang.reflect.Method) = api.callbacks.getValue(method).call { "original" }
+        fun bind(view: View, show: Boolean, body: (Boolean) -> Any?) =
+            api.callbacks.getValue(floor).call(view, arrayOf("data", view, show)) { body(it?.get(2) as? Boolean ?: show) }
 
-        // Outside dispatch, MetaData.getPendantData() is preserved.
-        assertEquals("pendant", api.callbacks.getValue(getter).call { "pendant" })
-
-        // Inside dispatch, MetaData.getPendantData() returns null and restores afterward even on throw.
-        var insideResult: Any? = "unset"
-        api.callbacks.getValue(dispatch).call {
-            insideResult = api.callbacks.getValue(getter).call { "pendant" }
-            Unit
+        assertEquals("original", read(bubble))
+        assertEquals("original", read(pendant))
+        for (view in listOf(other, post)) {
+            val inPost = view === post
+            api.callbacks.getValue(head).call(view, arrayOf(view.owner)) {
+                view.layer = View.LAYER_TYPE_SOFTWARE
+            }
+            assertEquals(if (inPost) View.LAYER_TYPE_NONE else View.LAYER_TYPE_SOFTWARE, view.layer)
+            api.callbacks.getValue(live).call(view, arrayOf(true)) { assertEquals(!inPost, it?.get(0) ?: true) }
+            api.callbacks.getValue(skin).call(view, arrayOf("ctx", "skin", null)) {
+                if (inPost) assertNull(requireNotNull(it)[1]) else assertNull(it)
+            }
+            api.callbacks.getValue(dispatch).call(args = arrayOf(view)) {
+                assertEquals(if (inPost) null else "original", read(pendant))
+            }
+            bind(view, true) { flag ->
+                assertEquals(!inPost, flag)
+                assertEquals(if (inPost) null else "original", read(bubble))
+            }
         }
-        assertNull(insideResult)
-        assertEquals("pendant", api.callbacks.getValue(getter).call { "pendant" })
-
-        try {
-            api.callbacks.getValue(dispatch).call { throw IllegalStateException("boom") }
-        } catch (_: IllegalStateException) {
+        assertThrows(IllegalStateException::class.java) {
+            bind(post, false) {
+                assertNull(read(bubble))
+                bind(other, true) { assertEquals("original", read(bubble)) }
+                assertNull(read(bubble))
+                error("binding failed")
+            }
         }
-        assertEquals("pendant", api.callbacks.getValue(getter).call { "pendant" })
-
-        // Live-ring Lottie forces true -> false while enabled, and passes through when disabled.
-        var observedArg: Any? = null
-        api.callbacks.getValue(liveRing).call(args = arrayOf(true)) { passedArgs ->
-            observedArg = passedArgs?.firstOrNull()
-            Unit
-        }
-        assertEquals(false, observedArg)
-
-        // BubbleV2 getter returns null, CommentFloorBubble forces arg[2]=false, ThreadSkin clears arg[1]=null when enabled.
-        assertNull(api.callbacks.getValue(bubbleV2).call { "bubbleV2" })
-
-        var observedBubbleFlag: Any? = null
-        api.callbacks.getValue(floorBubble).call(args = arrayOf("afx", "bg", true)) { passedArgs ->
-            observedBubbleFlag = passedArgs?.getOrNull(2)
-            Unit
-        }
-        assertEquals(false, observedBubbleFlag)
-
-        var observedSkinInfo: Any? = "unset"
-        api.callbacks.getValue(threadSkin).call(args = arrayOf("ctx", "skinInfo", "cb")) { passedArgs ->
-            observedSkinInfo = passedArgs?.getOrNull(1)
-            Unit
-        }
-        assertNull(observedSkinInfo)
-
+        assertEquals("original", read(bubble))
+        assertEquals("original", read(pendant))
         enabled = false
-        observedArg = null
-        api.callbacks.getValue(liveRing).call(args = arrayOf(true)) { passedArgs ->
-            observedArg = passedArgs?.firstOrNull() ?: true
-            Unit
-        }
-        assertEquals(true, observedArg)
-        assertEquals("bubbleV2", api.callbacks.getValue(bubbleV2).call { "bubbleV2" })
-        var passedBubbleArgs: Array<Any?>? = arrayOf("sent")
-        api.callbacks.getValue(floorBubble).call(args = arrayOf("afx", "bg", true)) { passedArgs ->
-            passedBubbleArgs = passedArgs
-            Unit
-        }
-        assertNull(passedBubbleArgs)
-        var passedSkinArgs: Array<Any?>? = arrayOf("sent")
-        api.callbacks.getValue(threadSkin).call(args = arrayOf("ctx", "skinInfo", "cb")) { passedArgs ->
-            passedSkinArgs = passedArgs
-            Unit
-        }
-        assertNull(passedSkinArgs)
+        bind(post, true) { flag -> assertTrue(flag); assertEquals("original", read(bubble)) }
+        api.callbacks.getValue(live).call(post, arrayOf(true)) { assertNull(it) }
+        api.callbacks.getValue(skin).call(post, arrayOf("ctx", "skin", null)) { assertNull(it) }
+    }
+
+    private open class WrappedContext(private val parent: Context? = null) : ContextWrapper(null) {
+        override fun getBaseContext(): Context? = parent
+    }
+    private class PostContext : WrappedContext()
+    private class TestView(val owner: Context) : View(null) {
+        var layer = View.LAYER_TYPE_NONE
+        override fun getLayerType(): Int = layer
+        override fun setLayerType(layerType: Int, paint: Paint?) { layer = layerType }
     }
 
     private fun withRuntime(test: (FakeHookApi) -> Unit) {
@@ -175,11 +152,12 @@ class PbSimilarAndFloorDecorationsHookTest {
     )
 
     class Fixture {
-        fun dispatchAvatar() = Unit
+        fun dispatchAvatar(head: View) = Unit
+        fun initHead(ctx: Context) = Unit
         fun getPendantData(): Any = "pendant"
         fun handleLive(active: Boolean) = Unit
         fun getBubbleV2(): Any = "bubbleV2"
-        fun applyBubble(afx: Any?, view: Any?, show: Boolean) = Unit
+        fun applyBubble(afx: Any?, view: View?, show: Boolean) = Unit
         fun setData(ctx: Any?, skinInfo: Any?, cb: Any?) = Unit
 
         companion object {

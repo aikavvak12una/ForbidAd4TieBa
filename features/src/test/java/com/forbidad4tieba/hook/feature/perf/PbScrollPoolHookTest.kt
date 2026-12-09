@@ -18,7 +18,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
-import java.util.Collections
 import java.util.WeakHashMap
 
 @Suppress("UNUSED_PARAMETER")
@@ -65,15 +64,10 @@ class PbScrollPoolHookTest {
     }
 
     @Test
-    fun floorPoolCapsApplyOncePerSharedPoolAndSkipUnknownViewTypes() {
+    fun sharedPoolRetriesLateTemplatesAndOnlyAppliesEachReadyCapOnce() {
         val pool = FakeRecycledPool()
-        val adapter = FakeTemplateAdapter(
-            mapOf(
-                "floor_user" to 10,
-                "floor_content" to 11,
-                "floor_sub" to 12,
-            ),
-        )
+        val templates = mutableMapOf<String, Int>()
+        val adapter = FakeTemplateAdapter(templates)
         val rv = FakeRecyclerView(pool, adapter)
         val floor1 = FakeCommentFloorView(rv)
         val floor2 = FakeCommentFloorView(rv)
@@ -93,12 +87,16 @@ class PbScrollPoolHookTest {
             templateAdapterClass = FakeTemplateAdapter::class.java,
             resolveViewType = FakeTemplateAdapter::class.java.getDeclaredMethod("resolveType", String::class.java),
         )
-        val seenPools = Collections.newSetFromMap(WeakHashMap<Any, Boolean>())
+        val seenPools = WeakHashMap<Any, Int>()
 
-        assertEquals(3, PbScrollPoolHook.applyFloorPoolCaps(floor1, floorPool, seenPools))
-        assertEquals(mapOf(10 to 20, 11 to 20, 12 to 28), pool.caps)
-
-        // Second floor sharing the same pool must not re-apply.
+        assertEquals(0, PbScrollPoolHook.applyFloorPoolCaps(floor1, floorPool, seenPools))
+        templates["floor_user"] = 10
+        assertEquals(1, PbScrollPoolHook.applyFloorPoolCaps(floor2, floorPool, seenPools))
+        assertEquals(mapOf(10 to 20), pool.caps)
+        pool.caps.clear()
+        templates["floor_sub"] = 12
+        assertEquals(1, PbScrollPoolHook.applyFloorPoolCaps(floor1, floorPool, seenPools))
+        assertEquals(mapOf(12 to 28), pool.caps)
         pool.caps.clear()
         assertEquals(0, PbScrollPoolHook.applyFloorPoolCaps(floor2, floorPool, seenPools))
         assertTrue(pool.caps.isEmpty())

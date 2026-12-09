@@ -12,7 +12,6 @@ import com.forbidad4tieba.hook.symbol.contract.PbScrollPoolContract
 import com.forbidad4tieba.hook.symbol.contract.PbScrollPoolTargets
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import io.github.libxposed.api.XposedInterface
-import java.util.Collections
 import java.util.WeakHashMap
 
 internal val PbScrollPoolFeature = FeatureDefinition.observed(
@@ -74,12 +73,12 @@ internal object PbScrollPoolHook {
         floorPool: PbFloorPoolApi,
         enabled: () -> Boolean,
     ): Boolean {
-        val seenPools = Collections.synchronizedSet(Collections.newSetFromMap(WeakHashMap<Any, Boolean>()))
+        val appliedCaps = WeakHashMap<Any, Int>()
         return try {
             RuntimeHooks.builder(api, floorPool.commentFloorCtor, OWNER, "floorRecycledPoolCaps").intercept { chain ->
                 val result = chain.proceed()
                 if (enabled()) {
-                    applyFloorPoolCaps(chain.thisObject, floorPool, seenPools)
+                    applyFloorPoolCaps(chain.thisObject, floorPool, appliedCaps)
                 }
                 result
             }
@@ -93,32 +92,38 @@ internal object PbScrollPoolHook {
     internal fun applyFloorPoolCaps(
         receiver: Any?,
         floorPool: PbFloorPoolApi,
-        seenPools: MutableSet<Any>,
+        appliedCaps: MutableMap<Any, Int>,
     ): Int {
         val container = receiver as? ViewGroup ?: return 0
         if (container.childCount <= 0) return 0
         val child = container.getChildAt(0) ?: return 0
         if (!floorPool.recyclerViewClass.isInstance(child)) return 0
-        return try {
+        var appliedCount = 0
+        try {
             val pool = floorPool.getRecycledViewPool.invoke(child) ?: return 0
-            if (!seenPools.add(pool)) return 0
-            val adapter = floorPool.getAdapter.invoke(child) ?: return 0
-            if (!floorPool.templateAdapterClass.isInstance(adapter)) return 0
-            var appliedCount = 0
-            for ((name, cap) in FLOOR_POOL_CAPS) {
-                val viewType = floorPool.resolveViewType.invoke(adapter, name) as? Int ?: -1
-                if (viewType >= 0) {
+            synchronized(appliedCaps) {
+                var mask = appliedCaps[pool] ?: 0
+                if (mask == (1 shl FLOOR_POOL_CAPS.size) - 1) return 0
+                val adapter = floorPool.getAdapter.invoke(child) ?: return 0
+                if (!floorPool.templateAdapterClass.isInstance(adapter)) return 0
+                for (index in FLOOR_POOL_CAPS.indices) {
+                    val bit = 1 shl index
+                    if (mask and bit != 0) continue
+                    val (name, cap) = FLOOR_POOL_CAPS[index]
+                    val viewType = floorPool.resolveViewType.invoke(adapter, name) as? Int ?: continue
+                    if (viewType < 0) continue
                     floorPool.setMaxRecycledViews.invoke(pool, viewType, cap)
+                    mask = mask or bit
+                    appliedCaps[pool] = mask
                     appliedCount++
                 }
             }
             if (appliedCount > 0) {
                 XposedCompat.logD("[$OWNER] raised floor RecycledViewPool caps: types=$appliedCount")
             }
-            appliedCount
         } catch (t: Throwable) {
             XposedCompat.logW("[$OWNER] floor pool cap update failed: ${t.message}")
-            0
         }
+        return appliedCount
     }
 }

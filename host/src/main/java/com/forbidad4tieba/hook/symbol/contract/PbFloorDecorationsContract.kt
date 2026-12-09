@@ -1,5 +1,6 @@
 package com.forbidad4tieba.hook.symbol.contract
 
+import android.app.Activity
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
@@ -24,15 +25,14 @@ data class PbFloorDecorationsTargets(
     val pbActivityClasses: List<Class<*>> = emptyList(),
 ) {
     val hasAnyTarget: Boolean
-        get() = pendantDispatch != null ||
+        get() = pbActivityClasses.isNotEmpty() && (pendantDispatch != null ||
             pendantDynamic != null ||
             pendantStatic != null ||
             pendantLayer != null ||
             liveRingLottie != null ||
             customHeadInit != null ||
-            themeBubbleV2 != null ||
             commentFloorBubble != null ||
-            threadSkin != null
+            threadSkin != null)
 }
 
 /** Owns PB floor decoration suppression targets (pendants, bubbles, thread skin, live-ring Lottie, software-layer head). */
@@ -46,6 +46,7 @@ object PbFloorDecorationsContract : SymbolContract("PbFloorDecorations") {
     val themeBubbleV2 = text("pbFloorThemeBubbleV2")
     val commentFloorBubble = text("pbFloorCommentBubble")
     val threadSkin = text("pbFloorThreadSkin")
+    private val scopedBubbleV2 = SymbolDependencies(commentFloorBubble, themeBubbleV2)
 
     private val PB_ACTIVITY_CLASS_NAMES = listOf(
         StableTiebaHookPoints.PB_ABS_ACTIVITY_CLASS,
@@ -55,6 +56,10 @@ object PbFloorDecorationsContract : SymbolContract("PbFloorDecorations") {
     )
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) {
+        if (pageActivities(scan.cl).isEmpty()) {
+            scan.logger?.log("[PbFloorDecorations] No supported post Activity found")
+            return
+        }
         val result = scan.runScanStep(
             "PbFloorDecorations",
             scan.logger,
@@ -75,6 +80,8 @@ object PbFloorDecorationsContract : SymbolContract("PbFloorDecorations") {
     }
 
     fun resolve(cl: ClassLoader, symbols: HookSymbols): PbFloorDecorationsTargets? {
+        val pbActivities = pageActivities(cl)
+        if (pbActivities.isEmpty()) return null
         val dispatchPair = symbols[pendantDispatch]?.let { descriptor ->
             scanSubStep("PbFloorDecorations.PendantDispatch.Restore", null, null) {
                 val dispatch = PbFloorDecorationsSymbolScanner.restorePendantDispatch(cl, descriptor)
@@ -122,7 +129,6 @@ object PbFloorDecorationsContract : SymbolContract("PbFloorDecorations") {
                 PbFloorDecorationsSymbolScanner.restoreThreadSkin(cl, descriptor)
             }
         }
-        val pbActivities = PB_ACTIVITY_CLASS_NAMES.mapNotNull { ScanReflection.safeFindClass(it, cl) }
         val targets = PbFloorDecorationsTargets(
             pendantDispatch = dispatchPair,
             pendantDynamic = dynamic,
@@ -130,7 +136,7 @@ object PbFloorDecorationsContract : SymbolContract("PbFloorDecorations") {
             pendantLayer = layer,
             liveRingLottie = liveRing,
             customHeadInit = customHead,
-            themeBubbleV2 = bubbleV2,
+            themeBubbleV2 = bubbleV2.takeIf { floorBubble != null },
             commentFloorBubble = floorBubble,
             threadSkin = skin,
             pbActivityClasses = pbActivities,
@@ -138,8 +144,12 @@ object PbFloorDecorationsContract : SymbolContract("PbFloorDecorations") {
         return targets.takeIf { it.hasAnyTarget }
     }
 
+    private fun pageActivities(cl: ClassLoader) = PB_ACTIVITY_CLASS_NAMES.mapNotNull { ScanReflection.safeFindClass(it, cl) }
+        .filter(Activity::class.java::isAssignableFrom)
+
     internal override fun isCacheValid(symbols: HookSymbols, cl: ClassLoader): Boolean =
         scanSubStep("PbFloorDecorations.Cache", null, false) {
+            if (fields.any { it.check(symbols).second } && pageActivities(cl).isEmpty()) return@scanSubStep false
             symbols[pendantDispatch]?.let {
                 PbFloorDecorationsSymbolScanner.restorePendantDispatch(cl, it)
                 PbFloorDecorationsSymbolScanner.restoreMetaDataPendantGetter(cl)
@@ -180,7 +190,7 @@ object PbFloorDecorationsContract : SymbolContract("PbFloorDecorations") {
                 SymbolDependencies(pendantLayer).requiredStatus(symbols),
                 SymbolDependencies(liveRingLottie).requiredStatus(symbols),
                 SymbolDependencies(customHeadInit).requiredStatus(symbols),
-                SymbolDependencies(themeBubbleV2).requiredStatus(symbols),
+                scopedBubbleV2.requiredStatus(symbols),
                 SymbolDependencies(commentFloorBubble).requiredStatus(symbols),
                 SymbolDependencies(threadSkin).requiredStatus(symbols),
             ),
@@ -221,7 +231,7 @@ object PbFloorDecorationsContract : SymbolContract("PbFloorDecorations") {
         add(
             "PbFloorDecorations.ThemeBubbleV2",
             symbols[themeBubbleV2] ?: "ThemeBubbleData.getBubbleV2 floor bubble",
-            SymbolDependencies(themeBubbleV2).checks(symbols),
+            scopedBubbleV2.checks(symbols),
         )
         add(
             "PbFloorDecorations.CommentFloorBubble",

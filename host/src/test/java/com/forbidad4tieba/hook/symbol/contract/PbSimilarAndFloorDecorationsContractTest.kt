@@ -1,6 +1,8 @@
 package com.forbidad4tieba.hook.symbol.contract
 
+import android.app.Activity
 import android.content.Context
+import com.forbidad4tieba.hook.symbol.model.CompiledHostFixture
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
@@ -11,7 +13,6 @@ import com.forbidad4tieba.hook.symbol.status.HookPointState
 import com.forbidad4tieba.hook.symbol.textSymbols
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,38 +68,40 @@ class PbSimilarAndFloorDecorationsContractTest {
             this[PbFloorDecorationsContract.customHeadInit] = "${FloorFixture::class.java.name}#initHead"
         }
         assertEquals(partial, HookSymbols.fromJson(partial.toJson()))
-        assertTrue(PbFloorDecorationsContract.isCacheValid(partial, loader))
+        assertFalse(PbFloorDecorationsContract.isCacheValid(partial, loader))
+        assertNull(PbFloorDecorationsContract.resolve(loader, partial))
         assertEquals(
             HookFeatureState.PARTIAL,
             PbFloorDecorationsContract.capabilities(partial).getValue(HookFeatureKey.DISABLE_PB_FLOOR_DECORATIONS).state,
         )
-        val targets = PbFloorDecorationsContract.resolve(loader, partial)
-        assertNotNull(targets)
-        assertEquals("loadDynamic", targets!!.pendantDynamic?.name)
-        assertEquals("toggleLive", targets.liveRingLottie?.name)
-        assertEquals("initHead", targets.customHeadInit?.name)
-        assertNull(targets.pendantDispatch)
-
         val allKeys = listOf(
-            "pbFloorPendantDispatch",
-            "pbFloorPendantDynamic",
-            "pbFloorPendantStatic",
-            "pbFloorPendantLayer",
-            "pbFloorLiveRingLottie",
-            "pbFloorCustomHeadInit",
-            "pbFloorThemeBubbleV2",
-            "pbFloorCommentBubble",
-            "pbFloorThreadSkin",
+            "pbFloorPendantDispatch", "pbFloorPendantDynamic", "pbFloorPendantStatic", "pbFloorPendantLayer",
+            "pbFloorLiveRingLottie", "pbFloorCustomHeadInit", "pbFloorThemeBubbleV2", "pbFloorCommentBubble", "pbFloorThreadSkin",
         )
         val fullSymbols = textSymbols(allKeys)
+        CompiledHostFixture.compile(mapOf("com/baidu/tieba/pb/pb/main/PbActivity.java" to
+            "package com.baidu.tieba.pb.pb.main; public class PbActivity extends android.app.Activity {}"),
+            loader, dependencies = listOf(Activity::class.java)).use { pages ->
+            assertTrue(PbFloorDecorationsContract.isCacheValid(partial, pages))
+            val targets = requireNotNull(PbFloorDecorationsContract.resolve(pages, partial))
+            assertEquals("loadDynamic", targets.pendantDynamic?.name)
+            assertEquals("toggleLive", targets.liveRingLottie?.name)
+            assertEquals("initHead", targets.customHeadInit?.name)
+            assertNull(targets.pendantDispatch)
+            val getterOnly = buildHookSymbols { this[PbFloorDecorationsContract.themeBubbleV2] = "${FloorFixture::class.java.name}#getBubbleV2" }
+            assertTrue(PbFloorDecorationsContract.isCacheValid(getterOnly, pages))
+            assertNull(PbFloorDecorationsContract.resolve(pages, getterOnly))
+            assertEquals(HookFeatureState.DISABLED, PbFloorDecorationsContract.capabilities(getterOnly).getValue(HookFeatureKey.DISABLE_PB_FLOOR_DECORATIONS).state)
+            assertFalse(PbFloorDecorationsContract.isCacheValid(fullSymbols, pages))
+            for (key in allKeys) {
+                assertFalse(key, PbFloorDecorationsContract.isCacheValid(textSymbols(listOf(key)), pages))
+            }
+        }
+
         assertEquals(
             HookFeatureState.FULL,
             PbFloorDecorationsContract.capabilities(fullSymbols).getValue(HookFeatureKey.DISABLE_PB_FLOOR_DECORATIONS).state,
         )
-        assertFalse(PbFloorDecorationsContract.isCacheValid(fullSymbols, loader))
-        for (key in allKeys) {
-            assertFalse(key, PbFloorDecorationsContract.isCacheValid(textSymbols(listOf(key)), loader))
-        }
         assertEquals(
             listOf(HookFeatureKey.DISABLE_PB_FLOOR_DECORATIONS),
             SymbolContracts.featuresForPoint("PbFloorDecorations.LiveRingLottie"),
@@ -161,6 +164,7 @@ class PbSimilarAndFloorDecorationsContractTest {
     }
 
     class FloorFixture {
+        fun getBubbleV2(): Any? = null
         fun loadDynamic(url: String?) = Unit
         fun toggleLive(active: Boolean) = Unit
         fun initHead(context: Context) = Unit
