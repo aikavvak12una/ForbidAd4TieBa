@@ -177,19 +177,34 @@ internal object FeatureCatalog {
     fun postAttachPlan(processName: String, symbols: HookSymbols, settings: SettingsSnapshot): HookInstallPlan =
         plan(FeaturePhase.POST_ATTACH, processName, symbols, settings)
 
+    fun postAttachImmediatePlan(processName: String, symbols: HookSymbols, settings: SettingsSnapshot): HookInstallPlan =
+        plan(FeaturePhase.POST_ATTACH, processName, symbols, settings, deferred = false)
+
+    fun postAttachDeferredPlan(processName: String, symbols: HookSymbols, settings: SettingsSnapshot): HookInstallPlan =
+        plan(FeaturePhase.POST_ATTACH, processName, symbols, settings, deferred = true)
+
     fun symbolPlan(processName: String, symbols: HookSymbols, settings: SettingsSnapshot): HookInstallPlan =
         plan(FeaturePhase.SYMBOL, processName, symbols, settings)
+
+    fun symbolImmediatePlan(processName: String, symbols: HookSymbols, settings: SettingsSnapshot): HookInstallPlan =
+        plan(FeaturePhase.SYMBOL, processName, symbols, settings, deferred = false)
+
+    fun symbolDeferredPlan(processName: String, symbols: HookSymbols, settings: SettingsSnapshot): HookInstallPlan =
+        plan(FeaturePhase.SYMBOL, processName, symbols, settings, deferred = true)
 
     private fun plan(
         phase: FeaturePhase,
         processName: String,
         symbols: HookSymbols?,
         settings: SettingsSnapshot,
+        deferred: Boolean? = null,
     ): HookInstallPlan {
         val context = HookInstallContext(processName, symbols)
         val entries = ArrayList<HookInstallEntry>()
         for (definition in definitions) {
-            if (definition.phase == phase) entries.addAll(definition.entries(context, settings))
+            if (definition.phase == phase && (deferred == null || definition.deferAfterLaunch == deferred)) {
+                entries.addAll(definition.entries(context, settings))
+            }
         }
         return HookInstallPlan(processName, phase.diagnosticName, entries)
     }

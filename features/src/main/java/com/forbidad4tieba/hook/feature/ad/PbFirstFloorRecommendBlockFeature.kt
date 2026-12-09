@@ -13,6 +13,7 @@ internal val PbFirstFloorRecommendBlockFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPbFirstFloorRecommendBlock(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PbFirstFloorRecommendContract.resolvePbFirstFloorRecommendInsertSymbols(cl, symbols)
         ?.let { targets ->

@@ -11,6 +11,7 @@ internal val ImageViewerNativeShareFeature = FeatureDefinition.observed(
     phase = FeaturePhase.POST_ATTACH,
     process = FeatureProcess.IMAGE_VIEWER,
     enabled = { settings -> canInstallImageViewerNativeShare() },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     ImageSharingContract.resolveImageViewerNativeShareSymbols(cl, symbols)?.let { targets ->
         ImageViewerNativeShareHook.hook(targets)

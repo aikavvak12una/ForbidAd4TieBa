@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.forbidad4tieba.hook.DeferredHookScheduler
 import com.forbidad4tieba.hook.HookSymbolResolver
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.core.XposedCompat
@@ -75,6 +76,7 @@ internal object SettingsMenuController {
 
     internal fun showModuleSettingsDialog(context: Context, classLoader: ClassLoader?) {
         try {
+            DeferredHookScheduler.flushIfPending("settings")
             val prefs = ConfigManager.getPrefs(context)
             val density = context.resources.displayMetrics.density
             val padding = settingsDialogPadding(density)

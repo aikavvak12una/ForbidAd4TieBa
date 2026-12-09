@@ -25,8 +25,15 @@ internal class FeatureDefinition(
     val phase: FeaturePhase,
     val process: FeatureProcess,
     val toggle: SimpleToggle? = null,
+    val deferAfterLaunch: Boolean = false,
     private val factory: (HookInstallContext, SettingsSnapshot) -> List<HookInstallEntry>,
 ) {
+    init {
+        require(!deferAfterLaunch || phase != FeaturePhase.STATIC) {
+            "Static feature $id cannot defer installation after launch"
+        }
+    }
+
     fun entries(context: HookInstallContext, settings: SettingsSnapshot): List<HookInstallEntry> {
         if (!process.accepts(context)) return emptyList()
         return try {
@@ -55,8 +62,9 @@ internal class FeatureDefinition(
             process: FeatureProcess,
             enabled: HookInstallContext.(SettingsSnapshot) -> Boolean = { true },
             toggle: SimpleToggle? = null,
+            deferAfterLaunch: Boolean = false,
             install: HookInstallContext.(ClassLoader, SettingsSnapshot) -> InstallOutcome?,
-        ) = FeatureDefinition(id, phase, process, toggle) { context, settings ->
+        ) = FeatureDefinition(id, phase, process, toggle, deferAfterLaunch) { context, settings ->
             if (context.enabled(settings)) {
                 listOf(HookInstallEntry(id) { cl -> context.install(cl, settings) })
             } else emptyList()
@@ -68,8 +76,9 @@ internal class FeatureDefinition(
             process: FeatureProcess,
             enabled: HookInstallContext.(SettingsSnapshot) -> Boolean = { true },
             toggle: SimpleToggle? = null,
+            deferAfterLaunch: Boolean = false,
             install: HookInstallContext.(ClassLoader, SettingsSnapshot) -> Unit,
-        ) = single(id, phase, process, enabled, toggle) { cl, settings ->
+        ) = single(id, phase, process, enabled, toggle, deferAfterLaunch) { cl, settings ->
             install(cl, settings)
             null
         }

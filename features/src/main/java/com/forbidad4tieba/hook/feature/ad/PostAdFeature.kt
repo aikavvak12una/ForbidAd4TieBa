@@ -13,6 +13,7 @@ internal val PostAdFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPostAdBlock(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PostAdDataContract.resolvePostAdDataFilterSymbols(cl, symbols)?.let { targets ->
         PostAdHook.hook(targets)

@@ -13,6 +13,7 @@ internal val PbDisableGestureFontScaleFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPbGestureFontScale(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PbGestureScaleContract.resolvePbGestureScaleSymbols(cl, symbols)?.let { targets ->
         PbDisableGestureFontScaleHook.hook(targets)

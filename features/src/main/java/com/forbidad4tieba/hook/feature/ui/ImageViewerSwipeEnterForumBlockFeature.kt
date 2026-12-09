@@ -8,6 +8,7 @@ internal val ImageViewerSwipeEnterForumBlockFeature = FeatureDefinition.observed
     id = "ImageViewerSwipeEnterForumBlockHook",
     phase = FeaturePhase.POST_ATTACH,
     process = FeatureProcess.IMAGE_VIEWER,
+    deferAfterLaunch = true,
 ) { cl, settings ->
     ImageViewerSwipeEnterForumBlockHook.hook(cl)
 }

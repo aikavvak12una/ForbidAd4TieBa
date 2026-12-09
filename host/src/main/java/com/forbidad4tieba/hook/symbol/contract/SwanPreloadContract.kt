@@ -5,8 +5,12 @@ import com.forbidad4tieba.hook.symbol.scan.SwanPreloadSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.scanSubStep
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
 import java.lang.reflect.Method
+import java.lang.reflect.Modifier
 
 object SwanPreloadContract : SymbolContract("SwanPreload") {
+    private const val INIT_SWAN_APP_TASK_CLASS = "com.baidu.searchbox.task.async.appcreate.InitSwanAppTask"
+    private const val INIT_SWAN_APP_TASK_METHOD = "execute"
+
     val dispatch = text("swanPreloadDispatch")
     val schedule = text("swanPreloadSchedule")
     private val required = SymbolDependencies(dispatch, schedule)
@@ -28,6 +32,25 @@ object SwanPreloadContract : SymbolContract("SwanPreload") {
             }
         }
     }
+
+    /**
+     * Public unobfuscated startup task that eagerly initializes Swan SDK on cold start
+     * (main-thread init stall + background BCP/core pre-downloads). Explicit mini-program
+     * launches initialize on demand via SwanEntryActivity. Fails closed when absent or changed.
+     */
+    fun resolveStartupTask(cl: ClassLoader): Method? =
+        resolveStartupTask(cl, INIT_SWAN_APP_TASK_CLASS)
+
+    internal fun resolveStartupTask(cl: ClassLoader, className: String): Method? =
+        scanSubStep("SwanPreload.StartupTask", null, null) {
+            val taskClass = Class.forName(className, false, cl)
+            val execute = taskClass.getDeclaredMethod(INIT_SWAN_APP_TASK_METHOD)
+            val modifiers = execute.modifiers
+            check(!Modifier.isStatic(modifiers) && !Modifier.isAbstract(modifiers) && execute.returnType == Void.TYPE) {
+                "Invalid startup task method signature: ${taskClass.name}#${execute.name}"
+            }
+            execute
+        }
 
     internal override fun isCacheValid(symbols: HookSymbols, cl: ClassLoader): Boolean =
         scanSubStep("SwanPreload.Cache", null, false) {

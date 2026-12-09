@@ -11,6 +11,7 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 internal val CommentShortcutFeature = FeatureDefinition.single(
     id = "CommentShortcut", phase = FeaturePhase.SYMBOL, process = FeatureProcess.MAIN,
     enabled = { it.isCommentShortcutEnabled && available(HookFeatureKey.COMMENT_SHORTCUT) && available(HookFeatureKey.COMMENT_LEVEL_FILTER) },
+    deferAfterLaunch = true,
 ) { cl, _ ->
     val targets = CommentShortcutContract.resolve(cl, symbols)
     val context = ConfigManager.getAppContext()

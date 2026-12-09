@@ -11,6 +11,7 @@ internal val DefaultOriginalImageFeature = FeatureDefinition.observed(
     phase = FeaturePhase.POST_ATTACH,
     process = FeatureProcess.IMAGE_VIEWER,
     toggle = SimpleToggle.DEFAULT_ORIGINAL_IMAGE,
+    deferAfterLaunch = true,
 ) { cl, _ ->
     OriginalImageContract.resolveDefaultOriginalImageSymbols(cl, symbols)?.let { targets ->
         DefaultOriginalImageHook.hook(targets)

@@ -42,6 +42,26 @@ class PerformanceRuntimeHooksTest {
         assertEquals(1, originalCalls)
     }
 
+    @Test
+    fun swanPreloadSuppressesTargetWhileEnabledAndProceedsWhenDisabled() = withRuntime { api ->
+        val execute = method("execute")
+        var enabled = false
+        SwanPreloadHook.install(api.value, listOf(execute)) { enabled }
+        assertTrue(api.callbacks.isEmpty())
+
+        enabled = true
+        SwanPreloadHook.install(api.value, listOf(execute)) { enabled }
+        assertEquals(setOf(execute), api.callbacks.keys)
+
+        var originalCalls = 0
+        assertEquals(null, api.callbacks.getValue(execute).call { originalCalls++; "ran" })
+        assertEquals(0, originalCalls)
+
+        enabled = false
+        assertEquals("ran", api.callbacks.getValue(execute).call { originalCalls++; "ran" })
+        assertEquals(1, originalCalls)
+    }
+
     private fun setEnabled(enabled: Boolean) {
         ConfigManager::class.java.getDeclaredField("settingsSnapshot")
             .apply { isAccessible = true }
@@ -79,5 +99,6 @@ class PerformanceRuntimeHooksTest {
     class Fixture {
         fun cookie() = false
         fun unrelatedAdAb() = true
+        fun execute() = Unit
     }
 }

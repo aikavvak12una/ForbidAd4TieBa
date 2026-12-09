@@ -13,6 +13,7 @@ internal val PbCommentAutoLoadFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallAutoLoadMore(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     AutoLoadMoreContract.resolvePbCommentAutoLoadSymbols(cl, symbols)?.let { targets ->
         PbCommentAutoLoadHook.hook(targets)

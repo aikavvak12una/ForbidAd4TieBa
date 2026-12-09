@@ -11,6 +11,7 @@ internal val CommentAvatarDirectProfileFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallCommentAvatarDirectProfile(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     ProfileContract.resolveGlobalDirectProfileSymbols(cl)?.let { targets ->
         CommentAvatarDirectProfileHook.hook(targets)

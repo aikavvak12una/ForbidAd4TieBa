@@ -17,6 +17,7 @@ internal fun plainUrlDirectBrowserFeature(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallSystemBrowser(settings) || canInstallCommentAvatarDirectProfile(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     val systemBrowser = canInstallSystemBrowser(settings)
     val spanTargets = PlainUrlContract.resolvePlainUrlClickableSpanSymbols(cl, symbols)

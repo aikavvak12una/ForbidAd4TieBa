@@ -14,6 +14,7 @@ internal val PbAdRequestBlockFeature = FeatureDefinition.single(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPbAdRequestBlock(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PbAdRequestContract.resolvePbAdRequestBlockSymbols(cl, symbols)?.let { targets ->
         PbAdRequestBlockHook.hook(targets)

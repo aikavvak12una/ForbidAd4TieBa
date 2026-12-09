@@ -55,6 +55,7 @@ internal val NativeOfflineTrialFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { available(HookFeatureKey.NATIVE_OFFLINE_TRIAL) },
+    deferAfterLaunch = true,
 ) { loader, _ ->
     NativeOfflineTrial.profileNavigation = ProfileContract.restoreNavigation(loader)
     NativeOfflineTrialContract.resolve(loader, symbols)?.let { restored ->

@@ -21,6 +21,7 @@ internal val NativeOfflineFavoriteArchiveFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     toggle = SimpleToggle.ARCHIVE_THREAD_ON_FAVORITE,
+    deferAfterLaunch = true,
 ) { loader, _ ->
     val currentPage = NativeOfflineFavoriteArchiveContract.restoreCurrentPage(loader, symbols)
     val favorite = NativeOfflineFavoriteArchiveContract.resolve(loader, symbols)

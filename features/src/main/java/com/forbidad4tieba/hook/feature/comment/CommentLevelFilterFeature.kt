@@ -13,6 +13,7 @@ internal val CommentLevelFilterFeature = FeatureDefinition.single(
     process = FeatureProcess.MAIN,
     enabled = { available(HookFeatureKey.COMMENT_LEVEL_FILTER) &&
         (it.commentLevelFilter.enabled || (it.isCommentShortcutEnabled && available(HookFeatureKey.COMMENT_SHORTCUT))) },
+    deferAfterLaunch = true,
 ) { cl, _ ->
     CommentFilterContract.resolve(cl, symbols)?.let(CommentLevelFilterHook::hook)
         ?: InstallOutcome.skipped("comment filter targets unavailable")

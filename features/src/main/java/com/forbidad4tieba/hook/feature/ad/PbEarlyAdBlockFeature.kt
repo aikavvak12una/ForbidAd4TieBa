@@ -13,6 +13,7 @@ internal val PbEarlyAdBlockFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPbEarlyAdBlock(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PbEarlyAdContract.resolvePbEarlyAdBlockSymbols(cl, symbols)?.let { targets ->
         PbEarlyAdBlockHook.hook(targets)

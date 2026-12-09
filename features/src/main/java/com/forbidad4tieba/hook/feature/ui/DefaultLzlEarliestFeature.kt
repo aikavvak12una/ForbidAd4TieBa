@@ -15,6 +15,7 @@ internal val DefaultLzlEarliestFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { it.isDefaultLzlEarliestEnabled && available(HookFeatureKey.DEFAULT_LZL_EARLIEST) },
+    deferAfterLaunch = true,
 ) { cl, _ ->
     LzlSortContract.resolve(cl, symbols)?.let(DefaultLzlEarliestHook::install)
 }

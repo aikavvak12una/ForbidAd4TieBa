@@ -13,6 +13,7 @@ internal val PbLikeAutoReplyFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPbLikeAutoReply(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PbLikeAutoReplyContract.resolvePbLikeAutoReplySymbols(cl, symbols)?.let { targets ->
         PbLikeAutoReplyHook.hook(targets, settings.pbLikeAutoReplyText)

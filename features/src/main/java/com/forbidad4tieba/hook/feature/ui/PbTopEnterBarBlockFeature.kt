@@ -11,6 +11,7 @@ internal val PbTopEnterBarBlockFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> settings.isPbTopEnterBarHidden && available(HookFeatureKey.HIDE_PB_TOP_ENTER_BAR) },
+    deferAfterLaunch = true,
 ) { cl, _ ->
     PbTopEnterBarContract.resolve(cl, symbols)?.let(PbTopEnterBarBlockHook::hook)
 }

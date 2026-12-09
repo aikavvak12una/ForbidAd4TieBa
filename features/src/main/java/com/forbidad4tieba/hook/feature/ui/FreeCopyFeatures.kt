@@ -13,6 +13,7 @@ internal val FreeCopyNativeFeature = FeatureDefinition.observed(
     phase = FeaturePhase.POST_ATTACH,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallFreeCopyNative(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     FreeCopyContract.resolveFreeCopyNativeSymbols(cl, symbols)?.let { targets ->
         FreeCopyHook.hookNative(targets)
@@ -24,6 +25,7 @@ internal val FreeCopyCommentInjectionFeature = FeatureDefinition.observed(
     phase = FeaturePhase.POST_ATTACH,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallFreeCopyCommentInjection(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     FreeCopyContract.resolveFreeCopyPopupSymbols(cl, symbols)?.let { targets ->
         FreeCopyHook.hookCommentInjection(targets)

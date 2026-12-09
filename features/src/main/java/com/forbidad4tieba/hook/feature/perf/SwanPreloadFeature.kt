@@ -14,14 +14,19 @@ internal val SwanPreloadFeature = FeatureDefinition.observed(
     id = "SwanPreloadHook", phase = FeaturePhase.POST_ATTACH, process = FeatureProcess.MAIN,
     enabled = { it.isSwanPreloadDisabled },
 ) { cl, _ ->
-    val targets = SwanPreloadContract.resolve(cl, symbols)
+    val targets = buildList {
+        SwanPreloadContract.resolve(cl, symbols)?.let(::addAll)
+        SwanPreloadContract.resolveStartupTask(cl)?.let(::add)
+    }
     val api = XposedCompat.module
-    if (targets != null && api != null) SwanPreloadHook.install(api, targets) { ConfigManager.snapshot().isSwanPreloadDisabled }
+    if (targets.isNotEmpty() && api != null) {
+        SwanPreloadHook.install(api, targets) { ConfigManager.snapshot().isSwanPreloadDisabled }
+    }
 }
 
 internal object SwanPreloadHook {
-    // Both producers can be suppressed independently; neither mutates an active launch or waits
-    // for a callback. The shared client's pre-bind method is also used for explicit launches.
+    // Process-preload producers and eager cold-start SDK init task can be suppressed independently;
+    // explicit mini-program launches still initialize on demand and use the shared client binding.
     fun install(api: XposedInterface, targets: List<Method>, enabled: () -> Boolean) {
         if (!enabled()) return
         for (method in targets) RuntimeHooks.builder(api, method, "SwanPreloadHook", "producer").intercept { chain ->

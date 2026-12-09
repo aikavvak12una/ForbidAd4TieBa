@@ -8,6 +8,7 @@ internal val AccountListDedupFeature = FeatureDefinition.observed(
     id = "AccountListDedupHook",
     phase = FeaturePhase.POST_ATTACH,
     process = FeatureProcess.MAIN,
+    deferAfterLaunch = true,
 ) { cl, settings ->
     AccountListDedupHook.hook(cl)
 }

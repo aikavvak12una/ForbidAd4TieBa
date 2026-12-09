@@ -13,6 +13,7 @@ internal val ReplyVisibilityProbeFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallReplyVisibilityProbe(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     ReplyVisibilityContract.resolveReplyVisibilityProbeSymbols(cl, symbols)?.let { targets ->
         ReplyVisibilityProbeHook.hook(targets)

@@ -10,20 +10,30 @@ object HookInstaller {
 
     fun install(plan: HookInstallPlan, cl: ClassLoader) {
         for (entry in plan.entries) {
-            val start = System.nanoTime()
-            val outcome = try {
-                RuntimeHooks.measure(entry.id) { entry.install(cl) }
-            } catch (failure: Throwable) {
-                XposedCompat.log(failure)
-                InstallOutcome(InstallState.FAILED, reason = "${failure.javaClass.simpleName}: ${failure.message}")
-            }
-            val record = HookInstallRecord(plan.processName, plan.phase, entry.id, outcome, System.nanoTime() - start)
-            synchronized(records) { records["${plan.phase}:${entry.id}"] = record }
-            when (outcome.state) {
-                InstallState.FAILED, InstallState.PARTIAL, InstallState.ROLLED_BACK, InstallState.ROLLBACK_FAILED ->
-                    XposedCompat.logW(record.formatLine())
-                else -> XposedCompat.logD { record.formatLine() }
-            }
+            installEntry(plan.processName, plan.phase, entry, cl)
         }
+    }
+
+    fun installEntry(
+        processName: String,
+        phase: String,
+        entry: HookInstallEntry,
+        cl: ClassLoader,
+    ): HookInstallRecord {
+        val start = System.nanoTime()
+        val outcome = try {
+            RuntimeHooks.measure(entry.id) { entry.install(cl) }
+        } catch (failure: Throwable) {
+            XposedCompat.log(failure)
+            InstallOutcome(InstallState.FAILED, reason = "${failure.javaClass.simpleName}: ${failure.message}")
+        }
+        val record = HookInstallRecord(processName, phase, entry.id, outcome, System.nanoTime() - start)
+        synchronized(records) { records["$phase:${entry.id}"] = record }
+        when (outcome.state) {
+            InstallState.FAILED, InstallState.PARTIAL, InstallState.ROLLED_BACK, InstallState.ROLLBACK_FAILED ->
+                XposedCompat.logW(record.formatLine())
+            else -> XposedCompat.logD { record.formatLine() }
+        }
+        return record
     }
 }

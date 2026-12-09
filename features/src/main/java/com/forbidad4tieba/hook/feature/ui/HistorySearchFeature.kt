@@ -11,6 +11,7 @@ internal val HistorySearchFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallHistorySearch() },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     HistoryContract.resolveHistorySearchSymbols(cl, symbols)?.let { targets ->
         HistorySearchHook.hook(targets)

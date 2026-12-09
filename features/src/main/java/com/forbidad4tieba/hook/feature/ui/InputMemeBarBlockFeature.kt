@@ -13,6 +13,7 @@ internal val InputMemeBarBlockFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallInputMemeBarBlock(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     InputMemeBarContract.resolveInputMemeBarSymbols(cl, symbols)?.let { targets ->
         InputMemeBarBlockHook.hook(targets)

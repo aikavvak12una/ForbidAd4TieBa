@@ -61,6 +61,33 @@ class BackgroundPreloadContractTest {
         assertNull(SwanPreloadContract.resolve(loader, crossedOwners))
     }
 
+    @Test fun swanStartupTaskResolvesExactInstanceVoidExecuteAndFailsClosedOtherwise() {
+        val valid = requireNotNull(SwanPreloadContract.resolveStartupTask(loader, ValidStartupTaskFixture::class.java.name))
+        assertEquals("execute", valid.name)
+        assertNull(SwanPreloadContract.resolveStartupTask(loader, "com.example.MissingInitSwanAppTask"))
+        assertNull(SwanPreloadContract.resolveStartupTask(loader, StaticStartupTaskFixture::class.java.name))
+        assertNull(SwanPreloadContract.resolveStartupTask(loader, NonVoidStartupTaskFixture::class.java.name))
+        assertNull(SwanPreloadContract.resolveStartupTask(loader, AbstractStartupTaskFixture::class.java.name))
+    }
+
+    class ValidStartupTaskFixture {
+        fun execute() = Unit
+    }
+
+    class StaticStartupTaskFixture {
+        companion object {
+            @JvmStatic fun execute() = Unit
+        }
+    }
+
+    class NonVoidStartupTaskFixture {
+        fun execute(): Boolean = true
+    }
+
+    abstract class AbstractStartupTaskFixture {
+        abstract fun execute()
+    }
+
     class SwanFixture {
         fun instanceDispatch(context: Context, bundle: Bundle) = Unit
         companion object {

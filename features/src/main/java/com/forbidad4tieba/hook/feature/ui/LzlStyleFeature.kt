@@ -17,6 +17,7 @@ import io.github.libxposed.api.XposedInterface
 internal val LzlStyleFeature = FeatureDefinition.single(
     id = "LzlStyleHook", phase = FeaturePhase.POST_ATTACH, process = FeatureProcess.MAIN,
     enabled = { it.lzlStyle != null && available(HookFeatureKey.LZL_STYLE) },
+    deferAfterLaunch = true,
 ) { cl, _ -> LzlStyleHook.install(LzlStyleContract.resolve(cl, symbols)) }
 
 internal object LzlStyleHook {

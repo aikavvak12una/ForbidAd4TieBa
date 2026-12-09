@@ -10,6 +10,7 @@ internal val ReplyServerResponseLogFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> settings.isDetailedLoggingEnabled },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     ReplyLogContract.resolveReplyServerResponseLogSymbols(cl, symbols)?.let { targets ->
         ReplyServerResponseLogHook.hook(targets)

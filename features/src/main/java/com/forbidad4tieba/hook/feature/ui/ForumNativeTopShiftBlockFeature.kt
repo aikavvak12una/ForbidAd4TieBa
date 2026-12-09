@@ -14,6 +14,7 @@ internal val ForumNativeTopShiftBlockFeature = FeatureDefinition.single(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallForumNativeTopShift() },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     val targets = ForumTopShiftContract.resolveForumNativeTopShiftSymbols(cl, symbols)
         ?: return@single InstallOutcome(

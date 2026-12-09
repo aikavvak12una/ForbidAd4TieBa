@@ -12,6 +12,7 @@ internal val PbBottomEnterBarHotTopicGuideFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPbBottomEnterBarHotTopicGuide() },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PbBottomBannerContract.resolvePbBottomEnterBarHotTopicGuideSymbols(cl, symbols)?.let { targets ->
         PbBottomEnterBarHook.hookHotTopicGuide(targets)
@@ -23,6 +24,7 @@ internal val PbBottomEnterBarStableFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPbBottomEnterBarStable() },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PbBottomBannerContract.resolvePbBottomEnterBarStableSymbols(cl, symbols)?.let { targets ->
         PbBottomEnterBarHook.hookStable(targets)

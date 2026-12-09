@@ -13,6 +13,7 @@ internal val PbFallingAdFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallPbFallingAdBlock(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     PbFallingContract.resolvePbFallingAdSymbols(cl, symbols)?.let { targets ->
         PbFallingAdHook.hook(targets)

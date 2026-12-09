@@ -14,6 +14,7 @@ internal val ForumPageAdBlockFeature = FeatureDefinition.single(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallForumPageAdBlock(settings) },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     ForumPageAdContract.resolveForumPageAdBlockSymbols(cl, symbols)?.let(ForumPageAdBlockHook::hook)
         ?: InstallOutcome.skipped("resolved targets unavailable")

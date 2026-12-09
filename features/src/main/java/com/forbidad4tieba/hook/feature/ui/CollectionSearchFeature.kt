@@ -11,6 +11,7 @@ internal val CollectionSearchFeature = FeatureDefinition.observed(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { settings -> canInstallCollectionSearch() },
+    deferAfterLaunch = true,
 ) { cl, settings ->
     CollectionContract.resolveCollectionSearchSymbols(cl, symbols)?.let { targets ->
         CollectionSearchHook.hook(targets)

@@ -281,14 +281,34 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             }
         }
         if (markPostAttachStaticHooksInstalled()) {
-            HookInstaller.install(
-                FeatureCatalog.postAttachPlan(
-                    processName = processName,
-                    symbols = symbols,
-                    settings = settingsSnapshot,
-                ),
-                cl,
-            )
+            if (isMainProcess) {
+                HookInstaller.install(
+                    FeatureCatalog.postAttachImmediatePlan(
+                        processName = processName,
+                        symbols = symbols,
+                        settings = settingsSnapshot,
+                    ),
+                    cl,
+                )
+                DeferredHookScheduler.schedule(
+                    app = app,
+                    plan = FeatureCatalog.postAttachDeferredPlan(
+                        processName = processName,
+                        symbols = symbols,
+                        settings = settingsSnapshot,
+                    ),
+                    cl = cl,
+                )
+            } else {
+                HookInstaller.install(
+                    FeatureCatalog.postAttachPlan(
+                        processName = processName,
+                        symbols = symbols,
+                        settings = settingsSnapshot,
+                    ),
+                    cl,
+                )
+            }
         }
 
         if (!markSymbolHooksInstalled()) {
@@ -296,16 +316,30 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             return
         }
 
-        val symbolPlan = FeatureCatalog.symbolPlan(
-            processName = processName,
-            symbols = symbols,
-            settings = ConfigManager.snapshot(),
-        )
+        val currentSettings = ConfigManager.snapshot()
         if (!isMainProcess) {
-            HookInstaller.install(symbolPlan, cl)
+            HookInstaller.install(
+                FeatureCatalog.symbolPlan(
+                    processName = processName,
+                    symbols = symbols,
+                    settings = currentSettings,
+                ),
+                cl,
+            )
             XposedCompat.log("[MainHook] > Skip remaining symbol-dependent hooks in non-main process: $processName")
             return
         }
+
+        val immediateSymbolPlan = FeatureCatalog.symbolImmediatePlan(
+            processName = processName,
+            symbols = symbols,
+            settings = currentSettings,
+        )
+        val deferredSymbolPlan = FeatureCatalog.symbolDeferredPlan(
+            processName = processName,
+            symbols = symbols,
+            settings = currentSettings,
+        )
 
         XposedCompat.log("[MainHook] > Installing symbol-dependent hooks...")
         val needsInitialScanDialog = symbolLoadResult.pendingScan || symbols.source == "unsupported"
@@ -320,7 +354,8 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             AboutInfoManager.fetchAtStartupIfNeeded(appContext)
 
             XposedCompat.log("[MainHook] > Symbols loaded: source=${symbols.source}, settings=${symbols[SettingsContract.settingsClass]}, home=${symbols[HomeTabsContract.homeTabClass]}")
-            HookInstaller.install(symbolPlan, cl)
+            HookInstaller.install(immediateSymbolPlan, cl)
+            DeferredHookScheduler.schedule(app, deferredSymbolPlan, cl)
             runStartupTask("log symbol diagnostics") {
                 if (symbolLoadResult.pendingScan) {
                     XposedCompat.log("[MainHook] > Scan availability skipped: no cached symbols yet")

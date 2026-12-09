@@ -168,6 +168,7 @@ internal object SettingsScanController {
     }
 
     private fun startSymbolScanWithDialog(context: Context, classLoader: ClassLoader?, clearUserData: Boolean) {
+        com.forbidad4tieba.hook.DeferredHookScheduler.flushIfPending("scan")
         val activity = ReflectionUtils.findActivityFromContext(context)
         if (activity == null) {
             Toast.makeText(context, UiText.Settings.CONTEXT_UNAVAILABLE, Toast.LENGTH_SHORT).show()

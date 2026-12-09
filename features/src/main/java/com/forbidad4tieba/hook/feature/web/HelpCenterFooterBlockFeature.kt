@@ -8,6 +8,7 @@ internal val HelpCenterFooterBlockFeature = FeatureDefinition.observed(
     id = "HelpCenterFooterBlockHook",
     phase = FeaturePhase.POST_ATTACH,
     process = FeatureProcess.MAIN,
+    deferAfterLaunch = true,
 ) { cl, settings ->
     HelpCenterFooterBlockHook.hook(cl)
 }

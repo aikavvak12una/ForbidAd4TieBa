@@ -23,6 +23,7 @@ internal val PostReplyLiquidGlassFeature = FeatureDefinition.single(
     phase = FeaturePhase.POST_ATTACH,
     process = FeatureProcess.MAIN,
     enabled = { it.isFloatingBottomBarEnabled },
+    deferAfterLaunch = true,
 ) { cl, _ ->
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         InstallOutcome(InstallState.SKIPPED, reason = "Post reply glass requires Android 13")
