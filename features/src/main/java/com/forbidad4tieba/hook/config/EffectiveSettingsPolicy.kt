@@ -144,7 +144,7 @@ internal object EffectiveSettingsPolicy {
             } else {
                 BottomTabLiquidGlassConfig.DEFAULT
             },
-            isEnterForumWebFilterEnabled = featureBoolean(ExtensionPreferences.FILTER_ENTER_FORUM_WEB),
+            isEnterForumWebFilterEnabled = adBlockChildBoolean(ExtensionPreferences.FILTER_ENTER_FORUM_WEB),
             isOpenWebLinkInSystemBrowserEnabled = featureBoolean(ExtensionPreferences.OPEN_WEB_LINK_IN_SYSTEM_BROWSER),
             isAutoRefreshDisabled = featureBoolean(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             isPbGestureFontScaleDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
@@ -237,7 +237,8 @@ internal object EffectiveSettingsPolicy {
             isPbSimilarRecommendFilterEnabled =
                 (adBlockEnabled || performanceOptimizationEnabled) &&
                     featureBoolean(AdPreferences.FILTER_PB_SIMILAR_RECOMMEND),
-            isPbFloorDecorationsDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS),
+            isPbFloorDecorationsDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS) ||
+                performanceChildBoolean(PerformancePreferences.DISABLE_PB_FLOOR_DECORATIONS),
             isPbScrollPoolOptimized = performanceChildBoolean(PerformancePreferences.OPTIMIZE_PB_SCROLL_POOL),
         )
         return SettingsEvaluation(snapshot, normalizedBottomTabs)

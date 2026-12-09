@@ -113,6 +113,24 @@ class SettingsMigrationTest {
     }
 
     @Test
+    fun performanceFloorPresetImportsTheSharedChoiceOnceAndRemainsIndependent() {
+        val uiKey = ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS
+        val performanceKey = PerformancePreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS
+        for (old in listOf(null, false, true)) {
+            val values = mutableMapOf<String, Any>()
+            if (old != null) values[uiKey] = old
+            val store = preferences(values)
+            PerformancePreferences.initializeFloorDecorations(store.prefs)
+            assertEquals(old ?: true, values[performanceKey])
+            assertEquals(old, values[uiKey])
+            values[uiKey] = !(old ?: true)
+            PerformancePreferences.initializeFloorDecorations(store.prefs)
+            assertEquals(old ?: true, values[performanceKey])
+            assertEquals(1, store.writes)
+        }
+    }
+
+    @Test
     fun fixedTabSaveIsOneAtomicChoiceAndDisablingItRetainsKnownSelections() {
         val choices = mutableMapOf<String, Any>(
             TabPreferences.KEY_ENABLE_TAB_CUSTOMIZATION to true,

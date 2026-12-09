@@ -256,10 +256,7 @@ internal object SettingsMenuGroupBuilder {
                     AdPreferences.FILTER_PB_SIMILAR_RECOMMEND,
                     descriptionOverride = UiText.Settings.FILTER_PB_SIMILAR_RECOMMEND_PERF_DESC,
                 ),
-                SwitchItem(
-                    ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS,
-                    descriptionOverride = UiText.Settings.DISABLE_PB_FLOOR_DECORATIONS_PERF_DESC,
-                ),
+                SwitchItem(PerformancePreferences.DISABLE_PB_FLOOR_DECORATIONS),
             ),
         ),
     )

@@ -23,7 +23,8 @@ class AllSettingsBehaviorTest {
                     else ConfigManager.ScanFeatureAvailabilityState.DISABLED,
             )), RemoteSettingsPolicy(locked)).snapshot.isAiImageCreationDisabled
         assertTrue(enabled(p))
-        assertFalse(enabled(p - PerformancePreferences.KEY_DISABLE_AI_IMAGE_CREATION))
+        assertTrue(enabled(p - PerformancePreferences.KEY_DISABLE_AI_IMAGE_CREATION))
+        assertFalse(enabled(p + (PerformancePreferences.KEY_DISABLE_AI_IMAGE_CREATION to false)))
         assertFalse(enabled(p + (PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to false)))
         assertFalse(enabled(p + (AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to false)))
         assertFalse(enabled(p, available = false))
@@ -52,7 +53,6 @@ class AllSettingsBehaviorTest {
 
         val base = mapOf<String, Any?>(
             AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
-            AdPreferences.KEY_FILTER_PB_SIMILAR_RECOMMEND to true,
         )
         assertFalse(enabled(emptyMap()))
         assertFalse(enabled(base))
@@ -88,6 +88,17 @@ class AllSettingsBehaviorTest {
         assertTrue(enabled(enabledChoice, locked = true))
         assertFalse(enabled(enabledChoice, available = false))
         assertFalse(enabled(mapOf(ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS to false)))
+
+        val performance = mapOf<String, Any?>(
+            PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to true,
+            AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+        )
+        val childOff = performance + (PerformancePreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS to false)
+        assertTrue(enabled(performance))
+        assertFalse(enabled(performance, locked = true))
+        assertFalse(enabled(performance, available = false))
+        assertFalse(enabled(childOff))
+        assertTrue(enabled(childOff + enabledChoice))
     }
 
     @Test fun pbScrollPoolOptimizationRequiresPerformanceMasterUnlockAndCapability() {
@@ -221,15 +232,23 @@ class AllSettingsBehaviorTest {
         val random = Random(101)
         repeat(32) { i -> cases["mixed/$i"] = keys.filter { random.nextBoolean() }.associateWith { random.nextBoolean() } }
         val results = mutableListOf<String>()
+        // Exercise the historical copy preset as explicit choices. The menu test checks today's defaults.
+        val legacyCopyPreset = mapOf(
+            FreeCopyPreferences.KEY_ENABLE_FREE_COPY to true,
+            FreeCopyPreferences.KEY_FREE_COPY_POST_BODY to true,
+            FreeCopyPreferences.KEY_FREE_COPY_COMMENT_INJECTION to true,
+            FreeCopyPreferences.KEY_FREE_COPY_COMMENT_DIALOG to true,
+        )
         for ((name, values) in cases) for (state in ConfigManager.ScanFeatureAvailabilityState.entries) {
             for (locked in listOf(false, true)) {
                 val host = HostCapabilities(HookFeatureKey.orderedKeys.associateWith { state })
-                val result = EffectiveSettingsPolicy.derive(UserSettings(values), host, RemoteSettingsPolicy(locked))
+                val result = EffectiveSettingsPolicy.derive(UserSettings(legacyCopyPreset + values), host, RemoteSettingsPolicy(locked))
                 assertFalse(result.snapshot.isHomeTopTabFixedEnabled)
                 assertTrue(result.snapshot.homeTopTabFixedKeys.isEmpty())
                 // Project the renamed shared gate and retired material fields into the frozen baseline.
                 // The new gate's migration and independence are covered by the domain/feature-plan tests.
-                assertEquals(true, result.snapshot.bottomTabLiquidGlass.liquidGlassEnabled)
+                assertFalse(result.snapshot.bottomTabLiquidGlass.liquidGlassEnabled)
+                assertFalse(result.snapshot.bottomTabLiquidGlass.blurEnabled)
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.homeWidthAdjustment)
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.replyWidthAdjustment)
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.heightAdjustment)
@@ -246,7 +265,7 @@ class AllSettingsBehaviorTest {
                 // Keep the frozen comparison for every unrelated setting. Retired geometry inputs
                 // are reconstructed only for this projection; the domain tests assert they are ignored.
                 val legacyStyle = "BottomTabLiquidGlassConfig(heightDp=$legacyHeight, widthPercent=$legacyWidth, " +
-                    "bottomGapDp=$legacyGap, blurEnabled=${result.snapshot.bottomTabLiquidGlass.blurEnabled}, " +
+                    "bottomGapDp=$legacyGap, blurEnabled=true, " +
                     "refractionEnabled=true, highlightEnabled=true, shadowEnabled=true, tiltEnabled=true, pressEffectEnabled=true)"
                 // The 22.13.1.1 convergence retires ten controls and narrows the former host AB bundle to Cookie deduplication.
                 // Keep all original cases/hashes. Only these explicitly retired fields are
@@ -273,7 +292,11 @@ class AllSettingsBehaviorTest {
                 assertEquals("YY default: $name/$state/$locked", backgroundDefaultsEnabled, result.snapshot.isYyBackgroundDisabled)
                 assertEquals("Swan default: $name/$state/$locked", backgroundDefaultsEnabled, result.snapshot.isSwanPreloadDisabled)
                 assertEquals("PB scroll pool default: $name/$state/$locked", backgroundDefaultsEnabled, result.snapshot.isPbScrollPoolOptimized)
-                assertFalse("New AI image control defaults off", result.snapshot.isAiImageCreationDisabled)
+                assertEquals("AI image default: $name/$state/$locked", backgroundDefaultsEnabled, result.snapshot.isAiImageCreationDisabled)
+                val savedEnterForum = values[ExtensionPreferences.KEY_FILTER_ENTER_FORUM_WEB] as? Boolean
+                assertEquals("Enter-forum ad child: $name/$state/$locked",
+                    result.snapshot.isAdBlockEnabled && scanAvailable && (savedEnterForum ?: true),
+                    result.snapshot.isEnterForumWebFilterEnabled)
 
                 val retiredBeforeDefaultNotify =
                     ", isPbScrollCoalesceEnabled=${oldPerformanceValue("enable_pb_scroll_coalesce", true)}"
@@ -313,7 +336,9 @@ class AllSettingsBehaviorTest {
                 val performanceProjection = result.snapshot.toString()
                     .replace("simpleToggles=${result.snapshot.simpleToggles}", "simpleToggles=$legacySimpleToggles")
                     .replace(Regex(", isCloudDialogAdBlockEnabled=(?:true|false), isCloudDialogWhitelistEnabled=(?:true|false)"), "")
-                    .replace(", isAiImageCreationDisabled=false", "")
+                    .replace(", isAiImageCreationDisabled=$backgroundDefaultsEnabled", "")
+                    .replace("isEnterForumWebFilterEnabled=${result.snapshot.isEnterForumWebFilterEnabled}",
+                        "isEnterForumWebFilterEnabled=${scanAvailable && savedEnterForum == true}")
                     .replace(", isYyBackgroundDisabled=$backgroundDefaultsEnabled, isSwanPreloadDisabled=$backgroundDefaultsEnabled", "")
                     .replace("isVideoPreloadDisabled=", "isVideoComponentsDisabled=")
                     .replace("isCookieSyncDedupEnabled=", "isHostPerformanceFlagsForced=")

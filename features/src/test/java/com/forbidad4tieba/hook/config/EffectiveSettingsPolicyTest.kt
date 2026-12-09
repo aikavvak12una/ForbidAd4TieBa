@@ -150,22 +150,22 @@ class EffectiveSettingsPolicyTest {
             HookFeatureKey.BLOCK_AD_CLOUD_DIALOGS to ScanFeatureAvailabilityState.AVAILABLE,
         ))
 
-        val blacklist = EffectiveSettingsPolicy.derive(
+        val whitelist = EffectiveSettingsPolicy.derive(
             UserSettings(values),
             cloudOnly,
             RemoteSettingsPolicy(false),
         ).snapshot
-        assertFalse(blacklist.isAdBlockEnabled)
-        assertTrue(blacklist.isCloudDialogAdBlockEnabled)
-        assertFalse(blacklist.isCloudDialogWhitelistEnabled)
+        assertFalse(whitelist.isAdBlockEnabled)
+        assertTrue(whitelist.isCloudDialogAdBlockEnabled)
+        assertTrue(whitelist.isCloudDialogWhitelistEnabled)
 
-        val whitelist = EffectiveSettingsPolicy.derive(
-            UserSettings(values + (AdPreferences.KEY_BLOCK_AD_CLOUD_DIALOGS to true)),
+        val blacklist = EffectiveSettingsPolicy.derive(
+            UserSettings(values + (AdPreferences.KEY_BLOCK_AD_CLOUD_DIALOGS to false)),
             cloudOnly,
             RemoteSettingsPolicy(false),
         ).snapshot
-        assertTrue(whitelist.isCloudDialogAdBlockEnabled)
-        assertTrue(whitelist.isCloudDialogWhitelistEnabled)
+        assertTrue(blacklist.isCloudDialogAdBlockEnabled)
+        assertFalse(blacklist.isCloudDialogWhitelistEnabled)
 
         val masterOff = EffectiveSettingsPolicy.derive(
             UserSettings(values + (AdPreferences.KEY_BLOCK_AD to false)),
@@ -194,7 +194,7 @@ class EffectiveSettingsPolicyTest {
             RemoteSettingsPolicy(false),
         ).snapshot
         assertTrue(cloudPartial.isCloudDialogAdBlockEnabled)
-        assertFalse(cloudPartial.isCloudDialogWhitelistEnabled)
+        assertTrue(cloudPartial.isCloudDialogWhitelistEnabled)
 
         val remoteLocked = EffectiveSettingsPolicy.derive(
             UserSettings(values + (AdPreferences.KEY_BLOCK_AD_CLOUD_DIALOGS to true)),

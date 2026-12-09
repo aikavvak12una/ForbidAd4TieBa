@@ -84,10 +84,12 @@ object SettingsDiagnostics {
                 "perf_master=${onOff(settings.isPerformanceOptimizationEnabled)} " +
                 "active=${onOff(settings.isPbSimilarRecommendFilterEnabled)} " +
                 "scan=${scanState(AdPreferences.KEY_FILTER_PB_SIMILAR_RECOMMEND)}",
-            "PerformanceFeature[${ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS}] " +
-                "config=${onOff(configured(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS))} " +
+            "PerformanceFeature[${PerformancePreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS}] " +
+                "config=${onOff(configured(PerformancePreferences.DISABLE_PB_FLOOR_DECORATIONS))} " +
+                "master=${onOff(settings.isPerformanceOptimizationEnabled)} " +
+                "ui_config=${onOff(configured(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS))} " +
                 "active=${onOff(settings.isPbFloorDecorationsDisabled)} " +
-                "scan=${scanState(ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS)}",
+                "scan=${scanState(PerformancePreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS)}",
             "AdFeature[${AdPreferences.KEY_BLOCK_AD_CLOUD_DIALOGS}] " +
                 "root=${onOff(settings.areRestrictedFeaturesUnlocked)} " +
                 "master=${onOff(settings.isAdBlockEnabled)} master_config=${onOff(cloudDialogMasterConfigured)} " +

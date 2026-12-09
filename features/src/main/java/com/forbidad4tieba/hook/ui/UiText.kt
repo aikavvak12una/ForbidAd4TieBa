@@ -313,8 +313,8 @@ object UiText {
         const val HIDE_PB_TOP_ENTER_BAR_LABEL = "屏蔽帖子顶部进吧组件"
         const val HIDE_PB_TOP_ENTER_BAR_DESC = "移除帖子页顶部的吧头像、吧名和进吧入口"
         const val DISABLE_PB_FLOOR_DECORATIONS_LABEL = "禁用/精简楼层装饰件"
-        const val DISABLE_PB_FLOOR_DECORATIONS_UI_DESC = "移除帖子页楼层头像挂件与直播呼吸光环动画，保留静态头像、等级与官方认证标识"
-        const val DISABLE_PB_FLOOR_DECORATIONS_PERF_DESC = "停用帖子页楼层挂件动图、直播循环动画及自定义头像软件渲染，降低滚动解码与绘制开销"
+        const val DISABLE_PB_FLOOR_DECORATIONS_UI_DESC = "独立精简帖子页楼层的头像挂件与直播光环，保留静态头像、等级与认证标识。性能优化也可启用此效果。"
+        const val DISABLE_PB_FLOOR_DECORATIONS_PERF_DESC = "开启性能优化时，停用帖子页楼层挂件动图、直播循环动画及自定义头像软件渲染。界面优化也可单独启用此效果。"
         const val HIDE_RECOMMEND_SEARCH_BOX_LABEL = "移除推荐搜索框"
         const val HIDE_RECOMMEND_SEARCH_BOX_DESC = "移除首页推荐页的搜索框"
         const val FILTER_ENTER_FORUM_WEB_LABEL = "净化进吧页面"
@@ -390,7 +390,6 @@ object UiText {
         const val DEFAULT_NOTIFY_TAB_DESC = "进入消息页时默认显示通知"
         const val CLEAN_SHARE_TRACKING_LABEL = "安全分享"
         const val CLEAN_SHARE_TRACKING_DESC = "移除分享链接中的追踪参数"
-        const val PRIVACY_IDENTIFIER_BLOCK_LABEL = "阻止设备标识文件读写（CUID / UUID）"
         const val CRASH_REPORT_BLOCK_LABEL = "阻断崩溃与异常上报"
         const val BLOCK_FIRST_LIKE_POPUP_LABEL = "屏蔽首赞弹窗"
         const val BLOCK_NOTIFICATION_GUIDE_LABEL = "屏蔽开启通知引导"
@@ -403,7 +402,6 @@ object UiText {
         val DEFAULT_ENABLED_FEATURES = listOf(
             SYSTEM_SPLASH_DARK_LABEL,
             HIDE_PB_BOTTOM_BANNER_LABEL,
-            FREE_COPY_LABEL,
             DISABLE_PB_AUTO_EXPAND_LABEL,
             IMAGE_NATIVE_SHARE_LABEL,
             BLOCK_UPDATE_DIALOG_LABEL,
@@ -415,7 +413,6 @@ object UiText {
             DISABLE_IMAGE_LEFT_SWIPE_FORUM_ENTRY_LABEL,
             DEFAULT_NOTIFY_TAB_LABEL,
             CLEAN_SHARE_TRACKING_LABEL,
-            PRIVACY_IDENTIFIER_BLOCK_LABEL,
             CRASH_REPORT_BLOCK_LABEL,
         ).joinToString("\n")
         const val AUTO_SIGN_IN_LABEL = "自动签到"

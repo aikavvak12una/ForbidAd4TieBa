@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LiquidGlassRuntimePolicyTest {
-    private val config = BottomTabLiquidGlassConfig.DEFAULT
+    private val config = BottomTabLiquidGlassConfig(blurEnabled = true, liquidGlassEnabled = true)
 
     @Test
     fun disabledMaterialRequestsNoBackdropOrShaderWork() {

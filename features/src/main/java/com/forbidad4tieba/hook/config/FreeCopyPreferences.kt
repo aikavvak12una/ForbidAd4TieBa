@@ -31,11 +31,11 @@ object FreeCopyPreferences {
     }
 
     internal val ENABLE_FREE_COPY = BooleanPreference(
-        KEY_ENABLE_FREE_COPY, true, PreferenceUse.SWITCH, HookFeatureKey.FREE_COPY,
+        KEY_ENABLE_FREE_COPY, false, PreferenceUse.SWITCH, HookFeatureKey.FREE_COPY,
         SwitchPresentation(UiText.Settings.FREE_COPY_LABEL, UiText.Settings.FREE_COPY_DESC),
     )
     internal val FREE_COPY_POST_BODY = BooleanPreference(
-        KEY_FREE_COPY_POST_BODY, true, PreferenceUse.SWITCH, HookFeatureKey.FREE_COPY_POST_BODY,
+        KEY_FREE_COPY_POST_BODY, false, PreferenceUse.SWITCH, HookFeatureKey.FREE_COPY_POST_BODY,
         SwitchPresentation(UiText.Settings.FREE_COPY_POST_BODY_LABEL, UiText.Settings.FREE_COPY_POST_BODY_DESC),
     )
     internal val FREE_COPY_POST_LONG_PRESS = BooleanPreference(
@@ -43,11 +43,11 @@ object FreeCopyPreferences {
         SwitchPresentation(UiText.Settings.FREE_COPY_POST_LONG_PRESS_LABEL, UiText.Settings.FREE_COPY_POST_LONG_PRESS_DESC),
     )
     internal val FREE_COPY_COMMENT_INJECTION = BooleanPreference(
-        KEY_FREE_COPY_COMMENT_INJECTION, true, PreferenceUse.SWITCH, HookFeatureKey.FREE_COPY_COMMENT_INJECTION,
+        KEY_FREE_COPY_COMMENT_INJECTION, false, PreferenceUse.SWITCH, HookFeatureKey.FREE_COPY_COMMENT_INJECTION,
         SwitchPresentation(UiText.Settings.FREE_COPY_COMMENT_INJECTION_LABEL, UiText.Settings.FREE_COPY_COMMENT_INJECTION_DESC),
     )
     internal val FREE_COPY_COMMENT_DIALOG = BooleanPreference(
-        KEY_FREE_COPY_COMMENT_DIALOG, true, PreferenceUse.SWITCH, HookFeatureKey.FREE_COPY_COMMENT_DIALOG,
+        KEY_FREE_COPY_COMMENT_DIALOG, false, PreferenceUse.SWITCH, HookFeatureKey.FREE_COPY_COMMENT_DIALOG,
         SwitchPresentation(UiText.Settings.FREE_COPY_COMMENT_DIALOG_LABEL, UiText.Settings.FREE_COPY_COMMENT_DIALOG_DESC),
     )
 

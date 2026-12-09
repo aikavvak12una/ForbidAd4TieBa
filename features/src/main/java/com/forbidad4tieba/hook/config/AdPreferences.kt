@@ -69,11 +69,11 @@ object AdPreferences {
         SwitchPresentation(UiText.Settings.BLOCK_AD_HOME_BOTTOM_EASTER_EGG_LABEL, UiText.Settings.BLOCK_AD_HOME_BOTTOM_EASTER_EGG_DESC),
     )
     internal val FILTER_PB_SIMILAR_RECOMMEND = BooleanPreference(
-        KEY_FILTER_PB_SIMILAR_RECOMMEND, false, PreferenceUse.SWITCH, HookFeatureKey.FILTER_PB_SIMILAR_RECOMMEND,
+        KEY_FILTER_PB_SIMILAR_RECOMMEND, true, PreferenceUse.SWITCH, HookFeatureKey.FILTER_PB_SIMILAR_RECOMMEND,
         SwitchPresentation(UiText.Settings.FILTER_PB_SIMILAR_RECOMMEND_LABEL, UiText.Settings.FILTER_PB_SIMILAR_RECOMMEND_AD_DESC),
     )
     internal val BLOCK_AD_CLOUD_DIALOGS = BooleanPreference(
-        KEY_BLOCK_AD_CLOUD_DIALOGS, false, PreferenceUse.SWITCH, HookFeatureKey.BLOCK_AD_CLOUD_DIALOGS,
+        KEY_BLOCK_AD_CLOUD_DIALOGS, true, PreferenceUse.SWITCH, HookFeatureKey.BLOCK_AD_CLOUD_DIALOGS,
         SwitchPresentation(UiText.Settings.BLOCK_AD_CLOUD_DIALOGS_LABEL, UiText.Settings.BLOCK_AD_CLOUD_DIALOGS_DESC),
     )
 

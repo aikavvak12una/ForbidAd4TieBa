@@ -45,12 +45,11 @@ class SettingsCompletenessTest {
         }
     }
 
-    @Test fun allSwitchDeclarationsReachExactlyOneMenuIncludingNestedForms() {
+    @Test fun everySwitchReachesItsMenuWithOnlyAdAndPerformanceChildrenPreselected() {
         val rows = allMenuRows(unlocked = true)
         val declared = SettingsCatalog.preferences.filter { it.use == PreferenceUse.SWITCH }
         val sharedDualMenuPreferences = setOf(
             AdPreferences.FILTER_PB_SIMILAR_RECOMMEND,
-            ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS,
         )
         assertEquals(declared.toSet(), rows.map { it.preference }.toSet())
         val rowsByPreference = rows.groupBy { it.preference as Preference<*> }
@@ -146,16 +145,19 @@ class SettingsCompletenessTest {
 
     private fun allMenuRows(unlocked: Boolean): List<SwitchItem> {
         val rows = mutableListOf<SwitchItem>()
-        fun collect(items: List<SwitchItem>) {
+        fun collect(items: List<SwitchItem>, preselected: Boolean = false) {
             rows += items
-            items.forEach { it.onActionClick?.invoke() }
+            items.forEach {
+                assertEquals("Menu default for ${it.prefKey}", preselected, it.defaultValue)
+                it.onActionClick?.invoke()
+            }
         }
         val actions = SettingsMenuGroupActions(
-            onAdBlock = ::collect, onCustomPostFilter = ::collect,
+            onAdBlock = { collect(it, preselected = true) }, onCustomPostFilter = ::collect,
             onCommentLevelFilter = ::collect,
             onCustomPostModelScore = {}, onCustomPostFilterKeyword = {}, onPbLikeAutoReply = {},
             onCustomPostFilterUserId = {},
-            onFreeCopy = ::collect, onPerformanceOptimization = { groups -> groups.forEach { collect(it.items) } },
+            onFreeCopy = ::collect, onPerformanceOptimization = { groups -> groups.forEach { collect(it.items, preselected = true) } },
             onAutoSignIn = {}, onReplyVisibilityProbe = {}, onDetailedLogSave = {},
             onTabCustomization = ::collect, onHomeTopTab = {}, onBottomTab = {},
             onBottomTabLiquidGlass = {},

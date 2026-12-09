@@ -37,7 +37,7 @@ object ExtensionPreferences {
         SwitchPresentation(UiText.Settings.DISABLE_PB_FLOOR_DECORATIONS_LABEL, UiText.Settings.DISABLE_PB_FLOOR_DECORATIONS_UI_DESC),
     )
     internal val FILTER_ENTER_FORUM_WEB = BooleanPreference(
-        KEY_FILTER_ENTER_FORUM_WEB, false, PreferenceUse.SWITCH, HookFeatureKey.FILTER_ENTER_FORUM_WEB,
+        KEY_FILTER_ENTER_FORUM_WEB, true, PreferenceUse.SWITCH, HookFeatureKey.FILTER_ENTER_FORUM_WEB,
         SwitchPresentation(UiText.Settings.FILTER_ENTER_FORUM_WEB_LABEL, UiText.Settings.FILTER_ENTER_FORUM_WEB_DESC),
     )
     internal val OPEN_WEB_LINK_IN_SYSTEM_BROWSER = BooleanPreference(

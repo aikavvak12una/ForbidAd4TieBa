@@ -133,6 +133,25 @@ class SettingsBackupTest {
         assertEquals(true, stored.values[autoSignIn])
     }
 
+    @Test fun sharedAndIndependentFloorChoicesRestoreOverExistingSettingsAndRollBackTogether() {
+        val ui = ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS
+        val performance = PerformancePreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS
+        val original = mapOf(ui to true, performance to true)
+        val store = TestPreferences(original.toMutableMap(), readMethods = setOf("getAll"),
+            editorMethods = setOf("putBoolean", "remove", "commit"))
+        for ((backup, expected) in listOf(
+            mapOf(ui to false) to mapOf(ui to false, performance to false),
+            mapOf(ui to true, performance to false) to mapOf(ui to true, performance to false),
+            mapOf(ui to false, performance to null) to mapOf(ui to false, performance to true),
+        )) {
+            val (replacement, rollback) = BackupPreferences.prepareReplace(store.prefs, backup)
+            assertTrue(replacement.commit())
+            assertEquals(expected, store.values)
+            assertTrue(rollback.commit())
+            assertEquals(original, store.values)
+        }
+    }
+
     @Test fun malformedBackupNeverProducesAnApplicableDocument() {
         val unlock = AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key
         val invalid = listOf(

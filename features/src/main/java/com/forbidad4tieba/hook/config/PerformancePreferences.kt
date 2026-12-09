@@ -14,6 +14,7 @@ object PerformancePreferences {
     const val KEY_DISABLE_SWAN_PRELOAD = "disable_swan_preload"
     const val KEY_DISABLE_AI_IMAGE_CREATION = "disable_ai_image_creation"
     const val KEY_OPTIMIZE_PB_SCROLL_POOL = "optimize_pb_scroll_pool"
+    const val KEY_DISABLE_PB_FLOOR_DECORATIONS = "performance_disable_pb_floor_decorations"
 
     internal val ENABLE_PERFORMANCE_OPTIMIZATION = BooleanPreference(
         KEY_ENABLE_PERFORMANCE_OPTIMIZATION, false, PreferenceUse.SWITCH, null,
@@ -41,13 +42,24 @@ object PerformancePreferences {
         SwitchPresentation(UiText.Settings.DISABLE_SWAN_PRELOAD_LABEL, UiText.Settings.DISABLE_SWAN_PRELOAD_DESC),
     )
     internal val DISABLE_AI_IMAGE_CREATION = BooleanPreference(
-        KEY_DISABLE_AI_IMAGE_CREATION, false, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_AI_IMAGE_CREATION,
+        KEY_DISABLE_AI_IMAGE_CREATION, true, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_AI_IMAGE_CREATION,
         SwitchPresentation(UiText.Settings.DISABLE_AI_IMAGE_CREATION_LABEL, UiText.Settings.DISABLE_AI_IMAGE_CREATION_DESC),
     )
     internal val OPTIMIZE_PB_SCROLL_POOL = BooleanPreference(
         KEY_OPTIMIZE_PB_SCROLL_POOL, true, PreferenceUse.SWITCH, HookFeatureKey.OPTIMIZE_PB_SCROLL_POOL,
         SwitchPresentation(UiText.Settings.OPTIMIZE_PB_SCROLL_POOL_LABEL, UiText.Settings.OPTIMIZE_PB_SCROLL_POOL_DESC),
     )
+    internal val DISABLE_PB_FLOOR_DECORATIONS = BooleanPreference(
+        KEY_DISABLE_PB_FLOOR_DECORATIONS, true, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_PB_FLOOR_DECORATIONS,
+        SwitchPresentation(UiText.Settings.DISABLE_PB_FLOOR_DECORATIONS_LABEL, UiText.Settings.DISABLE_PB_FLOOR_DECORATIONS_PERF_DESC),
+    )
+
+    /** Seed the formerly shared choice once, before the UI and performance switches can be edited independently. */
+    internal fun initializeFloorDecorations(prefs: SharedPreferences) {
+        if (prefs.contains(KEY_DISABLE_PB_FLOOR_DECORATIONS)) return
+        val enabled = prefs.getBoolean(ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS, DISABLE_PB_FLOOR_DECORATIONS.defaultValue)
+        prefs.edit().putBoolean(KEY_DISABLE_PB_FLOOR_DECORATIONS, enabled).apply()
+    }
 
     private val retiredKeys = listOf(
         "force_pb_preload",
@@ -81,5 +93,6 @@ object PerformancePreferences {
         DISABLE_SWAN_PRELOAD,
         DISABLE_AI_IMAGE_CREATION,
         OPTIMIZE_PB_SCROLL_POOL,
+        DISABLE_PB_FLOOR_DECORATIONS,
     )
 }

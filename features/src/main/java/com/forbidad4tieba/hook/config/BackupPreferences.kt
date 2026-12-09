@@ -36,6 +36,15 @@ internal object BackupPreferences {
         val stored = prefs.all
         val replacement = values.toMutableMap()
         reconcilePartialModelScoreRestore(replacement, UserSettings(stored))
+        // Older backups used the UI key for both controls. Record the performance choice
+        // before initialization so an explicit reset to its new default also survives restore.
+        val performanceFloor = PerformancePreferences.DISABLE_PB_FLOOR_DECORATIONS
+        val uiFloorKey = ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS
+        if (performanceFloor.key !in replacement && uiFloorKey in replacement) {
+            replacement[performanceFloor.key] = replacement[uiFloorKey] ?: performanceFloor.defaultValue
+        } else if (performanceFloor.key in replacement && replacement[performanceFloor.key] == null) {
+            replacement[performanceFloor.key] = performanceFloor.defaultValue
+        }
         val keys = replacement.keys.toMutableSet()
         if (TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key in values) {
             TabPreferences.legacyHomeTopTabPreferences().mapTo(keys) { it.key }

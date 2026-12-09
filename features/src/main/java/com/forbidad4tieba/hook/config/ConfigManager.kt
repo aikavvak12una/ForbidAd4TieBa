@@ -58,6 +58,7 @@ object ConfigManager {
             prefs = localPrefs
             ensureUserSettingsVersion(localPrefs)
             PerformancePreferences.removeRetiredSettings(localPrefs)
+            PerformancePreferences.initializeFloorDecorations(localPrefs)
             BottomTabLiquidGlassPreferences.ensureInitialized(localPrefs)
             TabCustomizationPreferences.ensureInitialized(localPrefs)
 
