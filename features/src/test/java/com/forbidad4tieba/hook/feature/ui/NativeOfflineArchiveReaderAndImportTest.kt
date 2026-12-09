@@ -23,6 +23,22 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
+    @Test fun libraryExportBecomesAvailableWhenTheMissingParentArrivesInTheSameThread() {
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
+        val orphan = NativeOfflineArchiveDb.SubpostRecord(20, 21, 1, 1, byteArrayOf(), portablePost(21, 0, 1).portable)
+        repo.applyPortableBatch("34", "1001", NativeOfflineArchiveDb.BatchWrite(threadHeader = portableHeader(),
+            posts = listOf(portablePost(10, 1, 1)), subposts = listOf(orphan)))
+        val parent = portablePost(20, 2, 1)
+        repo.applyPortableBatch("34", "1002", NativeOfflineArchiveDb.BatchWrite(threadHeader = portableHeader(), posts = listOf(parent)))
+        fun listedCoverage() = repo.listThreads("34").single { it.threadId == "1001" }.portableCoverage
+        fun readCoverage() = repo.readPortableThread("34", "1001", portableStamp)!!.content.coverage
+        assertEquals(NativeOfflinePortableArchive.Coverage.PARTIAL, readCoverage())
+        assertEquals(readCoverage(), listedCoverage())
+        repo.applyPortableBatch("34", "1001", NativeOfflineArchiveDb.BatchWrite(posts = listOf(parent)))
+        assertTrue(listedCoverage().canExport)
+        assertEquals(readCoverage(), listedCoverage())
+    }
+
     @Test
     fun exportedVersionsOmitSaveHistoryAndImportCannotReplaceKnownLatestSource() {
         val source = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }

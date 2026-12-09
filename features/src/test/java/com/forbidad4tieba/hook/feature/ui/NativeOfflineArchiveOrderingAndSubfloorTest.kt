@@ -257,17 +257,40 @@ class NativeOfflineArchiveOrderingAndSubfloorTest : NativeOfflineArchiveTestBase
         assertEquals(content, NativeOfflinePortableArchive.mergeReplyForReading(child, preview).content)
     }
 
+    @Test fun truncatedPreviewKeepsExpandedBodyAndPreviewImagesInEitherCaptureOrder() {
+        val text = NativeOfflineTrialExportBlock.Text("abcd", NativeOfflineTrialLink.User(42))
+        val image = NativeOfflineTrialExportBlock.Image("cover", "preview image")
+        val full = NativeOfflineTrialExportPost(21, 0, 1, 42, null, listOf(text))
+        for (marker in listOf("...", "…", "……")) {
+            val preview = full.copy(content = listOf(NativeOfflineTrialExportBlock.Text("abc$marker"), image))
+            val expected = listOf(text, image)
+            assertEquals(expected, NativeOfflinePortableArchive.mergeReplyForReading(full, preview).content)
+            assertEquals(expected, NativeOfflinePortableArchive.mergePost(preview, full).content)
+            val savedWithEcho = full.copy(content = full.content + preview.content)
+            assertEquals(expected, NativeOfflinePortableArchive.mergeReplyForReading(savedWithEcho, preview).content)
+            assertEquals(expected, NativeOfflinePortableArchive.mergePost(full, savedWithEcho).content)
+            assertEquals(savedWithEcho.content, NativeOfflinePortableArchive.mergePost(preview, savedWithEcho).content)
+        }
+        val unrelated = NativeOfflineTrialExportBlock.Text("elsewhere…")
+        assertEquals(listOf(text, unrelated), NativeOfflinePortableArchive.mergePost(full, full.copy(content = listOf(unrelated))).content)
+        val repeated = full.copy(content = listOf(NativeOfflineTrialExportBlock.Text("abcdabc...")))
+        val preview = full.copy(content = listOf(NativeOfflineTrialExportBlock.Text("abc…")))
+        assertEquals(repeated.content, NativeOfflinePortableArchive.mergePost(repeated, preview).content)
+        assertEquals(preview.content, NativeOfflinePortableArchive.mergePost(preview,
+            full.copy(content = listOf(NativeOfflineTrialExportBlock.Text("abc...")))).content)
+    }
+
     @Test fun capturedInlinePrefixesDoNotBecomeExpandedReplySuffixes() {
         val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
         val worker = Executors.newSingleThreadScheduledExecutor()
         val bodies = listOf(
-            listOf(NativeOfflineTrialExportBlock.Text("正文")),
+            listOf(NativeOfflineTrialExportBlock.Text("正文与展开后的尾部")),
             listOf(NativeOfflineTrialExportBlock.Text("回复 "), NativeOfflineTrialExportBlock.Text("收件人", NativeOfflineTrialLink.User(43)),
                 NativeOfflineTrialExportBlock.Text(" :正文")),
         )
         val children = bodies.mapIndexed { index, body -> NativeOfflineTrialExportPost(21L + index, 0, 2, 42, null, body) }
         val previews = children.mapIndexed { index, child -> child.copy(content = if (index == 0)
-            listOf(NativeOfflineTrialExportBlock.Text(" : ")) + child.content else
+            listOf(NativeOfflineTrialExportBlock.Text(" : "), NativeOfflineTrialExportBlock.Text("正文...")) else
             listOf(NativeOfflineTrialExportBlock.Text(" 回复 ")) + child.content.drop(1)) }
         val parent = NativeOfflineTrialExportPost(20, 2, 1, 42, null, emptyList(), previews)
         val capture = NativeOfflineTrialTargets.Capture(1, NativeOfflineTrialTargets.ExtractedCapture(1, "T", "F", 0, true,

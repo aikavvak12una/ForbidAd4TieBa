@@ -42,7 +42,7 @@ internal object NativeOfflinePortableArchive {
     fun mergeReplyForReading(
         expanded: NativeOfflineTrialExportPost,
         preview: NativeOfflineTrialExportPost,
-    ): NativeOfflineTrialExportPost = mergePost(expanded, inlineReplyBody(preview))
+    ): NativeOfflineTrialExportPost = mergePost(expanded, inlineReplyBody(preview), readingPreview = true)
 
     /** Only inline captures carry the host's author separator; expanded punctuation is content. */
     fun inlineReplyBody(post: NativeOfflineTrialExportPost): NativeOfflineTrialExportPost {
@@ -61,19 +61,32 @@ internal object NativeOfflinePortableArchive {
     fun mergePost(
         preferred: NativeOfflineTrialExportPost,
         fallback: NativeOfflineTrialExportPost,
+    ): NativeOfflineTrialExportPost = mergePost(preferred, fallback, readingPreview = false)
+
+    private fun mergePost(
+        preferred: NativeOfflineTrialExportPost,
+        fallback: NativeOfflineTrialExportPost,
+        readingPreview: Boolean,
     ): NativeOfflineTrialExportPost {
         require(preferred.postId == fallback.postId)
         val authorId = preferred.authorId ?: fallback.authorId
         val primaryAuthor = preferred.author?.takeIf { authorId == null || it.userId == authorId }
         val backupAuthor = fallback.author?.takeIf { authorId == null || it.userId == authorId }
-        val preferredBlocks = preferred.content.filterNot { it == NativeOfflineTrialExportBlock.Missing }
-        val fallbackBlocks = fallback.content.filterNot { it == NativeOfflineTrialExportBlock.Missing }
-        val preferredText = preferredBlocks.filterIsInstance<Text>().joinToString("") { it.value }
-        val fallbackText = fallbackBlocks.filterIsInstance<Text>().joinToString("") { it.value }
-        val prefix = preferredText.trimEnd().removeSuffix("...").removeSuffix("…").trimEnd()
-        val truncated = prefix.isNotEmpty() && fallbackText.length > preferredText.length && fallbackText.startsWith(prefix)
-        val incomplete = (preferredBlocks.isEmpty() || preferred.content.size != preferredBlocks.size || truncated) && fallbackBlocks.isNotEmpty()
-        val base = mergeTextLinks(if (incomplete) fallback.content else preferred.content, if (incomplete) preferredBlocks else fallbackBlocks)
+        val preferredText = preferred.content.bodyText()
+        val fallbackText = fallback.content.bodyText()
+        val primary = preferred.content.withoutPreviewEcho(preferredText, fallbackText, readingPreview)
+        val backup = fallback.content.withoutPreviewEcho(fallbackText, preferredText, readingPreview = false)
+        val primaryText = if (primary === preferred.content) preferredText else primary.bodyText()
+        val backupText = if (backup === fallback.content) fallbackText else backup.bodyText()
+        val preferredBlocks = primary.filterNot { it == NativeOfflineTrialExportBlock.Missing }
+        val fallbackBlocks = backup.filterNot { it == NativeOfflineTrialExportBlock.Missing }
+        val primaryStem = primaryText.previewStem()
+        val backupStem = backupText.previewStem()
+        val shorterPrimary = primaryStem.isStrictPrefixOf(backupStem)
+        val shorterBackup = backupStem.isStrictPrefixOf(primaryStem)
+        val incomplete = !shorterBackup && fallbackBlocks.isNotEmpty() &&
+            (shorterPrimary || preferredBlocks.isEmpty() || primary.size != preferredBlocks.size)
+        val base = mergeTextLinks(if (incomplete) backup else primary, if (incomplete) preferredBlocks else fallbackBlocks)
         val donor = if (incomplete) preferredBlocks else fallbackBlocks
         val donorImages = donor.filterIsInstance<NativeOfflineTrialExportBlock.Image>().associateBy { it.key }
         val enriched = base.map { block ->
@@ -83,9 +96,10 @@ internal object NativeOfflinePortableArchive {
             } ?: block
         }
         val imageKeys = enriched.filterIsInstance<NativeOfflineTrialExportBlock.Image>().mapTo(HashSet()) { it.key }
-        val baseText = enriched.filterIsInstance<Text>().joinToString("") { it.value }
-        val donorText = donor.filterIsInstance<Text>().joinToString("") { it.value }
-        val redundantText = truncated || donorText.isBlank() || baseText.contains(donorText)
+        val baseText = if (incomplete) backupText else primaryText
+        val donorText = if (incomplete) primaryText else backupText
+        val samePreview = primaryStem.isNotEmpty() && primaryStem == backupStem
+        val redundantText = shorterPrimary || shorterBackup || samePreview || donorText.isBlank() || baseText.contains(donorText)
         val textValues = enriched.filterIsInstance<Text>().mapTo(HashSet()) { it.value }
         val content = enriched + donor.filter { block ->
             when (block) {
@@ -106,6 +120,43 @@ internal object NativeOfflinePortableArchive {
             agreeCount = preferred.agreeCount ?: fallback.agreeCount,
             subpostCount = listOfNotNull(preferred.subpostCount, fallback.subpostCount).maxOrNull(),
         )
+    }
+
+    private fun List<NativeOfflineTrialExportBlock>.bodyText(): String = buildString {
+        for (block in this@bodyText) if (block is Text) append(block.value)
+    }
+
+    private fun String.previewStem(): String {
+        val trimmed = trimEnd()
+        return when {
+            trimmed.endsWith("...") -> trimmed.dropLast(3)
+            trimmed.endsWith('…') -> trimmed.trimEnd('…')
+            else -> trimmed
+        }.trimEnd()
+    }
+
+    private fun String.isStrictPrefixOf(other: String): Boolean = isNotEmpty() && length < other.length && other.startsWith(this)
+
+    /** Reading can hide a matching inline echo. Persisted repairs also require an independent full body. */
+    private fun List<NativeOfflineTrialExportBlock>.withoutPreviewEcho(
+        text: String, other: String, readingPreview: Boolean,
+    ): List<NativeOfflineTrialExportBlock> {
+        if (other.isEmpty() || text.length <= other.length) return this
+        val trimmed = text.trimEnd()
+        if (!trimmed.endsWith("...") && !trimmed.endsWith('…')) return this
+        val boundary = when {
+            readingPreview && text.endsWith(other) && other.previewStem().isStrictPrefixOf(text.dropLast(other.length).previewStem()) -> text.length - other.length
+            other.previewStem() == other.trimEnd() && text.startsWith(other) && text.substring(other.length).previewStem().isStrictPrefixOf(other) -> other.length
+            else -> return this
+        }
+        var offset = 0
+        for ((index, block) in withIndex()) {
+            if (block !is Text) continue
+            if (offset == boundary) return filterIndexed { i, part -> i < index || part !is Text }
+            offset += block.value.length
+            if (offset > boundary) break
+        }
+        return this
     }
 
     private fun mergeTextLinks(base: List<NativeOfflineTrialExportBlock>, donor: List<NativeOfflineTrialExportBlock>): List<NativeOfflineTrialExportBlock> {

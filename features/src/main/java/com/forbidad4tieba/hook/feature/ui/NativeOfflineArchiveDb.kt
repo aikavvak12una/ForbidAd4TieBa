@@ -1097,7 +1097,9 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
             EXISTS(SELECT 1 FROM subposts s WHERE s.generation_id = t.generation_id AND s.portable_json IS NOT NULL) AS has_portable_content,
             NOT EXISTS(SELECT 1 FROM posts p WHERE p.generation_id = t.generation_id) OR
             EXISTS(SELECT 1 FROM posts p WHERE p.generation_id = t.generation_id AND p.portable_json IS NULL) OR
-            EXISTS(SELECT 1 FROM subposts s WHERE s.generation_id = t.generation_id AND s.portable_json IS NULL) AS has_portable_gap
+            EXISTS(SELECT 1 FROM subposts s WHERE s.generation_id = t.generation_id AND
+                (s.portable_json IS NULL OR NOT EXISTS(SELECT 1 FROM posts p
+                    WHERE p.generation_id = s.generation_id AND p.post_id = s.parent_post_id))) AS has_portable_gap
         """
         private const val POST_ASC_ORDER = "CASE WHEN floor = 1 THEN 0 WHEN floor > 1 THEN 1 ELSE 2 END, " +
             "CASE WHEN floor > 0 THEN floor ELSE 2147483647 END, " +

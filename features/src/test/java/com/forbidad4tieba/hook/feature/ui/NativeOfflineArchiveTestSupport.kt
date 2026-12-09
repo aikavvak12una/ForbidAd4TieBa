@@ -309,10 +309,12 @@ abstract class NativeOfflineArchiveTestBase {
         override fun readPortableCoverage(generationId: Long): NativeOfflinePortableArchive.Coverage {
             val key = threadKeyFor(generationId)
             val rows = readPosts(key)
-            val projected = rows.map { it.portable } + subposts[this.key(key)].orEmpty().values.flatMap { children ->
+            val childrenByParent = subposts[this.key(key)].orEmpty()
+            val projected = rows.map { it.portable } + childrenByParent.values.flatMap { children ->
                 children.values.map { it.portable }
             }
-            return NativeOfflinePortableArchive.Coverage.fromPresence(projected.any { it != null }, rows.isEmpty() || projected.any { it == null })
+            val missingParent = childrenByParent.any { (id, children) -> children.isNotEmpty() && id !in posts[this.key(key)].orEmpty() }
+            return NativeOfflinePortableArchive.Coverage.fromPresence(projected.any { it != null }, rows.isEmpty() || missingParent || projected.any { it == null })
         }
 
         override fun readPortableContent(key: NativeOfflineArchiveDb.ThreadKey): NativeOfflinePortableArchive.Content? =
