@@ -48,8 +48,30 @@ class SettingsCompletenessTest {
     @Test fun allSwitchDeclarationsReachExactlyOneMenuIncludingNestedForms() {
         val rows = allMenuRows(unlocked = true)
         val declared = SettingsCatalog.preferences.filter { it.use == PreferenceUse.SWITCH }
+        val sharedDualMenuPreferences = setOf(
+            AdPreferences.FILTER_PB_SIMILAR_RECOMMEND,
+            ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS,
+        )
         assertEquals(declared.toSet(), rows.map { it.preference }.toSet())
-        assertEquals("Duplicated menu ownership", declared.size, rows.size)
+        val rowsByPreference = rows.groupBy { it.preference as Preference<*> }
+        for (preference in declared) {
+            val entries = rowsByPreference.getValue(preference)
+            if (preference in sharedDualMenuPreferences) {
+                assertEquals("Shared dual-menu switch must appear twice: ${preference.key}", 2, entries.size)
+                assertEquals(
+                    "Shared dual-menu switch must keep identical label: ${preference.key}",
+                    1,
+                    entries.map { it.label }.distinct().size,
+                )
+                assertEquals(
+                    "Shared dual-menu switch must provide distinct menu descriptions: ${preference.key}",
+                    2,
+                    entries.map { it.description }.distinct().size,
+                )
+            } else {
+                assertEquals("Duplicated menu ownership: ${preference.key}", 1, entries.size)
+            }
+        }
         rows.forEach { row ->
             assertTrue(row.label.isNotBlank())
             assertTrue(row.description.isNotBlank())

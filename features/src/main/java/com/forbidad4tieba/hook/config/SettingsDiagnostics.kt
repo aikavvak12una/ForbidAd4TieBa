@@ -77,6 +77,17 @@ object SettingsDiagnostics {
             childLine(PerformancePreferences.DISABLE_YY_BACKGROUND, settings.isYyBackgroundDisabled),
             childLine(PerformancePreferences.DISABLE_SWAN_PRELOAD, settings.isSwanPreloadDisabled),
             childLine(PerformancePreferences.DISABLE_AI_IMAGE_CREATION, settings.isAiImageCreationDisabled),
+            childLine(PerformancePreferences.OPTIMIZE_PB_SCROLL_POOL, settings.isPbScrollPoolOptimized),
+            "PerformanceFeature[${AdPreferences.KEY_FILTER_PB_SIMILAR_RECOMMEND}] " +
+                "config=${onOff(configured(AdPreferences.FILTER_PB_SIMILAR_RECOMMEND))} " +
+                "ad_master=${onOff(settings.isAdBlockEnabled)} " +
+                "perf_master=${onOff(settings.isPerformanceOptimizationEnabled)} " +
+                "active=${onOff(settings.isPbSimilarRecommendFilterEnabled)} " +
+                "scan=${scanState(AdPreferences.KEY_FILTER_PB_SIMILAR_RECOMMEND)}",
+            "PerformanceFeature[${ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS}] " +
+                "config=${onOff(configured(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS))} " +
+                "active=${onOff(settings.isPbFloorDecorationsDisabled)} " +
+                "scan=${scanState(ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS)}",
             "AdFeature[${AdPreferences.KEY_BLOCK_AD_CLOUD_DIALOGS}] " +
                 "root=${onOff(settings.areRestrictedFeaturesUnlocked)} " +
                 "master=${onOff(settings.isAdBlockEnabled)} master_config=${onOff(cloudDialogMasterConfigured)} " +

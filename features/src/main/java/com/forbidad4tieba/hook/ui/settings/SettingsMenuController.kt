@@ -3,6 +3,7 @@ package com.forbidad4tieba.hook.ui.settings
 import com.forbidad4tieba.hook.config.RemoteEnvironmentState
 import android.app.AlertDialog
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.forbidad4tieba.hook.DeferredHookScheduler
@@ -44,6 +46,7 @@ import com.forbidad4tieba.hook.ui.dialogThemeFor
 import com.forbidad4tieba.hook.ui.createAboutItem
 import com.forbidad4tieba.hook.ui.createDivider
 import com.forbidad4tieba.hook.ui.createSwitchRow
+import com.forbidad4tieba.hook.ui.findSwitchView
 import com.forbidad4tieba.hook.ui.setSettingsTitle
 import com.forbidad4tieba.hook.ui.settings.SettingsEffects.saveDetailedLog
 import com.forbidad4tieba.hook.ui.settings.SettingsEffects.saveSettingsAndRestart
@@ -126,6 +129,8 @@ internal object SettingsMenuController {
             )
 
             val runtimeSupportByKey = mutableMapOf<String, SettingsSwitchSupport>()
+            @Suppress("DEPRECATION")
+            val rootSwitchesByKey = mutableMapOf<String, Pair<Switch, Boolean>>()
             fun supportOf(item: SwitchItem): SettingsSwitchSupport {
                 return runtimeSupportByKey.getOrPut(item.prefKey) {
                     SettingsSwitchSupportResolver.resolve(
@@ -172,6 +177,11 @@ internal object SettingsMenuController {
                         actionContentDescription = item.actionContentDescription,
                         onActionClick = item.onActionClick,
                     )
+                    if (support.supported) {
+                        findSwitchView(rowView)?.let { switchView ->
+                            rootSwitchesByKey[item.prefKey] = switchView to item.defaultValue
+                        }
+                    }
                     root.addView(rowView)
                 }
             }
@@ -397,6 +407,18 @@ internal object SettingsMenuController {
 
             val dialog = builder.create()
             settingsDialog = dialog
+            val syncListener = SharedPreferences.OnSharedPreferenceChangeListener { shared, changedKey ->
+                if (changedKey == null) return@OnSharedPreferenceChangeListener
+                val (switchView, defaultValue) = rootSwitchesByKey[changedKey] ?: return@OnSharedPreferenceChangeListener
+                val expected = if (shared.contains(changedKey)) shared.getBoolean(changedKey, false) else defaultValue
+                if (switchView.isChecked != expected) {
+                    switchView.isChecked = expected
+                }
+            }
+            prefs.registerOnSharedPreferenceChangeListener(syncListener)
+            dialog.setOnDismissListener {
+                prefs.unregisterOnSharedPreferenceChangeListener(syncListener)
+            }
             dialog.showSettingsDialog(density)
         } catch (t: Throwable) {
             XposedCompat.log("[SettingsMenuHook] FAILED to show settings dialog: ${t.message}")

@@ -74,8 +74,16 @@ object StableTiebaHookPoints {
         "com.baidu.tieba.pb.pagebrowser.comment.ui.CommentRecyclerView"
     const val PB_COMMENT_FLOOR_VIEW_CLASS =
         "com.baidu.tieba.pb.pagebrowser.comment.floor.CommentFloorView"
+    const val PB_COMMENT_FLOOR_USER_VIEW_CLASS =
+        "com.baidu.tieba.pb.pagebrowser.comment.floor.user.CommentFloorUserView"
+    const val PB_COMMENT_FLOOR_CONTENT_VIEW_CLASS =
+        "com.baidu.tieba.pb.pagebrowser.comment.floor.content.CommentFloorContentView"
     const val PB_COMMENT_FLOOR_SUB_VIEW_CLASS =
         "com.baidu.tieba.pb.pagebrowser.comment.floor.sub.CommentFloorSubView"
+    const val PB_THREAD_SKIN_VIEW_CLASS = "com.baidu.tieba.pb.ThreadSkinView"
+    const val THEME_BUBBLE_DATA_CLASS = "com.baidu.tieba.tbadkcore.data.ThemeBubbleData"
+    const val TB_PAGE_CONTEXT_CLASS = "com.baidu.tbadk.TbPageContext"
+    const val TBCLIENT_SKIN_INFO_CLASS = "tbclient.SkinInfo"
     const val PB_REPLY_TITLE_VIEW_HOLDER_CLASS =
         "com.baidu.tieba.pb.pb.main.PbReplyTitleViewHolder"
     const val PB_FALLING_VIEW_CLASS = "com.baidu.tieba.pb.view.PbFallingView"
@@ -117,6 +125,8 @@ object StableTiebaHookPoints {
     const val CUSTOM_VIEW_PAGER_CLASS = "com.baidu.tbadk.widget.CustomViewPager"
     const val VIEW_PAGER_CLASS = "androidx.viewpager.widget.ViewPager"
     const val RECYCLER_VIEW_CLASS = "androidx.recyclerview.widget.RecyclerView"
+    const val RECYCLER_VIEW_POOL_CLASS = "$RECYCLER_VIEW_CLASS\$RecycledViewPool"
+    const val TB_LIST_TEXT_VIEW_CLASS = "com.baidu.tbadk.widget.TbListTextView"
     const val CONSTRAIN_IMAGE_GROUP_CLASS = "com.baidu.tbadk.widget.layout.ConstrainImageGroup"
     const val CONSTRAIN_IMAGE_LAYOUT_CLASS = "com.baidu.tbadk.widget.layout.ConstrainImageLayout"
     const val NESTED_SCROLLING_WEB_VIEW_CLASS =
@@ -176,6 +186,11 @@ object StableTiebaHookPoints {
     const val AUTO_DEGRADE_TAG_VIEW_CLASS = "com.baidu.tieba.feed.widget.AutoDegradeTagView"
     const val CARD_SOCIAL_BAR_VIEW_CLASS = "com.baidu.tieba.feed.component.CardSocialBarView"
     const val SOCIAL_BAR_WRAPPER_CLASS = "com.baidu.tieba.compact.SocialBarWrapper"
+    const val HEAD_IMAGE_VIEW_CLASS = "com.baidu.tbadk.core.view.HeadImageView"
+    const val HEAD_PENDANT_VIEW_CLASS = "com.baidu.tbadk.core.view.HeadPendantView"
+    const val HEAD_CUSTOM_IMAGE_VIEW_CLASS = "com.baidu.tbadk.core.view.HeadCustomImageView"
+    const val CORE_META_DATA_CLASS = "com.baidu.tbadk.core.data.MetaData"
+    const val DATA_META_DATA_CLASS = "com.baidu.tbadk.data.MetaData"
     const val HEAD_PENDANT_CLICKABLE_VIEW_CLASS =
         "com.baidu.tbadk.core.view.HeadPendantClickableView"
     const val CLICKABLE_HEADER_IMAGE_VIEW_CLASS =

@@ -31,6 +31,7 @@ object HookFeatureKey {
     const val BLOCK_AD_MINE_TAB_WEB = "block_ad_mine_tab_web"
     const val BLOCK_AD_HOME_SIDE_BAR_WEB = "block_ad_home_side_bar_web"
     const val BLOCK_AD_HOME_BOTTOM_EASTER_EGG = "block_ad_home_bottom_easter_egg"
+    const val FILTER_PB_SIMILAR_RECOMMEND = "filter_pb_similar_recommend"
     const val ENABLE_CUSTOM_POST_FILTER = "enable_custom_post_filter"
 
     const val SIMPLIFY_HOME_TOP_TABS = "simplify_home_tabs"
@@ -40,6 +41,7 @@ object HookFeatureKey {
     const val HIDE_RECOMMEND_SEARCH_BOX = "hide_recommend_search_box"
     const val HIDE_PB_BOTTOM_BANNER = "hide_pb_bottom_enter_bar"
     const val HIDE_PB_TOP_ENTER_BAR = "hide_pb_top_enter_bar"
+    const val DISABLE_PB_FLOOR_DECORATIONS = "disable_pb_floor_decorations"
     const val FILTER_ENTER_FORUM_WEB = "filter_enter_forum_web"
     const val OPEN_WEB_LINK_IN_SYSTEM_BROWSER = "open_web_link_in_system_browser"
     const val AUTO_LOAD_MORE = "enable_auto_load_more"
@@ -52,6 +54,7 @@ object HookFeatureKey {
     const val DISABLE_VIDEO_COMPONENTS = "disable_video_components"
     const val DISABLE_YY_BACKGROUND = "disable_yy_background"
     const val DISABLE_SWAN_PRELOAD = "disable_swan_preload"
+    const val OPTIMIZE_PB_SCROLL_POOL = "optimize_pb_scroll_pool"
     const val DISABLE_PB_GESTURE_FONT_SCALE = "disable_pb_gesture_font_scale"
     const val DISABLE_FORUM_NATIVE_TOP_SHIFT = "disable_forum_native_top_shift"
     const val FREE_COPY = "enable_free_copy"
@@ -87,6 +90,7 @@ object HookFeatureKey {
         BLOCK_AD_MINE_TAB_WEB,
         BLOCK_AD_HOME_SIDE_BAR_WEB,
         BLOCK_AD_HOME_BOTTOM_EASTER_EGG,
+        FILTER_PB_SIMILAR_RECOMMEND,
         ENABLE_CUSTOM_POST_FILTER,
         SIMPLIFY_HOME_TOP_TABS,
         FIXED_HOME_TOP_TABS,
@@ -95,6 +99,7 @@ object HookFeatureKey {
         HIDE_RECOMMEND_SEARCH_BOX,
         HIDE_PB_BOTTOM_BANNER,
         HIDE_PB_TOP_ENTER_BAR,
+        DISABLE_PB_FLOOR_DECORATIONS,
         FILTER_ENTER_FORUM_WEB,
         OPEN_WEB_LINK_IN_SYSTEM_BROWSER,
         AUTO_LOAD_MORE,
@@ -107,6 +112,7 @@ object HookFeatureKey {
         DISABLE_VIDEO_COMPONENTS,
         DISABLE_YY_BACKGROUND,
         DISABLE_SWAN_PRELOAD,
+        OPTIMIZE_PB_SCROLL_POOL,
         DISABLE_PB_GESTURE_FONT_SCALE,
         DISABLE_FORUM_NATIVE_TOP_SHIFT,
         FREE_COPY,

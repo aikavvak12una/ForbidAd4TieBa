@@ -7,11 +7,12 @@ internal data class SwitchItem(
     val preference: BooleanPreference,
     val actionIcon: String? = null,
     val actionContentDescription: String? = null,
+    val descriptionOverride: String? = null,
     val onActionClick: (() -> Unit)? = null,
 ) {
     private val presentation = requireNotNull(preference.presentation)
     val label: String get() = presentation.label
-    val description: String get() = presentation.description
+    val description: String get() = descriptionOverride ?: presentation.description
     val prefKey: String get() = preference.key
     val supported: Boolean get() = true
     val defaultValue: Boolean get() = preference.defaultValue

@@ -234,6 +234,11 @@ internal object EffectiveSettingsPolicy {
             isCommentShortcutEnabled = featureBoolean(CommentFilterPreferences.SHORTCUT) &&
                 capabilities.isAvailable(CommentFilterPreferences.KEY_ENABLE),
             isPbTopEnterBarHidden = featureBoolean(ExtensionPreferences.HIDE_PB_TOP_ENTER_BAR),
+            isPbSimilarRecommendFilterEnabled =
+                (adBlockEnabled || performanceOptimizationEnabled) &&
+                    featureBoolean(AdPreferences.FILTER_PB_SIMILAR_RECOMMEND),
+            isPbFloorDecorationsDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS),
+            isPbScrollPoolOptimized = performanceChildBoolean(PerformancePreferences.OPTIMIZE_PB_SCROLL_POOL),
         )
         return SettingsEvaluation(snapshot, normalizedBottomTabs)
     }

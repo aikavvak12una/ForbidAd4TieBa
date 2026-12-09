@@ -24,6 +24,8 @@ object AdPreferences {
 
     const val KEY_BLOCK_AD_HOME_BOTTOM_EASTER_EGG = "block_ad_home_bottom_easter_egg"
 
+    const val KEY_FILTER_PB_SIMILAR_RECOMMEND = "filter_pb_similar_recommend"
+
     const val KEY_BLOCK_AD_CLOUD_DIALOGS = "block_ad_cloud_dialogs"
 
     internal val BLOCK_AD = BooleanPreference(
@@ -66,6 +68,10 @@ object AdPreferences {
         KEY_BLOCK_AD_HOME_BOTTOM_EASTER_EGG, true, PreferenceUse.SWITCH, HookFeatureKey.BLOCK_AD_HOME_BOTTOM_EASTER_EGG,
         SwitchPresentation(UiText.Settings.BLOCK_AD_HOME_BOTTOM_EASTER_EGG_LABEL, UiText.Settings.BLOCK_AD_HOME_BOTTOM_EASTER_EGG_DESC),
     )
+    internal val FILTER_PB_SIMILAR_RECOMMEND = BooleanPreference(
+        KEY_FILTER_PB_SIMILAR_RECOMMEND, false, PreferenceUse.SWITCH, HookFeatureKey.FILTER_PB_SIMILAR_RECOMMEND,
+        SwitchPresentation(UiText.Settings.FILTER_PB_SIMILAR_RECOMMEND_LABEL, UiText.Settings.FILTER_PB_SIMILAR_RECOMMEND_AD_DESC),
+    )
     internal val BLOCK_AD_CLOUD_DIALOGS = BooleanPreference(
         KEY_BLOCK_AD_CLOUD_DIALOGS, false, PreferenceUse.SWITCH, HookFeatureKey.BLOCK_AD_CLOUD_DIALOGS,
         SwitchPresentation(UiText.Settings.BLOCK_AD_CLOUD_DIALOGS_LABEL, UiText.Settings.BLOCK_AD_CLOUD_DIALOGS_DESC),
@@ -83,6 +89,7 @@ object AdPreferences {
         BLOCK_AD_MINE_TAB_WEB,
         BLOCK_AD_HOME_SIDE_BAR_WEB,
         BLOCK_AD_HOME_BOTTOM_EASTER_EGG,
+        FILTER_PB_SIMILAR_RECOMMEND,
     )
 
 }

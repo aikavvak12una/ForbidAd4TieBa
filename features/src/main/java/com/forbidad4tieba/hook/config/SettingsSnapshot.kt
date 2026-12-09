@@ -88,6 +88,9 @@ data class SettingsSnapshot(
     val isPbTopEnterBarHidden: Boolean,
     val lzlStyle: LzlStyle?,
     val isDefaultLzlEarliestEnabled: Boolean,
+    val isPbSimilarRecommendFilterEnabled: Boolean,
+    val isPbFloorDecorationsDisabled: Boolean,
+    val isPbScrollPoolOptimized: Boolean,
 ) {
     companion object {
         /** Pre-initialization state; evaluated snapshots must supply every field explicitly. */
@@ -179,6 +182,9 @@ data class SettingsSnapshot(
             isPbTopEnterBarHidden = false,
             lzlStyle = null,
             isDefaultLzlEarliestEnabled = false,
+            isPbSimilarRecommendFilterEnabled = false,
+            isPbFloorDecorationsDisabled = false,
+            isPbScrollPoolOptimized = false,
         )
     }
 

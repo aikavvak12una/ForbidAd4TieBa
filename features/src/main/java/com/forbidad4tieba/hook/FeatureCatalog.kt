@@ -14,6 +14,7 @@ import com.forbidad4tieba.hook.feature.ad.PbAdRequestBlockFeature
 import com.forbidad4tieba.hook.feature.ad.PbEarlyAdBlockFeature
 import com.forbidad4tieba.hook.feature.ad.PbFallingAdFeature
 import com.forbidad4tieba.hook.feature.ad.PbFirstFloorRecommendBlockFeature
+import com.forbidad4tieba.hook.feature.ad.PbSimilarRecommendFeature
 import com.forbidad4tieba.hook.feature.ad.PostAdFeature
 import com.forbidad4tieba.hook.feature.ad.SearchBoxTextAdFeature
 import com.forbidad4tieba.hook.feature.ad.StrategyAdStaticFeature
@@ -24,6 +25,7 @@ import com.forbidad4tieba.hook.feature.diagnostic.ReplyVisibilityProbeFeature
 import com.forbidad4tieba.hook.feature.diagnostic.TiebaHostLogFeature
 import com.forbidad4tieba.hook.feature.im.PrivateReadReceiptBlockFeature
 import com.forbidad4tieba.hook.feature.ad.PostPageAdAbFeature
+import com.forbidad4tieba.hook.feature.perf.PbScrollPoolFeature
 import com.forbidad4tieba.hook.feature.perf.PerformanceFeature
 import com.forbidad4tieba.hook.feature.perf.VideoComponentsFeature
 import com.forbidad4tieba.hook.feature.privacy.CrashReportBlockFeature
@@ -62,6 +64,7 @@ import com.forbidad4tieba.hook.feature.ui.NotificationGuideBlockFeature
 import com.forbidad4tieba.hook.feature.ui.PbBottomEnterBarHotTopicGuideFeature
 import com.forbidad4tieba.hook.feature.ui.PbBottomEnterBarStableFeature
 import com.forbidad4tieba.hook.feature.ui.PbTopEnterBarBlockFeature
+import com.forbidad4tieba.hook.feature.ui.PbFloorDecorationsFeature
 import com.forbidad4tieba.hook.feature.ui.PbCommentAutoLoadFeature
 import com.forbidad4tieba.hook.feature.ui.PbDisableGestureFontScaleFeature
 import com.forbidad4tieba.hook.feature.ui.PbLikeAutoReplyFeature
@@ -125,6 +128,8 @@ internal object FeatureCatalog {
         PbBottomEnterBarStableFeature,
         PbBottomEnterBarHotTopicGuideFeature,
         PbTopEnterBarBlockFeature,
+        PbFloorDecorationsFeature,
+        PbScrollPoolFeature,
         FeedAdFeature,
         BannerAdFeature,
         PostAdFeature,
@@ -133,6 +138,7 @@ internal object FeatureCatalog {
         HomeBottomEasterEggAdFeature,
         PbEarlyAdBlockFeature,
         PbFirstFloorRecommendBlockFeature,
+        PbSimilarRecommendFeature,
         PbAdRequestBlockFeature,
         PbFallingAdFeature,
         HomeTabFeature,

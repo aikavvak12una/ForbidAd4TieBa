@@ -61,6 +61,7 @@ internal object SettingsMenuGroupBuilder {
         SwitchItem(AdPreferences.BLOCK_AD_MINE_TAB_WEB),
         SwitchItem(AdPreferences.BLOCK_AD_HOME_SIDE_BAR_WEB),
         SwitchItem(AdPreferences.BLOCK_AD_HOME_BOTTOM_EASTER_EGG),
+        SwitchItem(AdPreferences.FILTER_PB_SIMILAR_RECOMMEND),
         SwitchItem(ExtensionPreferences.FILTER_ENTER_FORUM_WEB),
     )
 
@@ -250,6 +251,15 @@ internal object SettingsMenuGroupBuilder {
                 SwitchItem(PerformancePreferences.DISABLE_YY_BACKGROUND),
                 SwitchItem(PerformancePreferences.DISABLE_SWAN_PRELOAD),
                 SwitchItem(PerformancePreferences.DISABLE_AI_IMAGE_CREATION),
+                SwitchItem(PerformancePreferences.OPTIMIZE_PB_SCROLL_POOL),
+                SwitchItem(
+                    AdPreferences.FILTER_PB_SIMILAR_RECOMMEND,
+                    descriptionOverride = UiText.Settings.FILTER_PB_SIMILAR_RECOMMEND_PERF_DESC,
+                ),
+                SwitchItem(
+                    ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS,
+                    descriptionOverride = UiText.Settings.DISABLE_PB_FLOOR_DECORATIONS_PERF_DESC,
+                ),
             ),
         ),
     )
@@ -265,6 +275,7 @@ internal object SettingsMenuGroupBuilder {
         *SimpleToggle.entries.filter { it.group == SimpleToggle.Group.UI_OPTIMIZE }.map(::SwitchItem).toTypedArray(),
         SwitchItem(ExtensionPreferences.HIDE_INPUT_MEME_BAR),
         SwitchItem(ExtensionPreferences.HIDE_PB_TOP_ENTER_BAR),
+        SwitchItem(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS),
     )
 
     private fun tabCustomizationItems(actions: SettingsMenuGroupActions): List<SwitchItem> = listOf(

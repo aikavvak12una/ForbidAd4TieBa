@@ -13,6 +13,7 @@ object PerformancePreferences {
     const val KEY_DISABLE_YY_BACKGROUND = "disable_yy_background"
     const val KEY_DISABLE_SWAN_PRELOAD = "disable_swan_preload"
     const val KEY_DISABLE_AI_IMAGE_CREATION = "disable_ai_image_creation"
+    const val KEY_OPTIMIZE_PB_SCROLL_POOL = "optimize_pb_scroll_pool"
 
     internal val ENABLE_PERFORMANCE_OPTIMIZATION = BooleanPreference(
         KEY_ENABLE_PERFORMANCE_OPTIMIZATION, false, PreferenceUse.SWITCH, null,
@@ -42,6 +43,10 @@ object PerformancePreferences {
     internal val DISABLE_AI_IMAGE_CREATION = BooleanPreference(
         KEY_DISABLE_AI_IMAGE_CREATION, false, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_AI_IMAGE_CREATION,
         SwitchPresentation(UiText.Settings.DISABLE_AI_IMAGE_CREATION_LABEL, UiText.Settings.DISABLE_AI_IMAGE_CREATION_DESC),
+    )
+    internal val OPTIMIZE_PB_SCROLL_POOL = BooleanPreference(
+        KEY_OPTIMIZE_PB_SCROLL_POOL, true, PreferenceUse.SWITCH, HookFeatureKey.OPTIMIZE_PB_SCROLL_POOL,
+        SwitchPresentation(UiText.Settings.OPTIMIZE_PB_SCROLL_POOL_LABEL, UiText.Settings.OPTIMIZE_PB_SCROLL_POOL_DESC),
     )
 
     private val retiredKeys = listOf(
@@ -75,5 +80,6 @@ object PerformancePreferences {
         DISABLE_YY_BACKGROUND,
         DISABLE_SWAN_PRELOAD,
         DISABLE_AI_IMAGE_CREATION,
+        OPTIMIZE_PB_SCROLL_POOL,
     )
 }

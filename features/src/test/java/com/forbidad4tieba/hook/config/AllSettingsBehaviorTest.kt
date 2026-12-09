@@ -30,6 +30,95 @@ class AllSettingsBehaviorTest {
         assertFalse(enabled(p, locked = true))
     }
 
+    @Test fun pbSimilarRecommendActivatesUnderEitherAdBlockOrPerformanceMaster() {
+        fun enabled(
+            values: Map<String, Any?>,
+            available: Boolean = true,
+            locked: Boolean = false,
+        ): Boolean = EffectiveSettingsPolicy.derive(
+            UserSettings(values),
+            HostCapabilities(
+                mapOf(
+                    HookFeatureKey.BLOCK_AD to ConfigManager.ScanFeatureAvailabilityState.AVAILABLE,
+                    HookFeatureKey.FILTER_PB_SIMILAR_RECOMMEND to if (available) {
+                        ConfigManager.ScanFeatureAvailabilityState.AVAILABLE
+                    } else {
+                        ConfigManager.ScanFeatureAvailabilityState.DISABLED
+                    },
+                ),
+            ),
+            RemoteSettingsPolicy(locked),
+        ).snapshot.isPbSimilarRecommendFilterEnabled
+
+        val base = mapOf<String, Any?>(
+            AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+            AdPreferences.KEY_FILTER_PB_SIMILAR_RECOMMEND to true,
+        )
+        assertFalse(enabled(emptyMap()))
+        assertFalse(enabled(base))
+        assertTrue(enabled(base + (AdPreferences.KEY_BLOCK_AD to true)))
+        assertTrue(enabled(base + (PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to true)))
+        assertFalse(enabled(base + (AdPreferences.KEY_BLOCK_AD to true) + (AdPreferences.KEY_FILTER_PB_SIMILAR_RECOMMEND to false)))
+        assertFalse(enabled(base + (PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to true), available = false))
+        assertFalse(enabled(base + (AdPreferences.KEY_BLOCK_AD to true), locked = true))
+        assertFalse(enabled(base + (AdPreferences.KEY_BLOCK_AD to true) + (AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to false)))
+    }
+
+    @Test fun pbFloorDecorationsWorksIndependentlyFromUiOptimizeAndRespectsCapability() {
+        fun enabled(values: Map<String, Any?>, available: Boolean = true, locked: Boolean = false): Boolean =
+            EffectiveSettingsPolicy.derive(
+                UserSettings(values),
+                HostCapabilities(
+                    mapOf(
+                        HookFeatureKey.DISABLE_PB_FLOOR_DECORATIONS to if (available) {
+                            ConfigManager.ScanFeatureAvailabilityState.AVAILABLE
+                        } else {
+                            ConfigManager.ScanFeatureAvailabilityState.DISABLED
+                        },
+                    ),
+                ),
+                RemoteSettingsPolicy(locked),
+            ).snapshot.isPbFloorDecorationsDisabled
+
+        val enabledChoice = mapOf<String, Any?>(
+            ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS to true,
+        )
+        assertFalse(enabled(emptyMap()))
+        assertTrue(enabled(enabledChoice))
+        assertTrue(enabled(enabledChoice, locked = true))
+        assertFalse(enabled(enabledChoice, available = false))
+        assertFalse(enabled(mapOf(ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS to false)))
+    }
+
+    @Test fun pbScrollPoolOptimizationRequiresPerformanceMasterUnlockAndCapability() {
+        fun enabled(values: Map<String, Any?>, available: Boolean = true, locked: Boolean = false): Boolean =
+            EffectiveSettingsPolicy.derive(
+                UserSettings(values),
+                HostCapabilities(
+                    mapOf(
+                        HookFeatureKey.OPTIMIZE_PB_SCROLL_POOL to if (available) {
+                            ConfigManager.ScanFeatureAvailabilityState.AVAILABLE
+                        } else {
+                            ConfigManager.ScanFeatureAvailabilityState.DISABLED
+                        },
+                    ),
+                ),
+                RemoteSettingsPolicy(locked),
+            ).snapshot.isPbScrollPoolOptimized
+
+        val masterOn = mapOf<String, Any?>(
+            PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to true,
+            AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+        )
+        assertTrue(enabled(masterOn))
+        assertTrue(enabled(masterOn + (PerformancePreferences.KEY_OPTIMIZE_PB_SCROLL_POOL to true)))
+        assertFalse(enabled(masterOn + (PerformancePreferences.KEY_OPTIMIZE_PB_SCROLL_POOL to false)))
+        assertFalse(enabled(masterOn + (PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to false)))
+        assertFalse(enabled(masterOn + (AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to false)))
+        assertFalse(enabled(masterOn, available = false))
+        assertFalse(enabled(masterOn, locked = true))
+    }
+
     @Test fun allSettingsPreserveTheAcceptedBehaviorMatrix() {
         val keys = listOf(
             "auto_hide_home_tab",
@@ -183,6 +272,7 @@ class AllSettingsBehaviorTest {
                     result.snapshot.isPerformanceOptimizationEnabled && scanAvailable
                 assertEquals("YY default: $name/$state/$locked", backgroundDefaultsEnabled, result.snapshot.isYyBackgroundDisabled)
                 assertEquals("Swan default: $name/$state/$locked", backgroundDefaultsEnabled, result.snapshot.isSwanPreloadDisabled)
+                assertEquals("PB scroll pool default: $name/$state/$locked", backgroundDefaultsEnabled, result.snapshot.isPbScrollPoolOptimized)
                 assertFalse("New AI image control defaults off", result.snapshot.isAiImageCreationDisabled)
 
                 val retiredBeforeDefaultNotify =
