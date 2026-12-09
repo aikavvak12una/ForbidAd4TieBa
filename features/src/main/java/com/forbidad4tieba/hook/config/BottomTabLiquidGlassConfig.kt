@@ -12,6 +12,7 @@ data class BottomTabLiquidGlassConfig(
     val liquidGlassEnabled: Boolean = true,
     val blurPercent: Int = 20,
     val replyWidthAdjustment: Int = 0,
+    val surfaceAlphaPercent: Int = DEFAULT_SURFACE_ALPHA_PERCENT,
 ) {
     val needsBackdrop: Boolean get() = liquidGlassEnabled || (blurEnabled && blurPercent > 0)
 
@@ -19,6 +20,8 @@ data class BottomTabLiquidGlassConfig(
         const val MIN_ADJUSTMENT = -100
         const val MAX_ADJUSTMENT = 100
         const val MAX_BLUR_PERCENT = 100
+        const val MAX_SURFACE_ALPHA_PERCENT = 100
+        const val DEFAULT_SURFACE_ALPHA_PERCENT = 20
         val DEFAULT = BottomTabLiquidGlassConfig()
     }
 
@@ -28,6 +31,7 @@ data class BottomTabLiquidGlassConfig(
         heightAdjustment = heightAdjustment.coerceIn(MIN_ADJUSTMENT, MAX_ADJUSTMENT),
         positionAdjustment = positionAdjustment.coerceIn(MIN_ADJUSTMENT, MAX_ADJUSTMENT),
         blurPercent = blurPercent.coerceIn(0, MAX_BLUR_PERCENT),
+        surfaceAlphaPercent = surfaceAlphaPercent.coerceIn(0, MAX_SURFACE_ALPHA_PERCENT),
     )
 }
 
@@ -40,6 +44,7 @@ internal object BottomTabLiquidGlassPreferences {
     const val POSITION_ADJUSTMENT = "floating_bottom_bar_position_adjustment"
     const val BLUR = "bottom_tab_liquid_glass_blur"
     const val BLUR_PERCENT = "bottom_tab_liquid_glass_blur_percent"
+    const val SURFACE_ALPHA_PERCENT = "floating_bottom_bar_surface_alpha_percent"
     const val FLOATING = "bottom_tab_liquid_glass_floating"
     const val LIQUID_GLASS = "bottom_tab_liquid_glass_effect"
     const val POST_REPLY_BAR = "bottom_tab_liquid_glass_post_reply_bar"
@@ -53,6 +58,7 @@ internal object BottomTabLiquidGlassPreferences {
     val HEIGHT_ADJUSTMENT_SETTING = IntPreference(HEIGHT_ADJUSTMENT, BottomTabLiquidGlassConfig.DEFAULT.heightAdjustment, PreferenceUse.FORM)
     val POSITION_ADJUSTMENT_SETTING = IntPreference(POSITION_ADJUSTMENT, BottomTabLiquidGlassConfig.DEFAULT.positionAdjustment, PreferenceUse.FORM)
     val BLUR_PERCENT_SETTING = IntPreference(BLUR_PERCENT, BottomTabLiquidGlassConfig.DEFAULT.blurPercent, PreferenceUse.FORM)
+    val SURFACE_ALPHA_PERCENT_SETTING = IntPreference(SURFACE_ALPHA_PERCENT, BottomTabLiquidGlassConfig.DEFAULT.surfaceAlphaPercent, PreferenceUse.FORM)
     val BLUR_SETTING = BooleanPreference(
         BLUR, BottomTabLiquidGlassConfig.DEFAULT.blurEnabled, PreferenceUse.FORM, null,
         SwitchPresentation(UiText.Settings.BOTTOM_TAB_LIQUID_GLASS_BLUR, UiText.Settings.BOTTOM_TAB_LIQUID_GLASS_BLUR_DESC),
@@ -71,6 +77,7 @@ internal object BottomTabLiquidGlassPreferences {
         ENABLED_SETTING, HOME_WIDTH_ADJUSTMENT_SETTING, REPLY_WIDTH_ADJUSTMENT_SETTING,
         HEIGHT_ADJUSTMENT_SETTING, POSITION_ADJUSTMENT_SETTING,
         BLUR_SETTING, BLUR_PERCENT_SETTING,
+        SURFACE_ALPHA_PERCENT_SETTING,
         FLOATING_SETTING, LIQUID_GLASS_SETTING, POST_REPLY_BAR_SETTING,
     )
 
@@ -112,6 +119,7 @@ internal object BottomTabLiquidGlassPreferences {
             blurPercent = BLUR_PERCENT_SETTING.read(prefs),
             replyWidthAdjustment = if (prefs.contains(REPLY_WIDTH_ADJUSTMENT))
                 REPLY_WIDTH_ADJUSTMENT_SETTING.read(prefs) else homeWidth,
+            surfaceAlphaPercent = SURFACE_ALPHA_PERCENT_SETTING.read(prefs),
         ).normalized()
     }
 
@@ -126,6 +134,7 @@ internal object BottomTabLiquidGlassPreferences {
             .putBoolean(BLUR, value.blurEnabled)
             .putBoolean(LIQUID_GLASS, value.liquidGlassEnabled)
             .putInt(BLUR_PERCENT, value.blurPercent)
+            .putInt(SURFACE_ALPHA_PERCENT, value.surfaceAlphaPercent)
             .apply()
     }
 }

@@ -54,6 +54,13 @@ internal object BottomTabLiquidGlassDialog {
                 onValueCommitted = { save(savedConfig.copy(blurPercent = it)) },
                 format = UiText.Settings::liquidGlassPercent,
             )
+            val surfaceAlpha = slider(
+                root, UiText.Settings.FLOATING_BAR_SURFACE_ALPHA,
+                UiText.Settings.FLOATING_BAR_SURFACE_ALPHA_DESC,
+                0, BottomTabLiquidGlassConfig.MAX_SURFACE_ALPHA_PERCENT, initial.surfaceAlphaPercent,
+                onValueCommitted = { save(savedConfig.copy(surfaceAlphaPercent = it)) },
+                format = UiText.Settings::liquidGlassPercent,
+            )
             val homeWidth = slider(
                 root, UiText.Settings.FLOATING_HOME_BAR_WIDTH,
                 UiText.Settings.FLOATING_BAR_WIDTH_DESC,
@@ -90,8 +97,11 @@ internal object BottomTabLiquidGlassDialog {
             fun updateAvailability() {
                 blur.isEnabled = !liquidGlass.isChecked
                 (blur.parent as? android.view.View)?.alpha = if (blur.isEnabled) 1f else 0.5f
-                blurAmount.isEnabled = blur.isChecked || liquidGlass.isChecked
-                (blurAmount.parent as? android.view.View)?.alpha = if (blurAmount.isEnabled) 1f else 0.5f
+                val translucent = blur.isChecked || liquidGlass.isChecked
+                for (control in listOf(blurAmount, surfaceAlpha)) {
+                    control.isEnabled = translucent
+                    (control.parent as? android.view.View)?.alpha = if (translucent) 1f else 0.5f
+                }
             }
             blur.setOnCheckedChangeListener { _, checked ->
                 updateAvailability()
@@ -117,6 +127,7 @@ internal object BottomTabLiquidGlassDialog {
                         blur.isChecked = defaults.blurEnabled
                         liquidGlass.isChecked = defaults.liquidGlassEnabled
                         blurAmount.progress = defaults.blurPercent
+                        surfaceAlpha.progress = defaults.surfaceAlphaPercent
                         homeWidth.progress = defaults.homeWidthAdjustment - BottomTabLiquidGlassConfig.MIN_ADJUSTMENT
                         replyWidth.progress = defaults.replyWidthAdjustment - BottomTabLiquidGlassConfig.MIN_ADJUSTMENT
                         height.progress = defaults.heightAdjustment - BottomTabLiquidGlassConfig.MIN_ADJUSTMENT

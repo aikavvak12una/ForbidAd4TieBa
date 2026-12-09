@@ -293,6 +293,8 @@ object UiText {
         const val BOTTOM_TAB_LIQUID_GLASS_EFFECT_DESC = "启用玻璃折射，Tab 支持液滴按压与拖拽"
         const val BOTTOM_TAB_LIQUID_GLASS_BLUR_AMOUNT = "模糊强度"
         const val BOTTOM_TAB_LIQUID_GLASS_BLUR_AMOUNT_DESC = "调节底栏的背景模糊"
+        const val FLOATING_BAR_SURFACE_ALPHA = "叠色透明度"
+        const val FLOATING_BAR_SURFACE_ALPHA_DESC = "左侧更透明、右侧更不透明"
         const val FLOATING_HOME_BAR_WIDTH = "首页底栏宽度"
         const val FLOATING_REPLY_BAR_WIDTH = "帖子回复底栏宽度"
         const val FLOATING_BAR_WIDTH_DESC = "左侧缩窄、右侧加宽"

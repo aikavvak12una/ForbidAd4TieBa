@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Rect
 import android.os.Build
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -26,6 +27,7 @@ import com.forbidad4tieba.hook.feature.ui.SystemBarCompatHook
 import com.forbidad4tieba.hook.feature.ui.HomeBottomBarOwnership
 import com.forbidad4tieba.hook.symbol.contract.BottomTabArtworkContract
 import com.forbidad4tieba.hook.symbol.contract.HomeTabContentContract
+import java.lang.ref.WeakReference
 import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
@@ -75,10 +77,13 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
 
     /** Depth budget when looking for the scrolling container to un-clip inside a page. */
     private const val SCROLL_CONTAINER_SEARCH_DEPTH = 6
+    private const val SIGNATURE_POLL_INTERVAL_MS = 250L
+
+    private enum class HugStatus { FAILED, UNCHANGED, UPDATED }
 
     private val installed = AtomicBoolean(false)
     private val states = Collections.synchronizedMap(WeakHashMap<View, GlassState>())
-    private val registeredHosts = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
+    private val registeredHosts = Collections.synchronizedMap(WeakHashMap<View, HostCallbacks>())
     private val unclippedContainers = Collections.synchronizedMap(WeakHashMap<View, Boolean>())
     private val applyErrorLogged = AtomicBoolean(false)
     private val skinErrorLogged = AtomicBoolean(false)
@@ -139,6 +144,8 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         var hugChildCount = -1
         var hugRowWidth = -1
         var hugSignature = Long.MIN_VALUE
+        var lastSignatureCheckMs = 0L
+        var widgetSignatureDirty = true
         /** False while a host relayout is still applying the fixed column widths. */
         var geometryReady = false
         var rowTranslationY = 0f
@@ -335,31 +342,68 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         RuntimeHooks.builder(mod, method, "BottomTabLiquidGlassRuntime", "hookIntMethod:method").intercept { chain ->
             val result = chain.proceed()
             val host = chain.thisObject as? ViewGroup
-            if (host != null) {
-                host.post { refresh(host) }
-            }
+            if (host != null) registeredHosts[host]?.schedule()
             result
         }
         return 1
     }
 
     private fun registerHost(host: ViewGroup) {
-        if (registeredHosts.put(host, true) != null) return
-        host.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-            override fun onViewAttachedToWindow(v: View) {
-                v.post { apply(v as? ViewGroup ?: return@post) }
-            }
+        if (registeredHosts.containsKey(host)) return
+        val callbacks = HostCallbacks(host)
+        registeredHosts[host] = callbacks
+        host.addOnAttachStateChangeListener(callbacks)
+        callbacks.schedule()
+    }
 
-            override fun onViewDetachedFromWindow(v: View) {
-                detach(v)
-            }
-        })
-        if (host.isAttachedToWindow) {
-            host.post { apply(host) }
+    /** One pending refresh per host; the registry must not keep its weak key alive. */
+    private class HostCallbacks(host: ViewGroup) : Runnable, View.OnAttachStateChangeListener,
+        ViewTreeObserver.OnGlobalLayoutListener {
+        private val host = WeakReference(host)
+        private var queued = false
+        private var waitingForLayout = false
+
+        fun schedule() {
+            val view = host.get() ?: return
+            if (!view.isAttachedToWindow || queued) return
+            queued = view.post(this)
+        }
+
+        override fun run() {
+            queued = false
+            host.get()?.let { refresh(it) }
+        }
+
+        fun awaitLayout() {
+            val view = host.get() ?: return
+            if (!view.isAttachedToWindow || waitingForLayout) return
+            view.viewTreeObserver.addOnGlobalLayoutListener(this)
+            waitingForLayout = true
+        }
+
+        private fun stopWaiting(view: View) {
+            if (!waitingForLayout) return
+            if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnGlobalLayoutListener(this)
+            waitingForLayout = false
+        }
+
+        override fun onGlobalLayout() {
+            host.get()?.let { stopWaiting(it) }
+            schedule()
+        }
+
+        override fun onViewAttachedToWindow(view: View) = schedule()
+
+        override fun onViewDetachedFromWindow(view: View) {
+            view.removeCallbacks(this)
+            queued = false
+            stopWaiting(view)
+            detach(view)
         }
     }
 
     private fun refresh(host: ViewGroup) {
+        if (!host.isAttachedToWindow) return
         val state = states[host]
         if (state == null) {
             apply(host)
@@ -371,6 +415,7 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         state.hugChildCount = -1
         state.hugRowWidth = -1
         state.hugSignature = Long.MIN_VALUE
+        state.widgetSignatureDirty = true
         state.geometryReady = false
         if (!prepareRendering(state)) return
         ensurePanelOrder(state)
@@ -399,9 +444,22 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         if (panelIndex < 0) return
         val ordered = (wrapperIndex < 0 || panelIndex < wrapperIndex) &&
             (pagerIndex < 0 || panelIndex > pagerIndex)
-        // A re-added pager must not cover the selection or the glass touch surface either.
-        state.droplet?.bringToFront()
-        state.touchOverlay?.bringToFront()
+        // A re-added pager must not cover the selection or the glass touch surface either,
+        // but avoid unconditional bringToFront() which requests a full host layout pass.
+        val droplet = state.droplet?.takeIf { it.parent === host }
+        val overlay = state.touchOverlay?.takeIf { it.parent === host }
+        val childCount = host.childCount
+        val overlaysOrdered = when {
+            droplet != null && overlay != null ->
+                host.indexOfChild(droplet) == childCount - 2 && host.indexOfChild(overlay) == childCount - 1
+            overlay != null -> host.indexOfChild(overlay) == childCount - 1
+            droplet != null -> host.indexOfChild(droplet) == childCount - 1
+            else -> true
+        }
+        if (!overlaysOrdered) {
+            droplet?.bringToFront()
+            overlay?.bringToFront()
+        }
         if (ordered) return
         host.removeView(state.panel)
         val target = when {
@@ -413,7 +471,7 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
     }
 
     private fun apply(host: ViewGroup) {
-        if (!ConfigManager.snapshot().isFloatingBottomBarEnabled) return
+        if (!host.isAttachedToWindow || !ConfigManager.snapshot().isFloatingBottomBarEnabled) return
         val api = hostApi ?: return
         if (states.containsKey(host)) {
             refresh(host)
@@ -443,9 +501,7 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
                 return
             }
             if (host.height <= 0 || wrapper.height <= 0 || widget.height <= 0) {
-                // Not laid out yet; the attach listener re-posts and the layout listener below
-                // takes over once the first pass lands.
-                host.post { apply(host) }
+                registeredHosts[host]?.awaitLayout()
                 return
             }
             // Only the bottom-bar layout modes are supported. When the host puts the tab row at the
@@ -473,8 +529,9 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
             // The first hug pass changes the host's child LayoutParams. Keep both overlays out of
             // the draw list until the following layout has committed those widths.
             panel.visibility = View.INVISIBLE
-            host.addView(panel, index, RelativeLayout.LayoutParams(0, 0))
+            // Own each view before addView can publish it to host callbacks or throw.
             states[host] = state
+            host.addView(panel, index, RelativeLayout.LayoutParams(0, 0))
             // Activity lifecycle callbacks run before Tieba finishes rewriting its decor flags.
             // Re-assert edge-to-edge only after this host is really owned by the glass feature, just
             // as the auto-hide path does when it resolves the bottom bar for a scroll target.
@@ -488,9 +545,9 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
             val droplet = DropletPanel(host.context, panel, widget, density, isNightSkin(), config)
             if (droplet.isSupported) {
                 droplet.visibility = View.INVISIBLE
+                state.droplet = droplet
                 host.addView(droplet, RelativeLayout.LayoutParams(0, 0))
                 val controller = DropletController(droplet, widget, panel, config)
-                state.droplet = droplet
                 state.controller = controller
             } else {
                 XposedCompat.log("$TAG droplet unavailable: lens pipeline unsupported")
@@ -516,6 +573,7 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
                     "pager=${pager.javaClass.name}",
             )
         } catch (t: Throwable) {
+            detach(host)
             logApplyError("apply FAILED: ${t.message}")
             XposedCompat.log(t)
         }
@@ -537,9 +595,14 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         state.preDrawListener = null
         // Drop the panel too: a re-attach goes back through apply(), and leaving the old one in
         // place would stack a second panel on top of it.
-        (state.panel.parent as? ViewGroup)?.removeView(state.panel)
-        state.droplet?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        state.touchOverlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        for (view in listOfNotNull(state.panel, state.droplet, state.touchOverlay)) {
+            try {
+                (view.parent as? ViewGroup)?.removeView(view)
+            } catch (failure: Throwable) {
+                // A host hierarchy callback may throw after removal; finish the other owners.
+                logApplyError("decoration removal failed: ${failure.message}")
+            }
+        }
         state.touchOverlay = null
         state.droplet = null
         state.controller = null
@@ -550,11 +613,12 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         if (!observer.isAlive) return
 
         val scroll = if (state.config.needsBackdrop) ViewTreeObserver.OnScrollChangedListener {
-            if (state.floating && !state.panel.isCapturing) markDirty(state)
+            if (state.floating && !state.panel.isCapturing) markDirty(state, scrolling = true)
         } else null
         val layout = ViewTreeObserver.OnGlobalLayoutListener {
             if (state.panel.isCapturing || !prepareRendering(state)) return@OnGlobalLayoutListener
             if (state.floating) relaxScrollContainerClipping(state)
+            state.widgetSignatureDirty = true
             // Unrelated layout passes must not recapture a stationary page backdrop.
             if (positionPanel(state)) markDirty(state)
         }
@@ -562,13 +626,26 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
             val panel = state.panel
             if (panel.isAttachedToWindow) {
                 if (!prepareRendering(state)) return@OnPreDrawListener true
-                // A hug requests a layout, but a few host transitions can coalesce that pass. The
-                // pre-draw retry is cheap (the target width is cached) and prevents one stale
-                // full-width frame from leaking through if the global-layout callback was skipped.
+                // A hug requests a layout, but a few host transitions can coalesce that pass.
+                // Avoid walking the full tab subtree on every scroll frame when nothing touched it;
+                // still poll at a low cadence to catch rare in-place badge/drawable redraws.
                 val needsGeometry = refreshEnvironment(state) || (state.floating && !state.geometryReady)
-                val inputSignature = if (needsGeometry) 0L else hugInputSignature(state.widget)
-                if (needsGeometry || inputSignature != state.hugSignature) {
-                    if (positionPanel(state, if (needsGeometry) null else inputSignature)) markDirty(state)
+                if (needsGeometry) {
+                    if (positionPanel(state, null)) markDirty(state)
+                } else {
+                    val now = SystemClock.uptimeMillis()
+                    val selectionChanged = state.droplet != null && selectedIndex(state.widget) != state.dropletIndex
+                    val shouldCheckSignature = state.widgetSignatureDirty || selectionChanged ||
+                        state.widget.isLayoutRequested || state.widget.isDirty ||
+                        now - state.lastSignatureCheckMs >= SIGNATURE_POLL_INTERVAL_MS
+                    if (shouldCheckSignature) {
+                        state.lastSignatureCheckMs = now
+                        state.widgetSignatureDirty = false
+                        val inputSignature = hugInputSignature(state.widget)
+                        if (inputSignature != state.hugSignature) {
+                            if (positionPanel(state, inputSignature)) markDirty(state)
+                        }
+                    }
                 }
                 // This must run even while the panel is INVISIBLE: auto-hide sets the wrapper
                 // invisible at the end of its animation, and on show the panel has to be made
@@ -599,9 +676,9 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         state.preDrawListener = preDraw
     }
 
-    private fun markDirty(state: GlassState) {
+    private fun markDirty(state: GlassState, scrolling: Boolean = false) {
         if (state.renderingSuspended || !wrapperIsVisible(state)) return
-        state.panel.refreshBackdrop()
+        if (scrolling) state.panel.onBackdropScroll() else state.panel.refreshBackdrop()
     }
 
     private fun wrapperIsVisible(state: GlassState): Boolean =
@@ -924,7 +1001,9 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         ) ?: return restoreNativeLayout(state)
         // The pre-draw signature is still current here: this path has not written the widget.
         // Hugging and hairline suppression below mutate it, so their post-write reads stay separate.
-        if (!hugWidthFor(state, reusableInputSignature)) return restoreNativeLayout(state)
+        val previousSignature = state.hugSignature
+        val hugStatus = hugWidthFor(state, reusableInputSignature)
+        if (hugStatus == HugStatus.FAILED) return restoreNativeLayout(state)
         if (!hugColumnsSettled(state)) {
             state.geometryReady = false
             panel.visibility = View.INVISIBLE
@@ -932,8 +1011,14 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
             state.touchOverlay?.setActive(false)
             return false
         }
-        LiquidGlassBarMetrics.hideColumnHairlines(widget, state.density, state.nativeLayout::rememberVisibility)
-        if (!state.contentMeasure.measure(widget, contentBox)) return restoreNativeLayout(state)
+        val hairlinesHidden = LiquidGlassBarMetrics.hideColumnHairlines(
+            widget, state.density, state.nativeLayout::rememberVisibility,
+        )
+        if ((hugStatus == HugStatus.UPDATED || hairlinesHidden) &&
+            !state.contentMeasure.measure(widget, contentBox)
+        ) {
+            return restoreNativeLayout(state)
+        }
         val padX = (LiquidGlassBarMetrics.HORIZONTAL_PADDING_DP * state.density).roundToInt()
         val width = contentBox[2] - contentBox[0] + 2 * padX
         val height = placement.height
@@ -959,9 +1044,13 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         state.controller?.setViewport(state.viewport)
         positionDroplet(state, height, placement.top)
         followWrapperTransform(state)
-        val signature = hugInputSignature(widget)
-        if (changed || !wasReady || signature != state.hugSignature) state.droplet?.refresh()
+        val signature = if (hairlinesHidden) hugInputSignature(widget) else state.hugSignature
+        if (changed || !wasReady || hugStatus == HugStatus.UPDATED || hairlinesHidden || signature != previousSignature) {
+            state.droplet?.refresh()
+        }
         state.hugSignature = signature
+        state.lastSignatureCheckMs = SystemClock.uptimeMillis()
+        state.widgetSignatureDirty = false
         return changed || wasReady != state.geometryReady
     }
 
@@ -979,6 +1068,8 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         state.geometryReady = false
         state.hugWidth = 0
         state.hugSignature = hugInputSignature(state.widget)
+        state.lastSignatureCheckMs = SystemClock.uptimeMillis()
+        state.widgetSignatureDirty = false
         return wasFloating
     }
 
@@ -989,11 +1080,11 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
      * Cache that work until the inputs change. The host can mutate a badge, label or
      * icon in place, so a compact content/layout signature supplements child count and row width.
      */
-    private fun hugWidthFor(state: GlassState, inputSignature: Long? = null): Boolean {
+    private fun hugWidthFor(state: GlassState, inputSignature: Long? = null): HugStatus {
         val widget = state.widget
         val signature = inputSignature ?: hugInputSignature(widget)
         if (state.floating && state.hugWidth > 0 && state.hugChildCount == widget.childCount &&
-            state.hugRowWidth == widget.width && state.hugSignature == signature) return true
+            state.hugRowWidth == widget.width && state.hugSignature == signature) return HugStatus.UNCHANGED
         val count = (0 until widget.childCount).count { widget.getChildAt(it).visibility != View.GONE }
         val leftPadding = (state.viewport.left - state.rowOffset.left).coerceAtLeast(0)
         val rightPadding = (state.rowOffset.left + widget.width - state.viewport.right).coerceAtLeast(0)
@@ -1009,7 +1100,7 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         val width = LiquidGlassBarMetrics.columnWidth(
             available, count, state.density, state.config.homeWidthAdjustment, minimum,
         )
-        if (width <= 0) return false
+        if (width <= 0) return HugStatus.FAILED
         if (!state.floating) {
             state.floating = true
             state.nativeLayout.activate()
@@ -1041,7 +1132,7 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
         state.hugSignature = hugInputSignature(widget)
         state.hugWidth = width
         if (state.artwork != null) state.artworkUnavailable = false
-        return true
+        return HugStatus.UPDATED
     }
 
     /**
@@ -1098,7 +1189,7 @@ internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
             } else {
                 add(lp.width.toLong())
                 add(lp.height.toLong())
-                add(lp.javaClass.name.hashCode().toLong())
+                add(System.identityHashCode(lp.javaClass).toLong())
                 if (lp is ViewGroup.MarginLayoutParams) {
                     add(lp.leftMargin.toLong())
                     add(lp.topMargin.toLong())

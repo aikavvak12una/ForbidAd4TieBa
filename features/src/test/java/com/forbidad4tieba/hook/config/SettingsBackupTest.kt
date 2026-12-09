@@ -50,6 +50,7 @@ class SettingsBackupTest {
             TabPreferences.KEY_HOME_TOP_TAB_RECOMMEND to false,
             BottomTabLiquidGlassPreferences.HOME_WIDTH_ADJUSTMENT to 25,
             BottomTabLiquidGlassPreferences.REPLY_WIDTH_ADJUSTMENT to -12,
+            BottomTabLiquidGlassPreferences.SURFACE_ALPHA_PERCENT to 15,
         ))
         val portable = BackupPreferences.collect(source)
         val restored = UserSettings(portable.filterValues { it != null })
@@ -58,6 +59,7 @@ class SettingsBackupTest {
         assertEquals(TabPreferences.readHomeTopTabDisabledKeys(source), TabPreferences.readHomeTopTabDisabledKeys(restored))
         assertEquals(25, BottomTabLiquidGlassPreferences.read(restored).homeWidthAdjustment)
         assertEquals(-12, BottomTabLiquidGlassPreferences.read(restored).replyWidthAdjustment)
+        assertEquals(15, BottomTabLiquidGlassPreferences.read(restored).surfaceAlphaPercent)
     }
 
     @Test fun automaticModelScoreRulesDoNotCarryTheirPreviouslyComputedThreshold() {

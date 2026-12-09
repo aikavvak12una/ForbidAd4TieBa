@@ -29,7 +29,7 @@ internal class LiquidGlassPanel(
     private val config: BottomTabLiquidGlassConfig = BottomTabLiquidGlassConfig.DEFAULT,
 ) : View(context) {
     private val backdropRef = WeakReference(backdrop)
-    private var dependent = WeakReference<View>(null)
+    private var dependent = WeakReference<DropletPanel>(null)
     private val renderer = LiquidGlassRenderer(config.liquidGlassEnabled)
     private var tabRenderer: LiquidGlassRenderer? = null
     private val source = RenderNode("LiquidGlassSharedPageBackdrop")
@@ -40,6 +40,17 @@ internal class LiquidGlassPanel(
     private val actionsShadowPath = Path()
     private var shadowMargin = (2 * LiquidGlassStyle.SHADOW_RADIUS_DP + LiquidGlassStyle.SHADOW_OFFSET_Y_DP) * density
     private var shadowDirty = true
+    private var cachedOuterParams: LiquidGlassStyle.Material? = null
+    private var cachedOuterMargin = 0
+    private var cachedOuterW = -1
+    private var cachedOuterH = -1
+    private var cachedOuterDensity = Float.NaN
+    private var cachedOuterNight = false
+    private var cachedOuterInputW = -1
+    private var cachedOuterActionsLeft = -1
+    private var cachedOuterInteraction = Float.NaN
+    private var cachedOuterInteractionX = Float.NaN
+    private var cachedOuterGlow = Float.NaN
     private val pagePosition = IntArray(2)
     private val anchor = Matrix()
     private val screenToLocal = Matrix()
@@ -73,6 +84,13 @@ internal class LiquidGlassPanel(
     private var samplingY = 0f
     private var captureBroken = false
     private var ready = false
+    private var scrollSingleLevelBlur = false
+    private val settleScrollBlur = Runnable {
+        if (scrollSingleLevelBlur) {
+            scrollSingleLevelBlur = false
+            invalidate()
+        }
+    }
 
     val isSupported: Boolean get() = renderer.isAvailable && !captureBroken
     var isCapturing = false
@@ -86,7 +104,7 @@ internal class LiquidGlassPanel(
         ready = true
     }
 
-    fun setDependent(view: View) { dependent = WeakReference(view) }
+    fun setDependent(view: DropletPanel) { dependent = WeakReference(view) }
 
     fun setTabLensGeometry(height: Int, inset: Int) {
         if (selectionHeight == height && selectionInset == inset) return
@@ -109,12 +127,25 @@ internal class LiquidGlassPanel(
         invalidate()
     }
 
+    fun onBackdropScroll() {
+        if (!config.needsBackdrop) return
+        if (width > 0 && height > 0) {
+            val p = outerParameters()
+            if (p.blurRadius > 0f && LiquidGlassBlur.isDualLevel(p.blurRadius)) {
+                scrollSingleLevelBlur = true
+                removeCallbacks(settleScrollBlur)
+                postDelayed(settleScrollBlur, SCROLL_BLUR_SETTLE_MS)
+            }
+        }
+        refreshBackdrop()
+    }
+
     fun refreshBackdrop() {
         // Layout, scrolling and the pre-draw dirty check can all request the same next capture.
         if (!config.needsBackdrop || requestedGeneration != capturedGeneration) return
         requestedGeneration++
         invalidate()
-        dependent.get()?.invalidate()
+        dependent.get()?.takeIf { it.isLensActive }?.invalidate()
     }
 
     fun setTheme(value: Boolean) {
@@ -146,51 +177,34 @@ internal class LiquidGlassPanel(
     fun setContainerAlpha(value: Float): Boolean {
         val next = value.coerceIn(0f, 1f)
         if (containerAlpha == next) return false
-        val wasVisible = containerAlpha > 0f
         containerAlpha = next
         invalidate()
-        // Lifecycle callbacks cover focus/visibility; a fade changes ownership only at zero.
-        if (wasVisible != (next > 0f)) updateLightSource()
         return true
-    }
-
-    private fun updateLightSource() {
-        if (!ready) return
-        if (config.liquidGlassEnabled && isAttachedToWindow && isShown &&
-            windowVisibility == VISIBLE && hasWindowFocus() && containerAlpha > 0f && isSupported) {
-            LiquidGlassLightSource.register(this)
-        } else LiquidGlassLightSource.unregister(this)
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        updateLightSource()
         refreshBackdrop()
     }
 
     override fun onDetachedFromWindow() {
-        LiquidGlassLightSource.unregister(this)
+        removeCallbacks(settleScrollBlur)
+        scrollSingleLevelBlur = false
         source.discardDisplayList()
+        shadowDirty = true
         renderer.release()
         tabRenderer?.release()
         capturedGeneration = -1L
         super.onDetachedFromWindow()
     }
 
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        updateLightSource()
-    }
-
     override fun onWindowVisibilityChanged(visibility: Int) {
         super.onWindowVisibilityChanged(visibility)
-        updateLightSource()
         if (ready && visibility == VISIBLE) refreshBackdrop()
     }
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        updateLightSource()
         if (hasWindowFocus) refreshBackdrop()
     }
 
@@ -207,16 +221,18 @@ internal class LiquidGlassPanel(
         } else canvas.save()
         drawShadow(canvas)
         if (config.needsBackdrop) {
-            val p = parameters(height)
-            val margin = LiquidGlassStyle.margin(p)
+            val p = outerParameters()
+            val margin = cachedOuterMargin
             if (canvas.isHardwareAccelerated && ensureBackdrop(margin) && updateSampling()) {
-                if (!renderer.draw(canvas, width, height, p, materialRevision, recordMaterial)) drawSurfaceTint(canvas)
+                if (!renderer.draw(canvas, width, height, p, materialRevision, recordMaterial, scrollSingleLevelBlur)) {
+                    drawSurfaceTint(canvas)
+                }
             } else drawSurfaceTint(canvas)
-        } else drawSurfaceTint(canvas, parameters(height).tint)
+        } else drawSurfaceTint(canvas, outerParameters().tint)
         canvas.restoreToCount(save)
     }
 
-    /** A cached shape uses the hardware canvas shadow; no page capture or animation is added. */
+    /** Caches shadow geometry and paint across scroll frames; Skia caches the blurred RRect mask. */
     private fun drawShadow(canvas: Canvas) {
         if (shadowDirty) {
             shadowDirty = false
@@ -245,10 +261,39 @@ internal class LiquidGlassPanel(
         canvas.restoreToCount(save)
     }
 
+    private fun outerParameters(): LiquidGlassStyle.Material {
+        val cached = cachedOuterParams
+        if (cached != null &&
+            cachedOuterW == width &&
+            cachedOuterH == height &&
+            cachedOuterDensity == density &&
+            cachedOuterNight == night &&
+            cachedOuterInputW == inputWidth &&
+            cachedOuterActionsLeft == actionsLeft &&
+            cachedOuterInteraction == interaction &&
+            cachedOuterInteractionX == interactionX &&
+            cachedOuterGlow == glowProgress
+        ) {
+            return cached
+        }
+        val next = parameters(height)
+        cachedOuterParams = next
+        cachedOuterMargin = LiquidGlassStyle.margin(next)
+        cachedOuterW = width
+        cachedOuterH = height
+        cachedOuterDensity = density
+        cachedOuterNight = night
+        cachedOuterInputW = inputWidth
+        cachedOuterActionsLeft = actionsLeft
+        cachedOuterInteraction = interaction
+        cachedOuterInteractionX = interactionX
+        cachedOuterGlow = glowProgress
+        return next
+    }
+
     private fun parameters(h: Int, hidden: Boolean = false) = LiquidGlassStyle.params(
         width, h, density, night, config, inputWidth, actionsLeft,
         press = interaction, touchX = interactionX, glow = glowProgress, drawHighlight = !hidden,
-        lightAngle = if (config.liquidGlassEnabled) LiquidGlassLightSource.angle else LiquidGlassStyle.DEFAULT_LIGHT_ANGLE,
     )
 
     private val recordMaterial: (Canvas, Float, Int, FloatArray) -> Unit = { canvas, padding, factor, residual ->
@@ -314,7 +359,6 @@ internal class LiquidGlassPanel(
         } catch (failure: Exception) {
             captureBroken = true
             source.discardDisplayList()
-            updateLightSource()
             XposedCompat.log("[LiquidGlass] page capture disabled: ${failure.message}")
             XposedCompat.log(failure)
             return false
@@ -342,7 +386,8 @@ internal class LiquidGlassPanel(
     /** Both page and inner material keep their window scale behind the expanding lens. */
     fun drawPageForDroplet(canvas: Canvas) {
         if (width <= 0 || height <= 0) return
-        val margin = LiquidGlassStyle.margin(parameters(height))
+        outerParameters()
+        val margin = cachedOuterMargin
         canvas.drawColor(if (night) 0xFF111111.toInt() else 0xFFF7F7F7.toInt())
         if (!ensureBackdrop(margin)) return
         val raw = canvas.save()
@@ -391,6 +436,7 @@ internal class LiquidGlassPanel(
     }
 
     private fun drawSurfaceTint(canvas: Canvas, tint: Int = LiquidGlassStyle.surfaceTint(night, translucent = false)) {
+        if (tint ushr 24 == 0) return
         paint.color = tint
         val split = inputWidth > 0 && actionsLeft < width
         val w = if (split) inputWidth.toFloat() else width.toFloat()
@@ -400,5 +446,9 @@ internal class LiquidGlassPanel(
             val rr = min((width - actionsLeft).toFloat(), height.toFloat()) / 2f
             canvas.drawRoundRect(actionsLeft.toFloat(), 0f, width.toFloat(), height.toFloat(), rr, rr, paint)
         }
+    }
+
+    private companion object {
+        private const val SCROLL_BLUR_SETTLE_MS = 120L
     }
 }

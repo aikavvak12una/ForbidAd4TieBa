@@ -13,22 +13,28 @@ import java.util.WeakHashMap
 
 /** Binds one continuation to a visible page and its accepted native append request. */
 internal class PbCommentBatchLoader(private val targets: PbCommentBatchSymbols) {
-    private class Scroll(val view: View, val fragment: Any)
-    private class Attempt(val vm: Any, val scroll: Scroll, val first: Int, val last: Int) {
-        var pending: Pending? = null
-    }
-    private class Pending(request: Any, attempt: Attempt) {
+    private class Pending(request: Any, view: View, fragment: Any, var first: Int, var last: Int) {
         val gate = CommentBatchContinuation(request)
-        val view = WeakReference(attempt.scroll.view)
-        val fragment = WeakReference(attempt.scroll.fragment)
-        var first = attempt.first
-        var last = attempt.last
+        val view = WeakReference(view)
+        val fragment = WeakReference(fragment)
     }
 
     private val pending = WeakHashMap<Any, Pending>()
-    private var scroll: Scroll? = null
-    private var attempt: Attempt? = null
-    private var requestAttempt: Attempt? = null
+    // Scroll/prefetch hooks run strictly on the main looper; primitive/reference slots avoid
+    // per-scroll allocations and reflection when no append request is accepted.
+    private var scrollView: View? = null
+    private var scrollOwner: Any? = null
+    private var attemptVm: Any? = null
+    private var attemptView: View? = null
+    private var attemptOwner: Any? = null
+    private var attemptFirst = -1
+    private var attemptLast = -1
+    private var requestVm: Any? = null
+    private var requestView: View? = null
+    private var requestOwner: Any? = null
+    private var requestFirst = -1
+    private var requestLast = -1
+    private var requestPending: Pending? = null
     private var continuing = false
     @Volatile private var active = true
 
@@ -44,41 +50,95 @@ internal class PbCommentBatchLoader(private val targets: PbCommentBatchSymbols) 
         }
         try {
             add(targets.scroll, "scroll") { chain ->
-                val previous = scroll
-                scroll = guarded {
+                val prevView = scrollView
+                val prevOwner = scrollOwner
+                val dy = chain.args[2] as Int
+                if (dy > 0) {
                     val view = chain.args[0] as View
-                    if ((chain.args[2] as Int) > 0 && view.isShown && view.isAttachedToWindow)
-                        Scroll(view, requireNotNull(targets.fragment.get(chain.thisObject))) else null
+                    if (view.isShown && view.isAttachedToWindow) {
+                        scrollView = view
+                        scrollOwner = chain.thisObject
+                    } else {
+                        scrollView = null
+                        scrollOwner = null
+                    }
+                } else {
+                    scrollView = null
+                    scrollOwner = null
                 }
-                try { chain.proceed() } finally { scroll = previous }
+                try { chain.proceed() } finally {
+                    scrollView = prevView
+                    scrollOwner = prevOwner
+                }
             }
             add(targets.prefetch, "prefetch") { chain ->
-                val previous = attempt
+                val prevVm = attemptVm
+                val prevView = attemptView
+                val prevOwner = attemptOwner
+                val prevFirst = attemptFirst
+                val prevLast = attemptLast
                 val vm = requireNotNull(chain.thisObject)
-                val current = scroll
-                attempt = if (!continuing && current != null) {
+                val currentView = scrollView
+                val currentOwner = scrollOwner
+                if (!continuing && currentView != null && currentOwner != null) {
                     val first = chain.args[0] as Int
                     val last = chain.args[1] as Int
-                    pending[vm]?.takeIf { it.view.get() === current.view }?.let {
+                    pending[vm]?.takeIf { it.view.get() === currentView }?.let {
                         it.first = first
                         it.last = last
                     }
-                    Attempt(vm, current, first, last)
-                } else null
-                try { chain.proceed() } finally { attempt = previous }
+                    attemptVm = vm
+                    attemptView = currentView
+                    attemptOwner = currentOwner
+                    attemptFirst = first
+                    attemptLast = last
+                } else {
+                    attemptVm = null
+                    attemptView = null
+                    attemptOwner = null
+                }
+                try { chain.proceed() } finally {
+                    attemptVm = prevVm
+                    attemptView = prevView
+                    attemptOwner = prevOwner
+                    attemptFirst = prevFirst
+                    attemptLast = prevLast
+                }
             }
             add(targets.request, "request") { chain ->
                 val vm = requireNotNull(chain.thisObject)
                 cancel(vm) // Includes refresh, sorting and host-only changes, even if rejected as busy.
-                val previous = requestAttempt
-                val current = attempt?.takeIf { it.vm === vm && chain.args[1] === targets.appendRequestKind }
-                requestAttempt = current
+                val prevVm = requestVm
+                val prevView = requestView
+                val prevOwner = requestOwner
+                val prevFirst = requestFirst
+                val prevLast = requestLast
+                val prevPending = requestPending
+                val matched = attemptVm === vm && attemptView != null && attemptOwner != null &&
+                    chain.args[1] === targets.appendRequestKind
+                if (matched) {
+                    requestVm = vm
+                    requestView = attemptView
+                    requestOwner = attemptOwner
+                    requestFirst = attemptFirst
+                    requestLast = attemptLast
+                } else {
+                    requestVm = null
+                    requestView = null
+                    requestOwner = null
+                }
+                requestPending = null
                 var accepted = false
                 try {
                     chain.proceed().also { accepted = it == true }
                 } finally {
-                    if (!accepted && current?.pending != null) cancel(vm)
-                    requestAttempt = previous
+                    if (!accepted && requestPending != null) cancel(vm)
+                    requestVm = prevVm
+                    requestView = prevView
+                    requestOwner = prevOwner
+                    requestFirst = prevFirst
+                    requestLast = prevLast
+                    requestPending = prevPending
                 }
             }
             add(targets.loading, "loading") { chain ->
@@ -87,10 +147,12 @@ internal class PbCommentBatchLoader(private val targets: PbCommentBatchSymbols) 
                     val vm = requireNotNull(chain.thisObject)
                     val request = requireNotNull(chain.args[0])
                     if (chain.args[1] == true) {
-                        val current = requestAttempt?.takeIf { it.vm === vm }
-                        if (current != null) {
-                            val state = Pending(request, current)
-                            current.pending = state
+                        val view = requestView
+                        val owner = requestOwner
+                        if (requestVm === vm && view != null && owner != null) {
+                            val fragment = requireNotNull(targets.fragment.get(owner))
+                            val state = Pending(request, view, fragment, requestFirst, requestLast)
+                            requestPending = state
                             pending[vm] = state
                         }
                     } else pending[vm]?.let { state ->

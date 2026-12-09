@@ -13,7 +13,12 @@ internal object LiquidGlassBlur {
     private val boundaries = floatArrayOf(3.5496478f, 9.5f, 20f, 44.10215f)
     private val boxVariance = floatArrayOf(0f, 3.0265f, 7.5625f, 9f, 202.696f)
 
-    fun levels(radius: Float): Levels {
+    fun isDualLevel(radius: Float): Boolean {
+        val l = levels(radius)
+        return l.low != l.high
+    }
+
+    fun levels(radius: Float, singleLevel: Boolean = false): Levels {
         val sigma = radius * 0.45f
         for (i in boundaries.indices) {
             val lo = boundaries[i] * 0.88f
@@ -21,7 +26,9 @@ internal object LiquidGlassBlur {
             if (sigma > lo && sigma < hi) {
                 val t = ((sigma - lo) / (hi - lo)).coerceIn(0f, 1f)
                 val mix = t * t * (3f - 2f * t)
-                return if (mix <= 0.001f) Levels(i, i, 0f) else Levels(i, i + 1, mix)
+                if (mix <= 0.001f) return Levels(i, i, 0f)
+                if (singleLevel) return Levels(i + 1, i + 1, 0f)
+                return Levels(i, i + 1, mix)
             }
         }
         val variance = sigma * sigma

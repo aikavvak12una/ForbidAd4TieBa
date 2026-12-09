@@ -23,10 +23,11 @@ internal class DropletMotion(private val effectsEnabled: Boolean = true) {
     private val width = Channel(1f, sqrt(250.0), 0.6, 0.001f)
     private val height = Channel(1f, sqrt(250.0), 0.7, 0.001f)
     private val velocity = Channel(0f, sqrt(300.0), 0.5, 0.01f)
-    private val glow = Channel(0f, sqrt(300.0), 0.5, 0.001f)
+    private val glow = Channel(0f, sqrt(300.0), 1.0, 0.001f)
     private val dragOffset = Channel(0f, sqrt(300.0), 1.0, 0.5f)
     private var span = 1f
     private var releasePending = false
+    private var traveled = false
     private var trackVelocity = true
 
     val x: Float get() = position.value
@@ -45,6 +46,7 @@ internal class DropletMotion(private val effectsEnabled: Boolean = true) {
     }
 
     fun moveTo(x: Float, trackVelocity: Boolean = true) {
+        if (effectsEnabled && abs(x - position.value) > span * 0.05f) traveled = true
         position.target = x
         this.trackVelocity = trackVelocity
         if (!trackVelocity) velocity.target = 0f
@@ -82,6 +84,7 @@ internal class DropletMotion(private val effectsEnabled: Boolean = true) {
         glow.snapTo(0f)
         dragOffset.snapTo(0f)
         releasePending = false
+        traveled = false
     }
 
     fun advance(seconds: Float, velocitySample: ((Float) -> Float)? = null): Boolean {
@@ -105,6 +108,13 @@ internal class DropletMotion(private val effectsEnabled: Boolean = true) {
         pressure.target = 0f
         width.target = 1f
         height.target = 1f
+        if (traveled && effectsEnabled) {
+            traveled = false
+            glow.snapTo(maxOf(glow.value, 0.65f))
+            glow.target = 0f
+        } else {
+            traveled = false
+        }
     }
 
     /** Exact damped-oscillator step; frame rate and skipped frames do not change the trajectory. */

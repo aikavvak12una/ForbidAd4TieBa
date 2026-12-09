@@ -11,8 +11,10 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.animation.DecelerateInterpolator
+import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import com.forbidad4tieba.hook.config.BottomTabLiquidGlassConfig
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.core.XposedCompat
@@ -42,6 +44,8 @@ internal class PostReplyGlassSession(
     private var comments: CommentState? = null
     private var bounds: PostReplyGlassGeometry.Bounds? = null
     private var layoutDirty = true
+    private var layoutCacheValid = false
+    private var lastLayoutKey = Long.MIN_VALUE
     private var loadingGuard: View? = null
     private var disposed = false
     private var ownsBackdropLayer = false
@@ -128,11 +132,12 @@ internal class PostReplyGlassSession(
     }
 
     override fun onScrollChanged() {
-        if (!disposed && !panel.isCapturing && original != null && panel.isShown) refresh()
+        if (!disposed && !panel.isCapturing && original != null && panel.isShown) panel.onBackdropScroll()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         layoutDirty = true
+        layoutCacheValid = false
         page.root.invalidate()
     }
 
@@ -161,6 +166,7 @@ internal class PostReplyGlassSession(
         }
         if ((!settings.isHomeTabAutoHideEnabled || autoHideFailed) && autoHide?.reset() == true) {
             layoutDirty = true
+            layoutCacheValid = false
             refresh()
         }
         // A hidden bar still detects editor entry and replacement of its fixed native anchors.
@@ -176,6 +182,7 @@ internal class PostReplyGlassSession(
                 return
             }
             layoutDirty = true
+            layoutCacheValid = false
         }
         val resources = page.root.resources
         val currentDensity = LiquidGlassBarMetrics.density(resources)
@@ -192,11 +199,13 @@ internal class PostReplyGlassSession(
             panel.setInteraction(0f, 0f)
             autoHide?.reset()
             layoutDirty = true
+            layoutCacheValid = false
         }
         if (page.root.width <= 0) return
         val native = original ?: NativeState(page, unclipped, chrome).also {
             original = it
             layoutDirty = true
+            layoutCacheValid = false
         }
         if (layoutDirty) {
             layoutDirty = false
@@ -207,13 +216,17 @@ internal class PostReplyGlassSession(
             updateTheme()
             refresh()
         }
-        // The screen and glass reuse the browser subtree at different GPU transforms. Without
-        // a layer, its WebView functor receives competing viewport/tile constraints and can
-        // alternate between content and empty frames. Rasterize this subtree once, then sample
-        // its texture. Preserve any layer (and layer paint) already selected by the host.
-        if (config.needsBackdrop && !ownsBackdropLayer && page.recycler.layerType == View.LAYER_TYPE_NONE) {
-            page.recycler.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-            ownsBackdropLayer = true
+        // Only rasterize the browser tree into a full-viewport hardware layer while a visible
+        // WebView is on screen so its functor keeps a single viewport transform. Native post and
+        // comment lists clip page.draw(canvas) directly to the small glass strip without paying
+        // for a full-screen offscreen FBO copy on every scroll frame.
+        if (config.needsBackdrop && panel.visibility == View.VISIBLE && hasVisibleWebView(page.recycler)) {
+            if (!ownsBackdropLayer && page.recycler.layerType == View.LAYER_TYPE_NONE) {
+                page.recycler.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                ownsBackdropLayer = true
+            }
+        } else {
+            releaseBackdropLayer()
         }
         followPlacement()
         panel.setContainerAlpha(page.row.alpha)
@@ -233,11 +246,25 @@ internal class PostReplyGlassSession(
             return false
         }
         val safe = insets?.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+        val safeLeft = safe?.left ?: 0
+        val safeRight = safe?.right ?: 0
+        val safeBottom = maxOf(safe?.bottom ?: 0, navigationInsetBottom())
         val actionCount = displayedActionCount()
+        val currentComments = targets.currentComments(page)
+        val inputKey = computeLayoutKey(window, safeLeft, safeRight, safeBottom, actionCount, currentComments)
+        val existingBounds = bounds
+        if (layoutCacheValid && existingBounds != null && inputKey == lastLayoutKey &&
+            panel.visibility == View.VISIBLE &&
+            !page.slot.isLayoutRequested && !page.row.isLayoutRequested &&
+            page.slot.width == existingBounds.width && page.slot.height == existingBounds.height &&
+            currentComments === comments?.view
+        ) {
+            return true
+        }
         fun calculate(controlHeight: Int) = PostReplyGlassGeometry.calculate(
             page.root.width, page.root.height, hostPosition[0], hostPosition[1],
             windowPosition[0], windowPosition[0] + window.width, windowPosition[1] + window.height,
-            safe?.left ?: 0, safe?.right ?: 0, maxOf(safe?.bottom ?: 0, navigationInsetBottom()),
+            safeLeft, safeRight, safeBottom,
             contentOffset.top, actionCount, controlHeight, density, config, native.minimumHeight,
         )
         val available = calculate(0) ?: run { restore(); return false }
@@ -263,13 +290,73 @@ internal class PostReplyGlassSession(
         }
         changed = panel.setSeparatedSurfaces(surfaces?.inputWidth ?: 0, surfaces?.actionsLeft ?: 0) || changed
         content.forEach { it.layout() }
-        changed = updateCommentReserve(geometry) || changed
+        changed = updateCommentReserve(geometry, currentComments) || changed
         if (panel.visibility != View.VISIBLE) {
             panel.visibility = View.VISIBLE
             changed = true
         }
+        lastLayoutKey = computeLayoutKey(window, safeLeft, safeRight, safeBottom, actionCount, currentComments)
+        layoutCacheValid = true
         if (changed) refresh()
         return true
+    }
+
+    private fun computeLayoutKey(
+        window: View,
+        safeLeft: Int,
+        safeRight: Int,
+        safeBottom: Int,
+        actionCount: Int,
+        currentComments: ViewGroup?,
+    ): Long {
+        var h = 17L
+        h = h * 31L + page.root.width
+        h = h * 31L + page.root.height
+        h = h * 31L + hostPosition[0]
+        h = h * 31L + hostPosition[1]
+        h = h * 31L + windowPosition[0]
+        h = h * 31L + windowPosition[1]
+        h = h * 31L + window.width
+        h = h * 31L + window.height
+        h = h * 31L + safeLeft
+        h = h * 31L + safeRight
+        h = h * 31L + safeBottom
+        h = h * 31L + contentOffset.top
+        h = h * 31L + (if (night) 1L else 0L)
+        h = h * 31L + actionCount
+        h = h * 31L + (if (loadingGuard != null) 1L else 0L)
+        h = h * 31L + System.identityHashCode(currentComments)
+        if (currentComments != null) {
+            h = h * 31L + currentComments.paddingBottom
+            h = h * 31L + (if (currentComments.clipToPadding) 1L else 0L)
+        }
+        h = h * 31L + hashControlSubtree(page.input, 0)
+        for (i in 0 until page.actions.size) {
+            h = h * 31L + hashControlSubtree(page.actions[i], 0)
+        }
+        return h
+    }
+
+    private fun hashControlSubtree(view: View, depth: Int): Long {
+        var h = 17L
+        h = h * 31L + System.identityHashCode(view)
+        h = h * 31L + view.visibility
+        val lp = view.layoutParams
+        if (lp != null) {
+            h = h * 31L + lp.width
+            h = h * 31L + lp.height
+        }
+        if (view is TextView) {
+            h = h * 31L + (view.text?.hashCode() ?: 0)
+        }
+        if (depth < 4 && view is ViewGroup) {
+            val count = view.childCount
+            h = h * 31L + count
+            for (i in 0 until count) {
+                h = h * 31L + hashControlSubtree(view.getChildAt(i), depth + 1)
+            }
+        }
+        return h
     }
 
     // An empty row is still loading. Existing GONE actions are an intentional input-only bar.
@@ -333,12 +420,14 @@ internal class PostReplyGlassSession(
 
     private fun nativeControlHeight(native: NativeState, width: Int,
         surfaces: PostReplyGlassGeometry.Surfaces?): Int {
+        var measuredAny = false
         fun intrinsicHeight(view: View, nativeHeight: Int, width: Int): Int {
             if (nativeHeight > 0) return nativeHeight
             // MATCH_PARENT and a stale measurement from the smaller loading row are not intrinsic
             // sizes. Measure only these native controls, at their final width, without a height cap.
             view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            measuredAny = true
             return view.measuredHeight
         }
         var height = intrinsicHeight(page.input, native.inputLayout.height, surfaces?.inputWidth ?: width)
@@ -348,9 +437,8 @@ internal class PostReplyGlassSession(
             val params = native.actionLayouts[action] ?: action.layoutParams
             height = maxOf(height, intrinsicHeight(action, params.height, columnWidth))
         }
-        // The local intrinsic measurements must be followed by the final slot measurement/layout.
-        // forceLayout marks only this subtree; it does not request another whole-window traversal.
-        page.slot.forceLayout()
+        // Only force a final slot re-measure when an intrinsic probe actually measured a child.
+        if (measuredAny) page.slot.forceLayout()
         return height
     }
 
@@ -426,8 +514,7 @@ internal class PostReplyGlassSession(
     }
 
     /** Outer page padding shortens the nested comment viewport and exposes a solid bottom band. */
-    private fun updateCommentReserve(geometry: PostReplyGlassGeometry.Bounds): Boolean {
-        val current = targets.currentComments(page)
+    private fun updateCommentReserve(geometry: PostReplyGlassGeometry.Bounds, current: ViewGroup?): Boolean {
         if (comments?.view !== current) {
             comments?.restore()
             comments = current?.let(::CommentState)
@@ -543,8 +630,12 @@ internal class PostReplyGlassSession(
             comments?.restore()
             comments = null
             layoutDirty = true
+            layoutCacheValid = false
         } else {
-            if (panel.visibility != View.VISIBLE) layoutDirty = true
+            if (panel.visibility != View.VISIBLE) {
+                layoutDirty = true
+                layoutCacheValid = false
+            }
             refresh()
             page.root.invalidate()
         }
@@ -560,6 +651,7 @@ internal class PostReplyGlassSession(
         comments = null
         bounds = null
         layoutDirty = true
+        layoutCacheValid = false
         animator?.cancel()
         animator = null
         pressed = false
@@ -588,6 +680,32 @@ internal class PostReplyGlassSession(
             if (view.background == null) view.background = background
         }
         original = null
+    }
+
+    private fun hasVisibleWebView(root: ViewGroup): Boolean {
+        val commentList = comments?.view
+        val viewportHeight = root.height
+        if (viewportHeight <= 0) return false
+        for (index in 0 until root.childCount) {
+            val child = root.getChildAt(index)
+            if (child === commentList || child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) continue
+            val top = child.top + child.translationY
+            val bottom = child.bottom + child.translationY
+            if (bottom <= 0f || top >= viewportHeight) continue
+            if (containsVisibleWebView(child, commentList, depth = 0)) return true
+        }
+        return false
+    }
+
+    private fun containsVisibleWebView(view: View, commentList: ViewGroup?, depth: Int): Boolean {
+        if (view is WebView) return true
+        if (depth >= MAX_WEBVIEW_SCAN_DEPTH || view !is ViewGroup) return false
+        for (index in 0 until view.childCount) {
+            val child = view.getChildAt(index)
+            if (child === commentList || child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) continue
+            if (containsVisibleWebView(child, commentList, depth + 1)) return true
+        }
+        return false
     }
 
     private fun releaseBackdropLayer() {
@@ -620,6 +738,7 @@ internal class PostReplyGlassSession(
     private fun dp(value: Float) = (value * density).roundToInt()
 
     private companion object {
+        private const val MAX_WEBVIEW_SCAN_DEPTH = 6
         fun padding(view: View) = intArrayOf(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
         fun setPadding(view: View, values: IntArray) = view.setPadding(values[0], values[1], values[2], values[3])
     }

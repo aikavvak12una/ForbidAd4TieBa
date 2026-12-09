@@ -177,9 +177,10 @@ internal object LiquidGlassBarMetrics {
         ((barHeight - dropletHeight(1, barHeight, density, baselineHeight)) / 2f).roundToInt().coerceAtLeast(0)
 
     /** Only the native column's plain, top-aligned hairline is decorative chrome. */
-    fun hideColumnHairlines(row: ViewGroup, density: Float, beforeHide: (View) -> Unit) {
+    fun hideColumnHairlines(row: ViewGroup, density: Float, beforeHide: (View) -> Unit): Boolean {
         val maxHeight = max(1, (2f * density).roundToInt())
         val maxTop = (4f * density).roundToInt()
+        var hiddenAny = false
         for (i in 0 until row.childCount) {
             val column = row.getChildAt(i) as? ViewGroup ?: continue
             if (column.visibility != View.VISIBLE || column.width <= 0) continue
@@ -190,8 +191,10 @@ internal object LiquidGlassBarMetrics {
                     child.width >= column.width * 0.75f) {
                     beforeHide(child)
                     child.visibility = View.GONE
+                    hiddenAny = true
                 }
             }
         }
+        return hiddenAny
     }
 }

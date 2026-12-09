@@ -31,22 +31,18 @@ Upstream paths at the pinned revision and their local adaptations:
 - example/shared/src/commonMain/kotlin/component/liquid/LiquidGlassNavigationBar.kt
   and CombinedBackdrop.kt in that same directory:
   LiquidGlassPanel, DropletPanel and LiquidGlassStyle — layered page, material
-  and native artwork composition, selection effects and material policy;
-  LiquidGlassLightSource — quantized gravity-light direction.
+  and native artwork composition, selection effects and material policy.
 - example/shared/src/commonMain/kotlin/component/animation/DampedDragAnimation.kt
   and InteractiveHighlight.kt in that same directory:
   DropletMotion, DropletController and LiquidGlassShaders.GLOW — spring settings,
   drag/release semantics and press glow.
-- miuix-blur/src/androidMain/kotlin/top/yukonga/miuix/kmp/blur/sensor/DeviceTilt.android.kt:
-  LiquidGlassLightSource — rotation-vector gravity projection and filtering.
 
 Local modifications: Android View/RenderNode integration without the Compose
 runtime; shared bounded page capture; native controls and hit testing; cached GPU
 parameters; lifecycle cleanup; user-configurable materials; navigation/IME-aware
 placement and split reply surfaces. Spring channels use a local analytical
-solver. Sensor subscriptions are shared by visible View owners. Layout and
-content measurement use Android ViewGroup coordinate conversion and reusable
-artwork bounds. The default home dimensions, material, shadow and press composition follow
+solver. Layout and content measurement use Android ViewGroup coordinate conversion
+and reusable artwork bounds. The default home dimensions, material, shadow and press composition follow
 KernelSU at the revision below. Native content clearance, saved style choices,
 reply geometry and host lifecycle integration remain local adaptations.
 

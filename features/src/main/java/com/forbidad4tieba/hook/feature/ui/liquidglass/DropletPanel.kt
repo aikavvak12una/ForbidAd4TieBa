@@ -11,12 +11,14 @@ import android.graphics.BlendModeColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RenderNode
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import com.forbidad4tieba.hook.config.BottomTabLiquidGlassConfig
 import com.forbidad4tieba.hook.symbol.contract.BottomTabArtworkContract
 import java.lang.ref.WeakReference
+import kotlin.math.ceil
 
 /** A painted selection pill, or an independent lens over the page and inner tab backdrop. */
 @TargetApi(Build.VERSION_CODES.TIRAMISU)
@@ -33,7 +35,11 @@ internal class DropletPanel(
     private val renderer = if (config.liquidGlassEnabled) LiquidGlassRenderer(selectionLens = true) else null
     private val artworkPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val selectionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val restingPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val selectionClip = Path()
+    private val shadowPath = Path()
+    private val shadowNode = RenderNode("DropletElevationShadow")
     private val screenToLens = Matrix()
     private val rowToScreen = Matrix()
     private val lensCentre = FloatArray(2)
@@ -43,9 +49,11 @@ internal class DropletPanel(
     private var barScale = 1f
     private var artworkCentreY = 0f
     private var frame = 0L
-    private var ready = false
+    private var shadowDirty = true
+    private var shadowPad = 0
 
     val isSupported: Boolean get() = renderer?.isAvailable != false
+    val isLensActive: Boolean get() = config.liquidGlassEnabled && pressProgress > 0f
 
     init {
         setWillNotDraw(false)
@@ -53,12 +61,12 @@ internal class DropletPanel(
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         if (config.liquidGlassEnabled) backdrop.setDependent(this)
-        ready = true
     }
 
     fun setTheme(value: Boolean) {
         if (night == value) return
         night = value
+        shadowDirty = true
         updateArtworkColor()
         invalidate()
     }
@@ -75,6 +83,7 @@ internal class DropletPanel(
     fun updateDensity(value: Float) {
         if (density == value) return
         density = value
+        shadowDirty = true
         invalidate()
     }
 
@@ -89,47 +98,26 @@ internal class DropletPanel(
 
     fun setInteraction(progress: Float, barScale: Float, artworkCentreY: Float) {
         if (pressProgress == progress && this.barScale == barScale && this.artworkCentreY == artworkCentreY) return
-        val changedActivity = (pressProgress > 0f) != (progress > 0f)
         pressProgress = progress
         this.barScale = barScale
         this.artworkCentreY = artworkCentreY
-        if (changedActivity) updateLightSource()
         invalidate()
     }
 
-    private fun updateLightSource() {
-        if (!ready) return
-        if (pressProgress > 0f && config.liquidGlassEnabled && isAttachedToWindow && isShown &&
-            windowVisibility == VISIBLE && hasWindowFocus() && isSupported) {
-            LiquidGlassLightSource.register(this)
-        } else LiquidGlassLightSource.unregister(this)
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        updateLightSource()
-    }
-
     override fun onDetachedFromWindow() {
-        LiquidGlassLightSource.unregister(this)
+        shadowNode.discardDisplayList()
         renderer?.release()
         super.onDetachedFromWindow()
     }
 
-    override fun onVisibilityChanged(changedView: View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        updateLightSource()
-    }
-
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        updateLightSource()
-    }
-
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        updateLightSource()
         if (hasWindowFocus) invalidate()
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        shadowDirty = true
     }
 
     private val record: (Canvas, Float, Int, FloatArray) -> Unit = { canvas, padding, _, _ ->
@@ -191,13 +179,24 @@ internal class DropletPanel(
 
     override fun onDraw(canvas: Canvas) {
         if (width <= 0 || height <= 0 || selectedTabIndex < 0) return
+        val glass = renderer
+        if (glass != null && pressProgress <= 0f) {
+            // Resting liquid-glass pill sits inside the outer bar without refraction: drawing a
+            // direct rounded rect avoids both redundant backdrop passes and clipPath AA conflation.
+            val tint = LiquidGlassStyle.selectionTint(night, 0f)
+            if (tint ushr 24 != 0) {
+                val radius = minOf(width, height) / 2f
+                restingPaint.color = tint
+                canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, restingPaint)
+            }
+            return
+        }
         screenToLens.reset()
         transformMatrixToGlobal(screenToLens)
         lensCentre[0] = width / 2f
         lensCentre[1] = height / 2f
         screenToLens.mapPoints(lensCentre)
         if (!screenToLens.invert(screenToLens)) return
-        val glass = renderer
         if (glass == null) {
             val radius = minOf(width, height) / 2f
             selectionClip.reset()
@@ -210,12 +209,43 @@ internal class DropletPanel(
             return
         }
         if (!canvas.isHardwareAccelerated) return
+        drawElevationShadow(canvas)
         val params = LiquidGlassStyle.params(width, height, density, night, config, droplet = true,
-            press = pressProgress,
-            lightAngle = LiquidGlassLightSource.angle)
+            press = pressProgress)
         // Translation changes which icon pixels enter the lens. Only this small composite is
-        // rerecorded; a stationary page is not captured again during selection or gravity updates.
+        // rerecorded; a stationary page is not captured again during selection updates.
         glass.draw(canvas, width, height, params, ++frame, record)
+    }
+
+    private fun drawElevationShadow(canvas: Canvas) {
+        if (pressProgress <= 0.01f) return
+        if (shadowDirty || !shadowNode.hasDisplayList()) {
+            shadowDirty = false
+            val radius = LiquidGlassStyle.DROPLET_SHADOW_RADIUS_DP * density
+            val dy = LiquidGlassStyle.DROPLET_SHADOW_OFFSET_Y_DP * density
+            shadowPad = ceil(2f * radius + dy).toInt().coerceAtLeast(1)
+            shadowPath.reset()
+            val corner = minOf(width, height) / 2f
+            shadowPath.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), corner, corner, Path.Direction.CW)
+            val maxAlpha = if (night) LiquidGlassStyle.DARK_DROPLET_SHADOW_ALPHA else LiquidGlassStyle.LIGHT_DROPLET_SHADOW_ALPHA
+            shadowPaint.setShadowLayer(radius, 0f, dy, maxAlpha shl 24)
+            val nodeW = width + 2 * shadowPad
+            val nodeH = height + 2 * shadowPad
+            shadowNode.setPosition(0, 0, nodeW, nodeH)
+            val recording = shadowNode.beginRecording(nodeW, nodeH)
+            try {
+                recording.translate(shadowPad.toFloat(), shadowPad.toFloat())
+                recording.clipOutPath(shadowPath)
+                recording.drawPath(shadowPath, shadowPaint)
+            } finally {
+                shadowNode.endRecording()
+            }
+        }
+        shadowNode.alpha = pressProgress
+        val save = canvas.save()
+        canvas.translate(-shadowPad.toFloat(), -shadowPad.toFloat())
+        canvas.drawRenderNode(shadowNode)
+        canvas.restoreToCount(save)
     }
 
     private fun updateArtworkColor() {

@@ -20,6 +20,8 @@ class LiquidGlassRuntimePolicyTest {
             assertEquals(0f, params.blurRadius, 0f)
             assertEquals(0f, params.refractionAmount, 0f)
             assertEquals(0f, params.dispersion, 0f)
+            assertEquals(0f, params.magnification, 0f)
+            assertEquals(0f, params.edgeShading, 0f)
             assertEquals(0f, params.highlightAlpha, 0f)
             assertEquals(0f, params.glowProgress, 0f)
         }
@@ -46,6 +48,65 @@ class LiquidGlassRuntimePolicyTest {
                 assertEquals(0, LiquidGlassStyle.margin(zero))
             }
         }
+    }
+
+    @Test
+    fun singleSurfaceAlphaControlsBothLightAndDarkTranslucentOverlays() {
+        assertEquals(LiquidGlassStyle.LIGHT_SURFACE_ALPHA, LiquidGlassStyle.surfaceTint(night = false, translucent = true) ushr 24)
+        assertEquals(LiquidGlassStyle.DARK_SURFACE_ALPHA, LiquidGlassStyle.surfaceTint(night = true, translucent = true) ushr 24)
+
+        val transparent = config.copy(surfaceAlphaPercent = 0)
+        val lightClear = LiquidGlassStyle.params(620, 112, 2f, night = false, config = transparent)
+        val darkClear = LiquidGlassStyle.params(620, 112, 2f, night = true, config = transparent)
+        assertEquals(0, lightClear.tint ushr 24)
+        assertEquals(LiquidGlassStyle.LIGHT_SURFACE_RGB, lightClear.tint and 0xFFFFFF)
+        assertEquals(0, darkClear.tint ushr 24)
+        assertEquals(LiquidGlassStyle.DARK_SURFACE_RGB, darkClear.tint and 0xFFFFFF)
+
+        val mid = config.copy(surfaceAlphaPercent = 40)
+        assertEquals(102, LiquidGlassStyle.params(620, 112, 2f, night = false, config = mid).tint ushr 24)
+        assertEquals(102, LiquidGlassStyle.params(620, 112, 2f, night = true, config = mid).tint ushr 24)
+
+        val opaque = config.copy(surfaceAlphaPercent = 100)
+        assertEquals(255, LiquidGlassStyle.params(620, 112, 2f, night = false, config = opaque).tint ushr 24)
+        assertEquals(255, LiquidGlassStyle.params(620, 112, 2f, night = true, config = opaque).tint ushr 24)
+
+        val disabled = transparent.copy(blurEnabled = false, liquidGlassEnabled = false)
+        assertEquals(255, LiquidGlassStyle.params(620, 112, 2f, night = false, config = disabled).tint ushr 24)
+        assertEquals(255, LiquidGlassStyle.params(620, 112, 2f, night = true, config = disabled).tint ushr 24)
+
+        val dropletResting = LiquidGlassStyle.params(620, 112, 2f, night = false, config = transparent, droplet = true, press = 0f)
+        assertEquals(LiquidGlassStyle.selectionTint(night = false, progress = 0f), dropletResting.tint)
+        assertEquals(0f, dropletResting.magnification, 0f)
+        assertEquals(0f, dropletResting.edgeShading, 0f)
+
+        val dropletActive = LiquidGlassStyle.params(620, 112, 2f, night = false, config = transparent, droplet = true, press = 1f)
+        assertEquals(LiquidGlassStyle.DROPLET_MAGNIFICATION, dropletActive.magnification, 0f)
+        assertTrue(dropletActive.edgeShading > 0f)
+        assertTrue(dropletActive.dispersion > 0f)
+
+        val hiddenTabBackdrop = LiquidGlassStyle.params(620, 112, 2f, night = false, config = transparent, drawHighlight = false)
+        assertEquals(0f, hiddenTabBackdrop.edgeShading, 0f)
+        assertEquals(0f, hiddenTabBackdrop.highlightAlpha, 0f)
+    }
+
+    @Test
+    fun tapTransitionTriggersArrivalGlowWhichDecaysToRest() {
+        val motion = DropletMotion(effectsEnabled = true)
+        motion.setSpan(300f)
+        motion.moveTo(300f)
+        motion.press()
+        motion.release()
+        var sawArrivalGlow = false
+        repeat(180) {
+            val running = motion.advance(1f / 60f)
+            if (motion.glowProgress > 0.1f) sawArrivalGlow = true
+            if (!running) return@repeat
+        }
+        assertTrue("Expected brief arrival glow after droplet lands on destination tab", sawArrivalGlow)
+        assertEquals(0f, motion.glowProgress, 0f)
+        assertEquals(0f, motion.pressProgress, 0f)
+        assertFalse(motion.isAnimating)
     }
 
     @Test
@@ -110,6 +171,26 @@ class LiquidGlassRuntimePolicyTest {
         assertNull(state.onScroll(300, 1000, 128))
         assertTrue(state.hidden)
         assertEquals(false, state.onScroll(-24, 2000, 24))
+    }
+
+    @Test
+    fun scrollSingleLevelBlurCollapsesDualLevelBandsWithoutChangingHighTier() {
+        val blendRadius = 21f // sigma = 9.45, inside [8.36, 10.64] transition between levels 1 and 2
+        assertTrue(LiquidGlassBlur.isDualLevel(blendRadius))
+        val full = LiquidGlassBlur.levels(blendRadius, singleLevel = false)
+        assertEquals(1, full.low)
+        assertEquals(2, full.high)
+        assertTrue(full.mix > 0f && full.mix < 1f)
+
+        val collapsed = LiquidGlassBlur.levels(blendRadius, singleLevel = true)
+        assertEquals(LiquidGlassBlur.Levels(full.high, full.high, 0f), collapsed)
+
+        val steadyRadius = 12f // sigma = 5.4, single-level band (level 1)
+        assertFalse(LiquidGlassBlur.isDualLevel(steadyRadius))
+        assertEquals(
+            LiquidGlassBlur.levels(steadyRadius, singleLevel = false),
+            LiquidGlassBlur.levels(steadyRadius, singleLevel = true),
+        )
     }
 
     private fun held(): DropletMotion = DropletMotion().apply {

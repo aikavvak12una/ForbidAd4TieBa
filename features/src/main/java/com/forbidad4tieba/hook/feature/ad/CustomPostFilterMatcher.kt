@@ -230,6 +230,7 @@ internal object CustomPostFilterMatcher {
     private fun findPromotionButtonName(params: Map<*, *>): String? {
         params.stringValue(BUTTON_NAME_KEY)?.let { return it }
         val gameExt = params.stringValue(GAME_EXT_KEY) ?: return null
+        if (!gameExt.contains(BUTTON_NAME_KEY)) return null
         return runCatching {
             JSONObject(gameExt).optString(BUTTON_NAME_KEY).trim().takeIf { it.isNotEmpty() }
         }.getOrNull()

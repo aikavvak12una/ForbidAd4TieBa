@@ -146,6 +146,7 @@ class AllSettingsBehaviorTest {
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.heightAdjustment)
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.positionAdjustment)
                 assertEquals(20, result.snapshot.bottomTabLiquidGlass.blurPercent)
+                assertEquals(20, result.snapshot.bottomTabLiquidGlass.surfaceAlphaPercent)
                 val legacyHeight = if (result.snapshot.isFloatingBottomBarEnabled)
                     ((values["bottom_tab_liquid_glass_height_dp"] as? Int) ?: 64).coerceIn(48, 120) else 64
                 val legacyWidth = if (result.snapshot.isFloatingBottomBarEnabled)

@@ -16,7 +16,6 @@ import com.forbidad4tieba.hook.core.XposedCompat
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.min
-import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -31,6 +30,10 @@ internal class LiquidGlassRenderer(
     // The reference brush dithers translucent shader output; omitting it washes out the depth lens.
     private val lightPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG or Paint.FILTER_BITMAP_FLAG)
         .apply { blendMode = BlendMode.PLUS }
+    private val glowDodgePaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        .apply { blendMode = BlendMode.COLOR_DODGE }
+    private val glowScreenPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        .apply { blendMode = BlendMode.SCREEN }
     private val clips = arrayOfNulls<LiquidGlassClip>(2)
     private val passes = arrayOfNulls<Pass>(2)
     private var lens: RuntimeShader? = null
@@ -39,6 +42,8 @@ internal class LiquidGlassRenderer(
     private var rightBloom: Bloom? = null
     private var glow: RuntimeShader? = null
     private var blurRadius = Float.NaN
+    private var blurSingleLevel = false
+    private var blurPassOffset = 0
     private var blurLevels = LiquidGlassBlur.Levels(0, 0, 0f)
     var isAvailable = true
         private set
@@ -65,18 +70,24 @@ internal class LiquidGlassRenderer(
         material: LiquidGlassStyle.Material,
         sourceRevision: Long,
         record: (Canvas, Float, Int, FloatArray) -> Unit,
+        singleLevelBlur: Boolean = false,
     ): Boolean {
         if (!isAvailable || !canvas.isHardwareAccelerated || width <= 0 || height <= 0) return false
         try {
-            if (blurRadius != material.blurRadius) {
+            if (blurRadius != material.blurRadius || blurSingleLevel != singleLevelBlur) {
                 blurRadius = material.blurRadius
-                blurLevels = LiquidGlassBlur.levels(blurRadius)
+                blurSingleLevel = singleLevelBlur
+                val full = LiquidGlassBlur.levels(blurRadius, singleLevel = false)
+                val collapse = singleLevelBlur && full.low != full.high
+                blurLevels = if (collapse) LiquidGlassBlur.Levels(full.high, full.high, 0f) else full
+                blurPassOffset = if (collapse) 1 else 0
             }
             val levels = blurLevels
             val count = if (levels.low == levels.high) 1 else 2
             for (i in 0 until count) {
                 val level = if (i == 0) levels.low else levels.high
-                val pass = passes[i] ?: Pass().also { passes[i] = it }
+                val slot = blurPassOffset + i
+                val pass = passes[slot] ?: Pass().also { passes[slot] = it }
                 pass.prepare(width, height, level, material, sourceRevision, record)
             }
             val split = material.inputWidth > 0
@@ -105,7 +116,7 @@ internal class LiquidGlassRenderer(
         canvas.clipPath(clip.forSize(width, height))
         val count = if (levels.low == levels.high) 1 else 2
         for (i in 0 until count) {
-            val pass = passes[i] ?: continue
+            val pass = passes[blurPassOffset + i] ?: continue
             val node = pass.lens(index, left, width, height, p)
             node.alpha = if (i == 0) 1f else levels.mix
             val layer = canvas.save()
@@ -115,8 +126,10 @@ internal class LiquidGlassRenderer(
             canvas.drawRenderNode(node)
             canvas.restoreToCount(layer)
         }
-        surfacePaint.color = p.tint
-        canvas.drawPaint(surfacePaint)
+        if (p.tint ushr 24 != 0) {
+            surfacePaint.color = p.tint
+            canvas.drawPaint(surfacePaint)
+        }
         if (p.pressedTint ushr 24 != 0) {
             surfacePaint.color = p.pressedTint
             canvas.drawPaint(surfacePaint)
@@ -127,18 +140,17 @@ internal class LiquidGlassRenderer(
     }
 
     private fun drawGlow(canvas: Canvas, width: Int, height: Int, left: Int, p: LiquidGlassStyle.Material) {
-        lightPaint.shader = null
-        lightPaint.color = Color.WHITE
-        lightPaint.alpha = (255f * 0.06f * p.glowProgress).toInt().coerceIn(0, 255)
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), lightPaint)
+        val g = p.glowProgress.coerceIn(0f, 1.2f)
+        glowScreenPaint.color = Color.WHITE
+        glowScreenPaint.alpha = (255f * 0.035f * g).toInt().coerceIn(0, 255)
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowScreenPaint)
         val shader = glow ?: return
-        shader.setColorUniform("color", Color.argb((255f * 0.12f * p.glowProgress).roundToInt().coerceIn(0, 255), 255, 255, 255))
-        shader.setFloatUniform("radius", min(width, height) * 1.2f)
+        shader.setFloatUniform("strength", (0.28f * g).coerceIn(0f, 0.35f))
+        shader.setFloatUniform("radius", min(width, height) * 1.35f)
         shader.setFloatUniform("position", (p.touchX - left).coerceIn(0f, width.toFloat()), height / 2f)
-        lightPaint.alpha = 255
-        lightPaint.shader = shader
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), lightPaint)
-        lightPaint.shader = null
+        glowDodgePaint.shader = shader
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), glowDodgePaint)
+        glowDodgePaint.shader = null
     }
 
     private fun drawBloom(canvas: Canvas, index: Int, width: Int, height: Int, p: LiquidGlassStyle.Material) {
@@ -200,6 +212,12 @@ internal class LiquidGlassRenderer(
 
     private inner class Pass {
         val source = RenderNode("LiquidGlassFilteredBackdrop")
+        // Split surfaces (input + actions pills) both sample the same blurred backdrop; cache the
+        // filtered output once per frame so HWUI does not replay page + blur + color passes twice.
+        private val filteredCache = RenderNode("LiquidGlassFilteredCache").apply {
+            setUseCompositingLayer(true, null)
+        }
+        private var filteredCacheDirty = true
         val residual = FloatArray(2)
         private val shapes = arrayOf(RenderNode("LiquidGlassLeftLens"), RenderNode("LiquidGlassRightLens"))
         private val shapeKeys = arrayOfNulls<LensKey>(2)
@@ -244,6 +262,7 @@ internal class LiquidGlassRenderer(
                 filterW = texW
                 filterH = texH
                 filterLevel = level
+                filteredCacheDirty = true
             }
             if (width != texW || height != texH || scale != nextScale || padding != nextPadding || revision != frame || !source.hasDisplayList()) {
                 padding = nextPadding
@@ -252,6 +271,13 @@ internal class LiquidGlassRenderer(
                 height = texH
                 scale = nextScale
                 revision = frame
+                filteredCacheDirty = true
+            }
+            if (p.inputWidth > 0 && (filteredCacheDirty || !filteredCache.hasDisplayList())) {
+                recordNode(filteredCache, width, height) { canvas ->
+                    canvas.drawRenderNode(source)
+                }
+                filteredCacheDirty = false
             }
         }
 
@@ -342,19 +368,21 @@ internal class LiquidGlassRenderer(
             val texW = ((w + 2 * padding).toInt() / scale).coerceAtLeast(1)
             val texH = ((h + 2 * padding).toInt() / scale).coerceAtLeast(1)
             val resized = node.setPosition(0, 0, texW, texH)
-            val origin = left * 32 + scale
+            val useCache = p.inputWidth > 0
+            val origin = left * 64 + scale * 2 + if (useCache) 1 else 0
             if (resized || !node.hasDisplayList() || shapeOrigins[index] != origin) {
                 val canvas = node.beginRecording(texW, texH)
                 try {
                     canvas.translate(-left.toFloat() / scale, 0f)
-                    canvas.drawRenderNode(source)
+                    canvas.drawRenderNode(if (useCache) filteredCache else source)
                 } finally { node.endRecording() }
                 shapeOrigins[index] = origin
             }
             if (shapeKeys[index]?.matches(w, h, padding, scale, p) != true) {
                 if (p.refractionHeight <= 0f || p.refractionAmount <= 0f) node.setRenderEffect(null)
                 else {
-                    val shader = (if (p.dispersion > 0f) dispersionLens else this@LiquidGlassRenderer.lens)
+                    val useDispersion = p.dispersion > 0f
+                    val shader = (if (useDispersion) dispersionLens else this@LiquidGlassRenderer.lens)
                         ?: return node
                     val radius = min(w, h) / (2f * scale)
                     shader.setFloatUniform("size", w.toFloat() / scale, h.toFloat() / scale)
@@ -363,28 +391,48 @@ internal class LiquidGlassRenderer(
                     shader.setFloatUniform("refractionHeight", p.refractionHeight / scale)
                     shader.setFloatUniform("refractionAmount", -p.refractionAmount / scale)
                     shader.setFloatUniform("depthEffect", if (p.depthEffect) 1f else 0f)
-                    if (p.dispersion > 0f) shader.setFloatUniform("chromaticAberration", p.dispersion)
+                    shader.setFloatUniform("edgeShading", p.edgeShading)
+                    if (useDispersion) {
+                        shader.setFloatUniform("chromaticAberration", p.dispersion)
+                        shader.setFloatUniform("magnification", p.magnification)
+                    }
                     node.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"))
                 }
-                shapeKeys[index] = LensKey(w, h, padding, scale, p.refractionHeight, p.refractionAmount, p.dispersion, p.depthEffect)
+                shapeKeys[index] = LensKey(
+                    w, h, padding, scale, p.refractionHeight, p.refractionAmount,
+                    p.dispersion, p.magnification, p.edgeShading, p.depthEffect,
+                )
             }
             return node
         }
 
         fun release() {
             source.discardDisplayList()
+            filteredCache.discardDisplayList()
+            filteredCacheDirty = true
             shapes.forEach { it.discardDisplayList() }
             cascade.forEach { it?.discardDisplayList() }
             revision = -1L
         }
     }
 
-    private data class LensKey(val width: Int, val height: Int, val margin: Float, val scale: Int,
-        val refractionHeight: Float, val amount: Float, val dispersion: Float, val depth: Boolean) {
+    private data class LensKey(
+        val width: Int,
+        val height: Int,
+        val margin: Float,
+        val scale: Int,
+        val refractionHeight: Float,
+        val amount: Float,
+        val dispersion: Float,
+        val magnification: Float,
+        val edgeShading: Float,
+        val depth: Boolean,
+    ) {
         fun matches(w: Int, h: Int, padding: Float, factor: Int, p: LiquidGlassStyle.Material): Boolean =
             width == w && height == h && margin == padding && scale == factor &&
                 refractionHeight == p.refractionHeight && amount == p.refractionAmount &&
-                dispersion == p.dispersion && depth == p.depthEffect
+                dispersion == p.dispersion && magnification == p.magnification &&
+                edgeShading == p.edgeShading && depth == p.depthEffect
     }
 
     private fun disable(failure: RuntimeException) {

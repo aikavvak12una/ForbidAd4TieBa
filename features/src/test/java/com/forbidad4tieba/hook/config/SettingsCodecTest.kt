@@ -96,6 +96,7 @@ class SettingsCodecTest {
             BottomTabLiquidGlassPreferences.HEIGHT_ADJUSTMENT to Int.MAX_VALUE,
             BottomTabLiquidGlassPreferences.POSITION_ADJUSTMENT to Int.MIN_VALUE,
             BottomTabLiquidGlassPreferences.BLUR_PERCENT to Int.MAX_VALUE,
+            BottomTabLiquidGlassPreferences.SURFACE_ALPHA_PERCENT to Int.MAX_VALUE,
             "unrelated" to 7,
         )
         val store = TestPreferences(
@@ -104,16 +105,25 @@ class SettingsCodecTest {
             editorMethods = setOf("putInt", "putBoolean", "apply"),
         )
         assertEquals(
-            BottomTabLiquidGlassConfig(-100, 100, -100, blurPercent = 100, replyWidthAdjustment = 100),
+            BottomTabLiquidGlassConfig(
+                -100, 100, -100, blurPercent = 100, replyWidthAdjustment = 100,
+                surfaceAlphaPercent = 100,
+            ),
             BottomTabLiquidGlassPreferences.read(store.prefs),
         )
         BottomTabLiquidGlassPreferences.save(
             store.prefs,
-            BottomTabLiquidGlassConfig(Int.MAX_VALUE, Int.MIN_VALUE, Int.MAX_VALUE, blurPercent = -1,
-                replyWidthAdjustment = Int.MIN_VALUE),
+            BottomTabLiquidGlassConfig(
+                Int.MAX_VALUE, Int.MIN_VALUE, Int.MAX_VALUE, blurPercent = -1,
+                replyWidthAdjustment = Int.MIN_VALUE,
+                surfaceAlphaPercent = -1,
+            ),
         )
         assertEquals(
-            BottomTabLiquidGlassConfig(100, -100, 100, blurPercent = 0, replyWidthAdjustment = -100),
+            BottomTabLiquidGlassConfig(
+                100, -100, 100, blurPercent = 0, replyWidthAdjustment = -100,
+                surfaceAlphaPercent = 0,
+            ),
             BottomTabLiquidGlassPreferences.read(store.prefs),
         )
         assertEquals(7, values["unrelated"])
