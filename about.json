@@ -12,51 +12,31 @@
     "environmentLevels": {
 "0": { "showWarningDialog": true, "lockHiddenFeatures": false },
 "1": { "showWarningDialog": true, "lockHiddenFeatures": false },
-"2": { "showWarningDialog": true, "lockHiddenFeatures": true }
+"2": { "showWarningDialog": true, "lockHiddenFeatures": false }
     },
     "rules": [
       {
-        "id": "forbidembedded",
-        "enabled": false,
-        "when": {
+  "id": "update_notice_all",
+  "enabled": true,
+  "when": {
     "field": "module_version_code",
     "op": "gte",
     "value": 0
-          
-        },
-        "actions": [
-          {
-            "type": "customDialog",
-            "id": "forbidembeddeddialog",
-            "revision": 1,
-            "title": "注意",
-            "message": "现在开始免root框架的集成、内嵌模式将无法使用去广告、自动签到等隐藏功能，建议切换到本地模式继续使用"
-          }
-        ]
-      },
-      {
-      "id": "account_blacklist_lock_hidden_features",
-      "enabled": true,
-      "when": {
-   "all": [
-            {
-                "field": "account_id",
-        "op": "in",
-        "value": ["262361654488", "6760930227  0"]
-            }
-          ]
-      },
-      "actions": [
-          { "type": "lockHiddenFeatures" },
-        {
-            "type": "customDialog",
-            "id": "test_bduss_lock_dialog",
-            "revision": 1,
-            "title": "222",
-            "message": "LOCKED"
-          }
-      ]
+  },
+  "actions": [
+    {
+      "type": "customDialog",
+      "id": "update_notice_202612",
+      "revision": 1,
+      "title": "26120901更新",
+      "message": "新增 为收藏帖子创建本地副本\n新增 模块设置与帖子副本的备份和恢复\n新增 吧内氛围评分卡屏蔽\n新增 楼中楼样式与排序设置\n新增 精简楼层装饰\n新增 屏蔽广告-过滤相关推荐卡\n新增 性能优化-帖子页滚动复用池优化\n新增 更新检查\n优化 液态玻璃效果和性能\n优化 自定义屏蔽现在对吧内有效\n优化 广告拦截统计准确度\n优化 完成并重启现在会对所有进程生效\n移除 已停止维护的推荐页、评论页自定义背景\n\n适配到22.15.5.0",
+      "urlButton": {
+        "text": "下载更新（github）",
+        "url": "https://github.com/Xposed-Modules-Repo/com.forbidad4tieba.hook/releases/download/51-26120901/FA4TB_26120901_arm64-v8a.apk"
+      }
     }
+  ]
+}
     ]
   },
   "telemetry": [
@@ -72,7 +52,7 @@
       "schedule": {
         "successOncePerDay": true
       },
-      "timeoutMs": 5000,
+      "timeoutMs": 10000,
       "body": {
         "uuid": "${uuid}",
         "moduleVersion": "${moduleVersion}",
