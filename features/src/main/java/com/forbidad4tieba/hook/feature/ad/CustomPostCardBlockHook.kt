@@ -192,7 +192,7 @@ object CustomPostCardBlockHook {
         if (rules.help && (map.stringValue("thread_type") != null || map.stringValue("card_type") != null ||
                 map.stringValue("is_special_thread") != null)) return true
         if (rules.gameBooking && (map.containsKey("button_name") || map.containsKey("game_ext"))) return true
-        if (rules.lottery && (map.containsKey("title") || map.containsKey("abstract"))) return true
+        if ((rules.lottery || rules.contentKeyword) && (map.containsKey("title") || map.containsKey("abstract"))) return true
         if (rules.live && map.containsKey("recom_type")) return true
         if (rules.unfollowedForum && (map.containsKey("forum_is_liked") || map.containsKey("page_from"))) return true
         if (rules.forumKeyword && map.containsKey("forum_name")) return true

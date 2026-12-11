@@ -155,8 +155,8 @@ class SettingsCompletenessTest {
         val actions = SettingsMenuGroupActions(
             onAdBlock = { collect(it, preselected = true) }, onCustomPostFilter = ::collect,
             onCommentLevelFilter = ::collect,
-            onCustomPostModelScore = {}, onCustomPostFilterKeyword = {}, onPbLikeAutoReply = {},
-            onCustomPostFilterUserId = {},
+            onCustomPostModelScore = {}, onCustomPostFilterKeyword = {}, onCustomPostFilterContentKeyword = {},
+            onPbLikeAutoReply = {}, onCustomPostFilterUserId = ::collect, onCommentFilterKeyword = {},
             onFreeCopy = ::collect, onPerformanceOptimization = { groups -> groups.forEach { collect(it.items, preselected = true) } },
             onAutoSignIn = {}, onReplyVisibilityProbe = {}, onDetailedLogSave = {},
             onTabCustomization = ::collect, onHomeTopTab = {}, onBottomTab = {},

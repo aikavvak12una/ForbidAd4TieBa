@@ -171,6 +171,15 @@ internal object CustomPostFilterMatcher {
                 )
             }
         }
+        if (rules.contentKeyword) {
+            val contentHit = findContentKeywordHit(params, rules.contentKeywords)
+            if (contentHit != null) {
+                return Decision(
+                    blocked = true,
+                    reason = "custom_post_type:content_keyword:field=${contentHit.first},hit=${contentHit.second}",
+                )
+            }
+        }
         if (rules.userId) {
             val userId = PostFilterPreferences.normalizeUserId(params.stringValue("user_id"))
             if (userId != null && userId in rules.userIds) {
@@ -181,6 +190,20 @@ internal object CustomPostFilterMatcher {
             }
         }
         return decideByModelScoreThreshold(params, rules)
+    }
+
+    private fun findContentKeywordHit(params: Map<*, *>, keywords: List<String>): Pair<String, String>? {
+        val title = params.stringValue("title")
+        if (!title.isNullOrBlank()) {
+            val hit = keywords.firstOrNull { title.contains(it, ignoreCase = true) }
+            if (hit != null) return "title" to hit
+        }
+        val abstractText = params.stringValue("abstract")
+        if (!abstractText.isNullOrBlank()) {
+            val hit = keywords.firstOrNull { abstractText.contains(it, ignoreCase = true) }
+            if (hit != null) return "abstract" to hit
+        }
+        return null
     }
 
     private fun findHelpSignal(

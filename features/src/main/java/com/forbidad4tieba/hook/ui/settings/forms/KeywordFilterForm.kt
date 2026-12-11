@@ -1,20 +1,22 @@
 package com.forbidad4tieba.hook.ui.settings.forms
 
-import com.forbidad4tieba.hook.config.PostFilterPreferences
 import android.app.AlertDialog
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.forbidad4tieba.hook.config.CommentFilterPreferences
+import com.forbidad4tieba.hook.config.PostFilterPreferences
+import com.forbidad4tieba.hook.config.StringPreference
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_DESC_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_TITLE_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_SECTION_TITLE_SP
 import com.forbidad4tieba.hook.ui.UiStyle
 import com.forbidad4tieba.hook.ui.UiText
-import com.forbidad4tieba.hook.ui.showSettingsDialog
 import com.forbidad4tieba.hook.ui.createDialogScrollContainer
 import com.forbidad4tieba.hook.ui.dialogThemeFor
 import com.forbidad4tieba.hook.ui.setSettingsTitle
@@ -22,29 +24,66 @@ import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.doAfterTextChanged
 import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.styleMultilineInput
 import com.forbidad4tieba.hook.ui.settingsDialogContentTopPadding
 import com.forbidad4tieba.hook.ui.settingsDialogPadding
+import com.forbidad4tieba.hook.ui.showSettingsDialog
 
 internal object KeywordFilterForm {
     fun showCustomPostFilterKeywordDialog(
         context: Context,
-        prefs: android.content.SharedPreferences,
+        prefs: SharedPreferences,
+    ) {
+        showKeywordDialog(
+            context = context,
+            prefs = prefs,
+            preference = PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST,
+            title = UiText.Settings.CUSTOM_POST_FILTER_KEYWORD_DIALOG_TITLE,
+            guide = UiText.Settings.CUSTOM_POST_FILTER_KEYWORD_GUIDE,
+            logTag = "showCustomPostFilterKeywordDialog",
+        )
+    }
+
+    fun showCustomPostFilterContentKeywordDialog(
+        context: Context,
+        prefs: SharedPreferences,
+    ) {
+        showKeywordDialog(
+            context = context,
+            prefs = prefs,
+            preference = PostFilterPreferences.FILTER_POST_CONTENT_KEYWORD_LIST,
+            title = UiText.Settings.CUSTOM_POST_FILTER_CONTENT_KEYWORD_DIALOG_TITLE,
+            guide = UiText.Settings.CUSTOM_POST_FILTER_CONTENT_KEYWORD_GUIDE,
+            logTag = "showCustomPostFilterContentKeywordDialog",
+        )
+    }
+
+    fun showCommentFilterKeywordDialog(
+        context: Context,
+        prefs: SharedPreferences,
+    ) {
+        showKeywordDialog(
+            context = context,
+            prefs = prefs,
+            preference = CommentFilterPreferences.CONTENT_KEYWORD_LIST,
+            title = UiText.Settings.COMMENT_KEYWORD_FILTER_DIALOG_TITLE,
+            guide = UiText.Settings.COMMENT_KEYWORD_FILTER_GUIDE,
+            logTag = "showCommentFilterKeywordDialog",
+        )
+    }
+
+    private fun showKeywordDialog(
+        context: Context,
+        prefs: SharedPreferences,
+        preference: StringPreference,
+        title: String,
+        guide: String,
+        logTag: String,
     ) {
         try {
             val tokens = UiStyle.tokens(context)
             val density = context.resources.displayMetrics.density
-            val initialRaw = PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST.read(prefs).orEmpty()
-
-            fun keywordCount(raw: String): Int {
-                if (raw.isBlank()) return 0
-                return raw.split('\n', ',', '\uff0c', ';', '\uff1b')
-                    .asSequence()
-                    .map { it.trim().lowercase() }
-                    .filter { it.isNotEmpty() }
-                    .distinct()
-                    .count()
-            }
+            val initialRaw = preference.read(prefs).orEmpty()
 
             val guideView = TextView(context).apply {
-                text = UiText.Settings.CUSTOM_POST_FILTER_KEYWORD_GUIDE
+                text = guide
                 textSize = SETTINGS_ROW_TITLE_SP
                 setTextColor(tokens.textPrimary)
                 includeFontPadding = false
@@ -66,7 +105,8 @@ internal object KeywordFilterForm {
                 setPadding((8 * density).toInt(), 0, 0, 0)
             }
             fun refreshCounter(raw: String) {
-                counterView.text = UiText.Settings.CUSTOM_POST_FILTER_KEYWORD_COUNT_PREFIX + keywordCount(raw)
+                counterView.text =
+                    UiText.Settings.CUSTOM_POST_FILTER_KEYWORD_COUNT_PREFIX + PostFilterPreferences.parseKeywordList(raw).size
             }
 
             val input = android.widget.EditText(context).apply {
@@ -77,8 +117,8 @@ internal object KeywordFilterForm {
             input.doAfterTextChanged { raw ->
                 refreshCounter(raw)
                 val value = raw.trim()
-                if (PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST.read(prefs) != value) {
-                    prefs.edit().putString(PostFilterPreferences.KEY_FILTER_POST_FORUM_KEYWORD_LIST, value).apply()
+                if (preference.read(prefs) != value) {
+                    prefs.edit().putString(preference.key, value).apply()
                 }
             }
 
@@ -141,13 +181,13 @@ internal object KeywordFilterForm {
                 )
             }
             val dialog = AlertDialog.Builder(context, dialogThemeFor(context))
-                .setSettingsTitle(context, UiText.Settings.CUSTOM_POST_FILTER_KEYWORD_DIALOG_TITLE)
+                .setSettingsTitle(context, title)
                 .setView(createDialogScrollContainer(context, container))
                 .setPositiveButton(UiText.Settings.DONE, null)
                 .create()
             dialog.showSettingsDialog(density)
         } catch (t: Throwable) {
-            XposedCompat.logW("[SettingsMenuHook] showCustomPostFilterKeywordDialog failed: ${t.message}")
+            XposedCompat.logW("[SettingsMenuHook] $logTag failed: ${t.message}")
         }
     }
 }

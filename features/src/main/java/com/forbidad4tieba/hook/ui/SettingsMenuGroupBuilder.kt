@@ -19,7 +19,9 @@ internal data class SettingsMenuGroupActions(
     val onCommentLevelFilter: (List<SwitchItem>) -> Unit,
     val onCustomPostModelScore: () -> Unit,
     val onCustomPostFilterKeyword: () -> Unit,
-    val onCustomPostFilterUserId: () -> Unit,
+    val onCustomPostFilterContentKeyword: () -> Unit,
+    val onCustomPostFilterUserId: (List<SwitchItem>) -> Unit,
+    val onCommentFilterKeyword: () -> Unit,
     val onPbLikeAutoReply: () -> Unit,
     val onFreeCopy: (List<SwitchItem>) -> Unit,
     val onPerformanceOptimization: (List<SettingGroup>) -> Unit,
@@ -101,9 +103,18 @@ internal object SettingsMenuGroupBuilder {
         )
         items.add(
             SwitchItem(
+                PostFilterPreferences.FILTER_POST_CONTENT_KEYWORD,
+                actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                onActionClick = actions.onCustomPostFilterContentKeyword,
+            )
+        )
+        items.add(
+            SwitchItem(
                 PostFilterPreferences.FILTER_POST_USER_ID,
                 actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
-                onActionClick = actions.onCustomPostFilterUserId,
+                onActionClick = {
+                    actions.onCustomPostFilterUserId(listOf(SwitchItem(PostFilterPreferences.FILTER_POST_USER_ID_COMMENTS)))
+                },
             )
         )
         return items
@@ -122,6 +133,11 @@ internal object SettingsMenuGroupBuilder {
                     SwitchItem(CommentFilterPreferences.KEEP_WITH_REPLIES),
                     SwitchItem(CommentFilterPreferences.SKIP_NESTED),
                     SwitchItem(CommentFilterPreferences.SHORTCUT),
+                    SwitchItem(
+                        CommentFilterPreferences.CONTENT_KEYWORD_ENABLE,
+                        actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                        onActionClick = actions.onCommentFilterKeyword,
+                    ),
                 ))
             },
         )

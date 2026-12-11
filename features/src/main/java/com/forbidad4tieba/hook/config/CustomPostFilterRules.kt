@@ -15,6 +15,8 @@ internal data class CustomPostFilterRules(
     val unfollowedForum: Boolean,
     val forumKeyword: Boolean,
     val forumKeywords: List<String>,
+    val contentKeyword: Boolean = false,
+    val contentKeywords: List<String> = emptyList(),
     val userId: Boolean,
     val userIds: Set<String>,
     val modelScore: Boolean,
@@ -47,6 +49,7 @@ internal data class CustomPostFilterRules(
             live ||
             unfollowedForum ||
             forumKeyword ||
+            contentKeyword ||
             userId ||
             modelScore
 
@@ -63,6 +66,7 @@ internal data class CustomPostFilterRules(
             recommendForum ||
             unfollowedForum ||
             forumKeyword ||
+            contentKeyword ||
             userId ||
             modelScore
 
@@ -81,6 +85,8 @@ internal data class CustomPostFilterRules(
             if (!settings.isCustomPostFilterEnabled) return null
             val forumKeyword =
                 settings.isPostForumKeywordFilterEnabled && settings.postForumKeywordList.isNotEmpty()
+            val contentKeyword =
+                settings.isPostContentKeywordFilterEnabled && settings.postContentKeywordList.isNotEmpty()
             val rules = CustomPostFilterRules(
                 vote = settings.isPostVoteFilterEnabled,
                 video = settings.isPostVideoFilterEnabled,
@@ -96,6 +102,8 @@ internal data class CustomPostFilterRules(
                 unfollowedForum = settings.isPostUnfollowedForumFilterEnabled,
                 forumKeyword = forumKeyword,
                 forumKeywords = settings.postForumKeywordList,
+                contentKeyword = contentKeyword,
+                contentKeywords = settings.postContentKeywordList,
                 userId = settings.isPostUserIdFilterEnabled && settings.postUserIdList.isNotEmpty(),
                 userIds = settings.postUserIdList,
                 modelScore = settings.isPostModelScoreFilterEnabled,

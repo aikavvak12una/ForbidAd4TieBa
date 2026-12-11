@@ -7,7 +7,7 @@ import com.forbidad4tieba.hook.symbol.model.CommentProtocol
 /** One response-local pass. Original counts/cursors survive; only changed branches are copied. */
 internal class CommentLevelFilter(private val p: CommentProtocol) {
     fun filter(response: Any, nestedPage: Boolean, settings: CommentLevelFilterSettings): Any {
-        if (!settings.enabled || (nestedPage && settings.skipNested)) return response
+        if (!settings.isActive || (nestedPage && !settings.hasNestedRule)) return response
         return if (nestedPage) floor(response, settings) else page(response, settings)
     }
 
@@ -15,7 +15,7 @@ internal class CommentLevelFilter(private val p: CommentProtocol) {
         val changes = linkedMapOf<CommentProtoField, Any?>()
         val children = p.floorChildren.list(response)
         val filtered = filterList(children) { child ->
-            if (settings.hides(level(child, true, emptyMap()), true, false)) null else child
+            if (hidesItem(child, nested = true, hasReplies = false, users = emptyMap(), settings = settings)) null else child
         }
         if (filtered !== children) changes[p.floorChildren] = filtered
         // Context parent always stays, but its inline preview must obey the same child policy.
@@ -27,11 +27,16 @@ internal class CommentLevelFilter(private val p: CommentProtocol) {
     }
 
     private fun page(response: Any, settings: CommentLevelFilterSettings): Any {
-        val users = HashMap<Long, Any>()
-        p.pageUsers.list(response)?.forEach { user ->
-            if (user != null && p.user.type.isInstance(user)) {
-                p.userId.number(user)?.takeIf { it > 0 }?.let { users[it] = user }
+        val users = if (settings.enabled) {
+            HashMap<Long, Any>().also { map ->
+                p.pageUsers.list(response)?.forEach { user ->
+                    if (user != null && p.user.type.isInstance(user)) {
+                        p.userId.number(user)?.takeIf { it > 0 }?.let { map[it] = user }
+                    }
+                }
             }
+        } else {
+            emptyMap()
         }
         val bodyIds = p.pageFirstPosts.mapNotNull { field ->
             field.get(response)?.let { p.postId.number(it) }?.takeIf { it > 0 }
@@ -40,9 +45,10 @@ internal class CommentLevelFilter(private val p: CommentProtocol) {
             if (!p.post.type.isInstance(value)) return value
             val body = p.postFloor.number(value) == 1L || p.postId.number(value) in bodyIds
             if (!body) {
-                val hasReplies = settings.keepWithReplies && ((p.postChildCount.number(value) ?: 0) > 0 ||
-                    p.postChildren.get(value)?.let { !p.childList.list(it).isNullOrEmpty() } == true)
-                if (settings.hides(level(value, false, users), false, hasReplies)) return null
+                val hasReplies = settings.enabled && settings.keepWithReplies &&
+                    ((p.postChildCount.number(value) ?: 0) > 0 ||
+                        p.postChildren.get(value)?.let { !p.childList.list(it).isNullOrEmpty() } == true)
+                if (hidesItem(value, nested = false, hasReplies = hasReplies, users = users, settings = settings)) return null
             }
             return filterChildren(value, users, settings)
         }
@@ -78,19 +84,74 @@ internal class CommentLevelFilter(private val p: CommentProtocol) {
     }
 
     private fun filterChildren(post: Any, users: Map<Long, Any>, settings: CommentLevelFilterSettings): Any {
-        if (settings.skipNested) return post
+        if (!settings.hasNestedRule) return post
         val group = p.postChildren.get(post) ?: return post
         val original = p.childList.list(group)
         val updated = filterList(original) { child ->
-            if (settings.hides(level(child, true, users), true, false)) null else child
+            if (hidesItem(child, nested = true, hasReplies = false, users = users, settings = settings)) null else child
         }
         if (updated === original) return post
         return p.post.copy(post, mapOf(p.postChildren to p.children.copy(group, mapOf(p.childList to updated))))
     }
 
-    private fun level(value: Any, nested: Boolean, users: Map<Long, Any>): Int? {
+    private fun hidesItem(
+        value: Any,
+        nested: Boolean,
+        hasReplies: Boolean,
+        users: Map<Long, Any>,
+        settings: CommentLevelFilterSettings,
+    ): Boolean {
         val type = if (nested) p.child else p.post
-        if (!type.type.isInstance(value)) return null
+        if (!type.type.isInstance(value)) return false
+        if (settings.blockedUserIds.isNotEmpty()) {
+            val uid = authorId(value, nested)
+            if (uid != null && uid in settings.blockedUserIds) return true
+        }
+        if (settings.enabled && settings.hides(level(value, nested, users), nested, hasReplies)) {
+            return true
+        }
+        if (settings.contentKeywords.isNotEmpty() && matchesKeyword(value, nested, settings.contentKeywords)) {
+            return true
+        }
+        return false
+    }
+
+    private fun authorId(value: Any, nested: Boolean): Long? {
+        val idField = if (nested) p.childAuthorId else p.postAuthorId
+        idField.number(value)?.takeIf { it > 0 }?.let { return it }
+        val authorField = if (nested) p.childAuthor else p.postAuthor
+        val author = authorField.get(value) ?: return null
+        if (!p.user.type.isInstance(author)) return null
+        return p.userId.number(author)?.takeIf { it > 0 }
+    }
+
+    private fun matchesKeyword(value: Any, nested: Boolean, keywords: List<String>): Boolean {
+        val contentField = if (nested) p.childContent else p.postContent
+        val parts = contentField.list(value) ?: return false
+        if (parts.isEmpty()) return false
+        var nonEmptyCount = 0
+        for (part in parts) {
+            if (part != null && p.content.type.isInstance(part)) {
+                val text = p.contentText.text(part)
+                if (!text.isNullOrEmpty()) {
+                    nonEmptyCount++
+                    if (keywords.any { text.contains(it, ignoreCase = true) }) return true
+                }
+            }
+        }
+        if (nonEmptyCount <= 1) return false
+        val sb = StringBuilder()
+        for (part in parts) {
+            if (part != null && p.content.type.isInstance(part)) {
+                val text = p.contentText.text(part)
+                if (!text.isNullOrEmpty()) sb.append(text)
+            }
+        }
+        val combined = sb.toString()
+        return keywords.any { combined.contains(it, ignoreCase = true) }
+    }
+
+    private fun level(value: Any, nested: Boolean, users: Map<Long, Any>): Int? {
         val authorField = if (nested) p.childAuthor else p.postAuthor
         val idField = if (nested) p.childAuthorId else p.postAuthorId
         val user = users[idField.number(value)] ?: authorField.get(value) ?: return null

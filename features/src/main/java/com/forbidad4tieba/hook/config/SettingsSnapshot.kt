@@ -91,6 +91,8 @@ data class SettingsSnapshot(
     val isPbSimilarRecommendFilterEnabled: Boolean,
     val isPbFloorDecorationsDisabled: Boolean,
     val isPbScrollPoolOptimized: Boolean,
+    val isPostContentKeywordFilterEnabled: Boolean,
+    val postContentKeywordList: List<String>,
 ) {
     companion object {
         /** Pre-initialization state; evaluated snapshots must supply every field explicitly. */
@@ -170,6 +172,8 @@ data class SettingsSnapshot(
             isPostUnfollowedForumFilterEnabled = false,
             isPostForumKeywordFilterEnabled = false,
             postForumKeywordList = emptyList(),
+            isPostContentKeywordFilterEnabled = false,
+            postContentKeywordList = emptyList(),
             isPostUserIdFilterEnabled = false,
             postUserIdList = emptySet(),
             isPostModelScoreFilterEnabled = false,

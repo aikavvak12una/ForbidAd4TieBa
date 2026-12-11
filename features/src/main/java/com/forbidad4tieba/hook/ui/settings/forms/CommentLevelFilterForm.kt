@@ -17,6 +17,7 @@ import com.forbidad4tieba.hook.ui.applySettingsRowDescriptionStyle
 import com.forbidad4tieba.hook.ui.applySettingsRowTitleStyle
 import com.forbidad4tieba.hook.ui.showSettingsDialog
 import com.forbidad4tieba.hook.ui.createDialogScrollContainer
+import com.forbidad4tieba.hook.ui.createDivider
 import com.forbidad4tieba.hook.ui.createSwitchRow
 import com.forbidad4tieba.hook.ui.dialogThemeFor
 import com.forbidad4tieba.hook.ui.setSettingsTitle
@@ -60,10 +61,16 @@ internal object CommentLevelFilterForm {
             ))
             root.addView(slider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (48 * density).toInt()))
             items.forEach { item ->
+                if (item.prefKey == CommentFilterPreferences.KEY_CONTENT_KEYWORD_ENABLE) {
+                    root.addView(createDivider(context, padding))
+                }
                 val row = createSwitchRow(
                     context = context, prefs = prefs, label = item.label, description = item.description,
                     prefKey = item.prefKey, padding = padding, enabled = true,
                     defaultValue = prefs.getBoolean(item.prefKey, item.defaultValue),
+                    actionIcon = item.actionIcon,
+                    actionContentDescription = item.actionContentDescription,
+                    onActionClick = item.onActionClick,
                 )
                 root.addView(row)
             }

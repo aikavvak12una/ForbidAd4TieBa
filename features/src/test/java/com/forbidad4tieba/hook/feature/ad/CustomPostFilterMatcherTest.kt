@@ -229,6 +229,44 @@ class CustomPostFilterMatcherTest {
         assertEquals(0.8, above.modelScores!!.getValue("msd_score"), 0.0)
     }
 
+    @Test
+    fun contentKeywordRuleMatchesTitleOrAbstractCaseInsensitivelyInHomeAndForum() {
+        val homeRules = rules(contentKeywords = listOf("spoiler", "推广"))
+        val forumRules = homeRules.forForum!!
+        assertTrue(forumRules.contentKeyword)
+
+        for (active in listOf(homeRules, forumRules)) {
+            val titleHit = CustomPostFilterMatcher.decideByFeedHeadParams(
+                mapOf("title" to "Latest SPOILER discussion", "abstract" to "ordinary body"),
+                active,
+            )
+            assertTrue(titleHit.blocked)
+            assertEquals("custom_post_type:content_keyword:field=title,hit=spoiler", titleHit.reason)
+
+            val abstractHit = CustomPostFilterMatcher.decideByFeedHeadParams(
+                mapOf("title" to "日常分享", "abstract" to "内含推广链接"),
+                active,
+            )
+            assertTrue(abstractHit.blocked)
+            assertEquals("custom_post_type:content_keyword:field=abstract,hit=推广", abstractHit.reason)
+
+            assertSame(
+                CustomPostFilterMatcher.KEEP,
+                CustomPostFilterMatcher.decideByFeedHeadParams(
+                    mapOf("title" to "普通讨论", "abstract" to "正常内容"),
+                    active,
+                ),
+            )
+        }
+        assertSame(
+            CustomPostFilterMatcher.KEEP,
+            CustomPostFilterMatcher.decideByFeedHeadParams(
+                mapOf("title" to "Latest SPOILER discussion"),
+                rules(),
+            ),
+        )
+    }
+
     private fun rules(
         thresholds: List<ModelScoreSettings.ModelScoreThreshold> = emptyList(),
         hot: Boolean = false,
@@ -241,6 +279,7 @@ class CustomPostFilterMatcherTest {
         gameBooking: Boolean = false,
         score: Boolean = false,
         help: Boolean = false,
+        contentKeywords: List<String> = emptyList(),
         userIds: Set<String> = emptySet(),
     ) = CustomPostFilterRules(
         vote = vote,
@@ -257,6 +296,8 @@ class CustomPostFilterMatcherTest {
         unfollowedForum = false,
         forumKeyword = false,
         forumKeywords = emptyList(),
+        contentKeyword = contentKeywords.isNotEmpty(),
+        contentKeywords = contentKeywords,
         userId = userIds.isNotEmpty(),
         userIds = userIds,
         modelScore = thresholds.isNotEmpty(),

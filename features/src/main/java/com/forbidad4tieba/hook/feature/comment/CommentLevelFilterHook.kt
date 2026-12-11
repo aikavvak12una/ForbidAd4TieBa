@@ -36,7 +36,7 @@ internal object CommentLevelFilterHook {
                         val original = chain.args.firstOrNull() ?: return@intercept chain.proceed()
                         val snapshot = ConfigManager.snapshot()
                         val settings = CommentFilterOverrides.settings(original, snapshot.commentLevelFilter, snapshot.isCommentShortcutEnabled)
-                        if (!settings.enabled) return@intercept chain.proceed()
+                        if (!settings.isActive) return@intercept chain.proceed()
                         val filtered = try {
                             filter.filter(original, nested, settings)
                         } catch (failure: Throwable) {

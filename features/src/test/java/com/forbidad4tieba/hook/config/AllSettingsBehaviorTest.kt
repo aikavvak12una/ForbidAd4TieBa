@@ -101,6 +101,70 @@ class AllSettingsBehaviorTest {
         assertTrue(enabled(childOff + enabledChoice))
     }
 
+    @Test fun contentKeywordAndUserIdCommentFiltersRespectMasterAndCapabilities() {
+        fun derive(
+            values: Map<String, Any?>,
+            postAvailable: Boolean = true,
+            commentAvailable: Boolean = true,
+        ) = EffectiveSettingsPolicy.derive(
+            UserSettings(values),
+            HostCapabilities(
+                mapOf(
+                    HookFeatureKey.ENABLE_CUSTOM_POST_FILTER to if (postAvailable) {
+                        ConfigManager.ScanFeatureAvailabilityState.AVAILABLE
+                    } else {
+                        ConfigManager.ScanFeatureAvailabilityState.DISABLED
+                    },
+                    HookFeatureKey.COMMENT_LEVEL_FILTER to if (commentAvailable) {
+                        ConfigManager.ScanFeatureAvailabilityState.AVAILABLE
+                    } else {
+                        ConfigManager.ScanFeatureAvailabilityState.DISABLED
+                    },
+                ),
+            ),
+            RemoteSettingsPolicy(false),
+        ).snapshot
+
+        val postKeyword = mapOf<String, Any?>(
+            PostFilterPreferences.KEY_ENABLE_CUSTOM_POST_FILTER to true,
+            PostFilterPreferences.KEY_FILTER_POST_CONTENT_KEYWORD to true,
+            PostFilterPreferences.KEY_FILTER_POST_CONTENT_KEYWORD_LIST to "Foo, 推广；foo\n",
+        )
+        val postOn = derive(postKeyword)
+        assertTrue(postOn.isPostContentKeywordFilterEnabled)
+        assertEquals(listOf("foo", "推广"), postOn.postContentKeywordList)
+        assertFalse(derive(postKeyword + (PostFilterPreferences.KEY_ENABLE_CUSTOM_POST_FILTER to false)).isPostContentKeywordFilterEnabled)
+        assertFalse(derive(postKeyword, postAvailable = false).isPostContentKeywordFilterEnabled)
+
+        val commentKeyword = mapOf<String, Any?>(
+            CommentFilterPreferences.KEY_ENABLE to true,
+            CommentFilterPreferences.KEY_CONTENT_KEYWORD_ENABLE to true,
+            CommentFilterPreferences.KEY_CONTENT_KEYWORD_LIST to "Spam;广告",
+        )
+        assertEquals(listOf("spam", "广告"), derive(commentKeyword).commentLevelFilter.contentKeywords)
+        assertEquals(emptyList<String>(), derive(commentKeyword + (CommentFilterPreferences.KEY_ENABLE to false)).commentLevelFilter.contentKeywords)
+        assertEquals(emptyList<String>(), derive(commentKeyword, commentAvailable = false).commentLevelFilter.contentKeywords)
+
+        val userComments = mapOf<String, Any?>(
+            PostFilterPreferences.KEY_ENABLE_CUSTOM_POST_FILTER to true,
+            PostFilterPreferences.KEY_FILTER_POST_USER_ID to true,
+            PostFilterPreferences.KEY_FILTER_POST_USER_ID_LIST to PostUserFilterSettings.encode(
+                listOf(BlockedPostUser("12345", "67890", "Alice")),
+            ),
+            PostFilterPreferences.KEY_FILTER_POST_USER_ID_COMMENTS to true,
+        )
+        val userCommentsOn = derive(userComments)
+        assertFalse(userCommentsOn.commentLevelFilter.enabled)
+        assertEquals(setOf(12345L), userCommentsOn.commentLevelFilter.blockedUserIds)
+        assertTrue(userCommentsOn.commentLevelFilter.isActive)
+        assertEquals(emptySet<Long>(), derive(userComments, commentAvailable = false).commentLevelFilter.blockedUserIds)
+        assertEquals(emptySet<Long>(), derive(userComments + (PostFilterPreferences.KEY_FILTER_POST_USER_ID to false)).commentLevelFilter.blockedUserIds)
+
+        val backup = BackupPreferences.collect(UserSettings(postKeyword + commentKeyword))
+        assertFalse(PostFilterPreferences.KEY_FILTER_POST_CONTENT_KEYWORD_LIST in backup)
+        assertFalse(CommentFilterPreferences.KEY_CONTENT_KEYWORD_LIST in backup)
+    }
+
     @Test fun pbScrollPoolOptimizationRequiresPerformanceMasterUnlockAndCapability() {
         fun enabled(values: Map<String, Any?>, available: Boolean = true, locked: Boolean = false): Boolean =
             EffectiveSettingsPolicy.derive(

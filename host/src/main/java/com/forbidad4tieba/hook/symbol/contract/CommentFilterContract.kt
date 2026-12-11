@@ -26,7 +26,7 @@ object CommentFilterContract : SymbolContract("CommentFilter") {
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) {
         output[protocol] = scan.runScanStep("CommentLevelFilter.Protocol", scan.logger, scan.scanErrors, null as String?) {
             CommentProtocol(scan.cl)
-            "wire-copy-v1"
+            "wire-copy-v2"
         }
         paths.forEach { (field, path) ->
             output[field] = scan.runScanStep("CommentLevelFilter.${path.name}", scan.logger, scan.scanErrors, null as String?) {
@@ -38,7 +38,7 @@ object CommentFilterContract : SymbolContract("CommentFilter") {
     fun resolve(cl: ClassLoader, symbols: HookSymbols?): CommentFilterTargets? {
         if (symbols == null || required.missing(symbols).isNotEmpty()) return null
         return try {
-            check(symbols[protocol] == "wire-copy-v1")
+            check(symbols[protocol] == "wire-copy-v2")
             CommentFilterTargets(paths.map { (field, path) ->
                 CommentFilterSymbolScanner.restore(checkNotNull(symbols[field]), path, cl) to (path.protocol == CommentFilterSymbolScanner.FLOOR)
             }, CommentProtocol(cl))
@@ -51,7 +51,7 @@ object CommentFilterContract : SymbolContract("CommentFilter") {
     internal override fun isCacheValid(symbols: HookSymbols, cl: ClassLoader): Boolean {
         // A missing path is a valid negative cache, not a reason to keep rescanning all features.
         return runCatching {
-            symbols[protocol]?.let { check(it == "wire-copy-v1"); CommentProtocol(cl) }
+            symbols[protocol]?.let { check(it == "wire-copy-v2"); CommentProtocol(cl) }
             paths.forEach { (field, path) -> symbols[field]?.let { CommentFilterSymbolScanner.restore(it, path, cl) } }
         }.isSuccess
     }

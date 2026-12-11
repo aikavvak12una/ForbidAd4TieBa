@@ -38,9 +38,15 @@ object PostFilterPreferences {
 
     const val KEY_FILTER_POST_FORUM_KEYWORD_LIST = "filter_post_forum_keyword_list"
 
+    const val KEY_FILTER_POST_CONTENT_KEYWORD = "filter_post_content_keyword"
+
+    const val KEY_FILTER_POST_CONTENT_KEYWORD_LIST = "filter_post_content_keyword_list"
+
     const val KEY_FILTER_POST_USER_ID = "filter_post_user_id"
 
     const val KEY_FILTER_POST_USER_ID_LIST = "filter_post_user_id_list"
+
+    const val KEY_FILTER_POST_USER_ID_COMMENTS = "filter_post_user_id_comments"
 
     const val KEY_FILTER_POST_MODEL_SCORE = "filter_post_model_score"
 
@@ -109,12 +115,23 @@ object PostFilterPreferences {
     internal val FILTER_POST_FORUM_KEYWORD_LIST = StringPreference(
         KEY_FILTER_POST_FORUM_KEYWORD_LIST, "", PreferenceUse.FORM,
     )
+    internal val FILTER_POST_CONTENT_KEYWORD = BooleanPreference(
+        KEY_FILTER_POST_CONTENT_KEYWORD, false, PreferenceUse.SWITCH, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER,
+        SwitchPresentation(UiText.Settings.CUSTOM_POST_FILTER_CONTENT_KEYWORD_LABEL, UiText.Settings.CUSTOM_POST_FILTER_CONTENT_KEYWORD_DESC),
+    )
+    internal val FILTER_POST_CONTENT_KEYWORD_LIST = StringPreference(
+        KEY_FILTER_POST_CONTENT_KEYWORD_LIST, "", PreferenceUse.FORM,
+    )
     internal val FILTER_POST_USER_ID = BooleanPreference(
         KEY_FILTER_POST_USER_ID, false, PreferenceUse.SWITCH, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER,
         SwitchPresentation(UiText.Settings.CUSTOM_POST_FILTER_USER_ID_LABEL, UiText.Settings.CUSTOM_POST_FILTER_USER_ID_DESC),
     )
     internal val FILTER_POST_USER_ID_LIST = StringPreference(
         KEY_FILTER_POST_USER_ID_LIST, "", PreferenceUse.FORM,
+    )
+    internal val FILTER_POST_USER_ID_COMMENTS = BooleanPreference(
+        KEY_FILTER_POST_USER_ID_COMMENTS, false, PreferenceUse.SWITCH, HookFeatureKey.COMMENT_LEVEL_FILTER,
+        SwitchPresentation(UiText.Settings.CUSTOM_POST_FILTER_USER_ID_COMMENTS_LABEL, UiText.Settings.CUSTOM_POST_FILTER_USER_ID_COMMENTS_DESC),
     )
     internal val FILTER_POST_MODEL_SCORE = BooleanPreference(
         KEY_FILTER_POST_MODEL_SCORE, false, PreferenceUse.SWITCH, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER,
@@ -146,8 +163,11 @@ object PostFilterPreferences {
         FILTER_POST_UNFOLLOWED_FORUM,
         FILTER_POST_FORUM_KEYWORD,
         FILTER_POST_FORUM_KEYWORD_LIST,
+        FILTER_POST_CONTENT_KEYWORD,
+        FILTER_POST_CONTENT_KEYWORD_LIST,
         FILTER_POST_USER_ID,
         FILTER_POST_USER_ID_LIST,
+        FILTER_POST_USER_ID_COMMENTS,
         FILTER_POST_MODEL_SCORE,
         FILTER_POST_MODEL_SCORE_THRESHOLDS,
         FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES,

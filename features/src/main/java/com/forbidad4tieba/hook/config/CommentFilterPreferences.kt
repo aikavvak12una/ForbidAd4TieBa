@@ -9,6 +9,8 @@ object CommentFilterPreferences {
     const val KEY_KEEP_WITH_REPLIES = "comment_filter_keep_with_replies"
     const val KEY_SKIP_NESTED = "comment_filter_skip_nested"
     const val KEY_SHORTCUT = "comment_filter_shortcut"
+    const val KEY_CONTENT_KEYWORD_ENABLE = "comment_filter_content_keyword"
+    const val KEY_CONTENT_KEYWORD_LIST = "comment_filter_content_keyword_list"
     const val DEFAULT_MINIMUM_LEVEL = 5
     const val MIN_LEVEL = 1
     const val MAX_LEVEL = 18
@@ -32,7 +34,22 @@ object CommentFilterPreferences {
         KEY_SHORTCUT, false, PreferenceUse.SWITCH, HookFeatureKey.COMMENT_SHORTCUT,
         SwitchPresentation(UiText.Settings.COMMENT_SHORTCUT_LABEL, UiText.Settings.COMMENT_SHORTCUT_DESC),
     )
-    internal val preferences: List<Preference<*>> = listOf(ENABLE, MINIMUM_LEVEL, KEEP_WITH_REPLIES, SKIP_NESTED, SHORTCUT)
+    internal val CONTENT_KEYWORD_ENABLE = BooleanPreference(
+        KEY_CONTENT_KEYWORD_ENABLE, false, PreferenceUse.SWITCH, HookFeatureKey.COMMENT_LEVEL_FILTER,
+        SwitchPresentation(UiText.Settings.COMMENT_KEYWORD_FILTER_LABEL, UiText.Settings.COMMENT_KEYWORD_FILTER_DESC),
+    )
+    internal val CONTENT_KEYWORD_LIST = StringPreference(
+        KEY_CONTENT_KEYWORD_LIST, "", PreferenceUse.FORM,
+    )
+    internal val preferences: List<Preference<*>> = listOf(
+        ENABLE,
+        MINIMUM_LEVEL,
+        KEEP_WITH_REPLIES,
+        SKIP_NESTED,
+        SHORTCUT,
+        CONTENT_KEYWORD_ENABLE,
+        CONTENT_KEYWORD_LIST,
+    )
 }
 
 data class CommentLevelFilterSettings(
@@ -40,7 +57,15 @@ data class CommentLevelFilterSettings(
     val minimumLevel: Int,
     val keepWithReplies: Boolean,
     val skipNested: Boolean,
+    val contentKeywords: List<String> = emptyList(),
+    val blockedUserIds: Set<Long> = emptySet(),
 ) {
+    val isActive: Boolean
+        get() = enabled || contentKeywords.isNotEmpty() || blockedUserIds.isNotEmpty()
+
+    val hasNestedRule: Boolean
+        get() = (enabled && !skipNested) || contentKeywords.isNotEmpty() || blockedUserIds.isNotEmpty()
+
     fun hides(level: Int?, isNested: Boolean, hasReplies: Boolean): Boolean =
         enabled && !(isNested && skipNested) && (level == null || level < minimumLevel) &&
             (isNested || !keepWithReplies || !hasReplies)

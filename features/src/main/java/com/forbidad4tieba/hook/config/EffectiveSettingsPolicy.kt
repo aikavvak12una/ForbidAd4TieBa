@@ -54,7 +54,22 @@ internal object EffectiveSettingsPolicy {
         val lzlStyle = if (featureBoolean(LzlStylePreferences.ENABLED)) LzlStylePreferences.readStyle(p) else null
 
         val postForumKeywordFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_FORUM_KEYWORD)
+        val postContentKeywordFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_CONTENT_KEYWORD)
         val postUserIdFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_USER_ID)
+        val postUserIdList = if (postUserIdFilterEnabled) {
+            PostFilterPreferences.parseUserIdList(PostFilterPreferences.FILTER_POST_USER_ID_LIST.read(p))
+        } else {
+            emptySet()
+        }
+        val commentFilterEnabled = featureBoolean(CommentFilterPreferences.ENABLE)
+        val commentKeywordFilterEnabled = commentFilterEnabled && featureBoolean(CommentFilterPreferences.CONTENT_KEYWORD_ENABLE)
+        val commentBlockedUserIds = if (postUserIdFilterEnabled &&
+            featureBoolean(PostFilterPreferences.FILTER_POST_USER_ID_COMMENTS)
+        ) {
+            postUserIdList.mapNotNull { it.toLongOrNull() }.filter { it > 0L }.toSet()
+        } else {
+            emptySet()
+        }
         val postModelScoreFilterEnabled = customPostFilterEnabled &&
             restrictedBoolean(PostFilterPreferences.FILTER_POST_MODEL_SCORE)
         val tabCustomizationEnabled = TabCustomizationPreferences.isEnabled(p)
@@ -204,13 +219,15 @@ internal object EffectiveSettingsPolicy {
             } else {
                 emptyList()
             },
+            isPostContentKeywordFilterEnabled = postContentKeywordFilterEnabled,
+            postContentKeywordList = if (postContentKeywordFilterEnabled) {
+                PostFilterPreferences.parseKeywordList(PostFilterPreferences.FILTER_POST_CONTENT_KEYWORD_LIST.read(p))
+            } else {
+                emptyList()
+            },
             isPostModelScoreFilterEnabled = postModelScoreFilterEnabled,
             isPostUserIdFilterEnabled = postUserIdFilterEnabled,
-            postUserIdList = if (postUserIdFilterEnabled) {
-                PostFilterPreferences.parseUserIdList(PostFilterPreferences.FILTER_POST_USER_ID_LIST.read(p))
-            } else {
-                emptySet()
-            },
+            postUserIdList = postUserIdList,
             postModelScoreThresholds = if (postModelScoreFilterEnabled) {
                 parseModelScoreThresholds(PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS.read(p))
             } else {
@@ -224,12 +241,18 @@ internal object EffectiveSettingsPolicy {
             postModelScoreStatsPostLimit = PostFilterPreferences.FILTER_POST_MODEL_SCORE_STATS_POST_LIMIT.read(p).coerceAtLeast(MIN_MODEL_SCORE_STATS_POST_LIMIT),
             isDetailedLoggingEnabled = restrictedBoolean(AccountPreferences.ENABLE_DETAILED_LOGGING),
             commentLevelFilter = CommentLevelFilterSettings(
-                enabled = featureBoolean(CommentFilterPreferences.ENABLE),
+                enabled = commentFilterEnabled,
                 minimumLevel = CommentFilterPreferences.MINIMUM_LEVEL.read(p).coerceIn(
                     CommentFilterPreferences.MIN_LEVEL, CommentFilterPreferences.MAX_LEVEL,
                 ),
                 keepWithReplies = CommentFilterPreferences.KEEP_WITH_REPLIES.read(p),
                 skipNested = CommentFilterPreferences.SKIP_NESTED.read(p),
+                contentKeywords = if (commentKeywordFilterEnabled) {
+                    PostFilterPreferences.parseKeywordList(CommentFilterPreferences.CONTENT_KEYWORD_LIST.read(p))
+                } else {
+                    emptyList()
+                },
+                blockedUserIds = commentBlockedUserIds,
             ),
             isCommentShortcutEnabled = featureBoolean(CommentFilterPreferences.SHORTCUT) &&
                 capabilities.isAvailable(CommentFilterPreferences.KEY_ENABLE),

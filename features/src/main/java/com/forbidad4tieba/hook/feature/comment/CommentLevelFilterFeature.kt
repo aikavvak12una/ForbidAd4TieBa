@@ -12,7 +12,7 @@ internal val CommentLevelFilterFeature = FeatureDefinition.single(
     phase = FeaturePhase.SYMBOL,
     process = FeatureProcess.MAIN,
     enabled = { available(HookFeatureKey.COMMENT_LEVEL_FILTER) &&
-        (it.commentLevelFilter.enabled || (it.isCommentShortcutEnabled && available(HookFeatureKey.COMMENT_SHORTCUT))) },
+        (it.commentLevelFilter.isActive || (it.isCommentShortcutEnabled && available(HookFeatureKey.COMMENT_SHORTCUT))) },
     deferAfterLaunch = true,
 ) { cl, _ ->
     CommentFilterContract.resolve(cl, symbols)?.let(CommentLevelFilterHook::hook)

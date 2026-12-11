@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tbclient.PbContent
 import tbclient.PbPage.DataRes
 import tbclient.Post
 import tbclient.SubPost
@@ -114,14 +115,101 @@ class CommentLevelFilterTest {
         assertSame(data, apply(data))
     }
 
+    @Test
+    fun contentKeywordAndUserIdFilterCommentsAndSubfloorsIgnoringLevelBypassFlags() {
+        val spamChild = child(level = 10, authorId = 20, texts = listOf("Buy ", "SPAM now"))
+        val blockedUserChild = child(level = 12, authorId = 99, texts = listOf("normal subfloor"))
+        val cleanChild = child(level = 10, authorId = 21, texts = listOf("hello"))
+
+        val firstFloor = post(
+            level = 1,
+            count = 3,
+            children = listOf(spamChild, blockedUserChild, cleanChild),
+            id = 1,
+            floor = 1,
+            authorId = 99,
+            texts = listOf("SPAM in thread body"),
+        )
+        val keywordWithReplies = post(
+            level = 10,
+            count = 1,
+            children = listOf(cleanChild),
+            id = 2,
+            authorId = 10,
+            texts = listOf("contains ", "Spam"),
+        )
+        val blockedUserWithReplies = post(
+            level = 10,
+            count = 1,
+            children = listOf(cleanChild),
+            id = 3,
+            authorId = 99,
+            texts = listOf("normal comment"),
+        )
+        val cleanPost = post(
+            level = 10,
+            count = 3,
+            children = listOf(spamChild, blockedUserChild, cleanChild),
+            id = 4,
+            authorId = 11,
+            texts = listOf("ordinary"),
+        )
+
+        val keywordAndUserSettings = CommentLevelFilterSettings(
+            enabled = true,
+            minimumLevel = 5,
+            keepWithReplies = true,
+            skipNested = true,
+            contentKeywords = listOf("spam"),
+            blockedUserIds = setOf(99L),
+        )
+        val data = DataRes.Builder(page(firstFloor, keywordWithReplies, blockedUserWithReplies, cleanPost)).apply {
+            first_floor_post = firstFloor
+        }.build(false)
+        val result = apply(data, keywordAndUserSettings)
+
+        // Floor 1 body survives even when matching keyword & blocked user, while its inline subfloors are filtered.
+        assertEquals(listOf(1L, 4L), result.post_list!!.map { it.id })
+        assertEquals(listOf(21L), result.post_list!!.first().sub_post_list!!.sub_post_list!!.map { it.author_id })
+        assertEquals(listOf(21L), result.post_list!!.last().sub_post_list!!.sub_post_list!!.map { it.author_id })
+        assertEquals(listOf(21L), result.first_floor_post!!.sub_post_list!!.sub_post_list!!.map { it.author_id })
+
+        // Expanded subfloor page still filters keywords and blocked users even when level skipNested=true and level enabled=false.
+        val userOnlySettings = CommentLevelFilterSettings(
+            enabled = false,
+            minimumLevel = 5,
+            keepWithReplies = true,
+            skipNested = true,
+            contentKeywords = listOf("spam"),
+            blockedUserIds = setOf(99L),
+        )
+        val expanded = tbclient.PbFloor.DataRes.Builder().apply {
+            post = cleanPost
+            subpost_list = listOf(spamChild, blockedUserChild, cleanChild)
+            subpost_num = 3
+            page = Any()
+        }.build(false)
+        val expandedResult = filter.filter(expanded, true, userOnlySettings) as tbclient.PbFloor.DataRes
+        assertEquals(listOf(21L), expandedResult.subpost_list!!.map { it.author_id })
+        assertEquals(listOf(21L), expandedResult.post!!.sub_post_list!!.sub_post_list!!.map { it.author_id })
+    }
+
+    private fun pbTexts(texts: List<String>): List<PbContent> =
+        texts.map { value -> PbContent.Builder().apply { text = value }.build(false) }
+
     private fun user(id: Long, level: Int?) = User.Builder().apply {
         this.id = id
         level_id = level
     }.build(false)
 
-    private fun child(level: Int?) = SubPostList.Builder().apply {
-        author = user(2, level)
-        author_id = 2
+    private fun child(
+        level: Int?,
+        authorId: Long = 2,
+        texts: List<String> = emptyList(),
+    ) = SubPostList.Builder().apply {
+        author = user(authorId, level)
+        author_id = authorId
+        content = pbTexts(texts)
     }.build(false)
 
     private fun post(
@@ -129,11 +217,15 @@ class CommentLevelFilterTest {
         count: Int = 0,
         children: List<SubPostList> = emptyList(),
         id: Long = 10,
+        floor: Int = 2,
+        authorId: Long = 1,
+        texts: List<String> = emptyList(),
     ) = Post.Builder().apply {
         this.id = id
-        floor = 2
-        author = user(1, level)
-        author_id = 1
+        this.floor = floor
+        author = user(authorId, level)
+        author_id = authorId
+        content = pbTexts(texts)
         sub_post_number = count
         sub_post_list = SubPost.Builder().apply {
             sub_post_list = Collections.unmodifiableList(children)

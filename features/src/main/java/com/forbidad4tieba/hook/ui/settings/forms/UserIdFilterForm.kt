@@ -19,14 +19,21 @@ import com.forbidad4tieba.hook.config.PostUserFilterSettings
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.feature.ad.PostUserFilterController
 import com.forbidad4tieba.hook.feature.ad.PostUserFilterController.Status
+import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_DESC_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_TITLE_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_SECTION_TITLE_SP
+import com.forbidad4tieba.hook.ui.SwitchItem
 import com.forbidad4tieba.hook.ui.UiStyle
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.createDialogScrollContainer
+import com.forbidad4tieba.hook.ui.createDivider
+import com.forbidad4tieba.hook.ui.createSwitchRow
 import com.forbidad4tieba.hook.ui.dialogThemeFor
 import com.forbidad4tieba.hook.ui.setSettingsTitle
+import com.forbidad4tieba.hook.ui.settings.SettingsFormSupport.descriptionWithScanSupport
+import com.forbidad4tieba.hook.ui.settings.SettingsFormSupport.labelWithScanSupport
+import com.forbidad4tieba.hook.ui.settings.SettingsFormSupport.resolveSwitchSupport
 import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.doAfterTextChanged
 import com.forbidad4tieba.hook.ui.settings.SettingsInputViews.styleMultilineInput
 import com.forbidad4tieba.hook.ui.settingsDialogContentTopPadding
@@ -34,7 +41,12 @@ import com.forbidad4tieba.hook.ui.settingsDialogPadding
 import com.forbidad4tieba.hook.ui.showSettingsDialog
 
 internal object UserIdFilterForm {
-    fun showCustomPostFilterUserIdDialog(context: Context, prefs: SharedPreferences) {
+    fun showCustomPostFilterUserIdDialog(
+        context: Context,
+        prefs: SharedPreferences,
+        commentItem: SwitchItem,
+        featureStatusMap: Map<String, HookFeatureStatus>,
+    ) {
         var controller: PostUserFilterController? = null
         try {
             val owner = PostUserFilterController(context, prefs).also { controller = it }
@@ -106,8 +118,24 @@ internal object UserIdFilterForm {
                 addView(label(UiText.Settings.CUSTOM_POST_FILTER_USER_ID_GUIDE,
                     SETTINGS_ROW_TITLE_SP, tokens.textPrimary).apply {
                     setLineSpacing(3f * density, 1f)
-                    setPadding(0, 0, 0, dp(16))
+                    setPadding(0, 0, 0, dp(8))
                 })
+                val commentSupport = resolveSwitchSupport(commentItem, featureStatusMap)
+                addView(createSwitchRow(
+                    context = context,
+                    prefs = prefs,
+                    label = labelWithScanSupport(commentItem.label, commentSupport),
+                    description = descriptionWithScanSupport(commentItem.description, commentSupport),
+                    prefKey = commentItem.prefKey,
+                    padding = padding,
+                    enabled = commentSupport.supported,
+                    defaultValue = if (commentSupport.supported) {
+                        prefs.getBoolean(commentItem.prefKey, commentItem.defaultValue)
+                    } else {
+                        false
+                    },
+                ))
+                addView(createDivider(context, padding))
                 addView(inputRow)
                 addView(statusView)
                 addView(listTitle)

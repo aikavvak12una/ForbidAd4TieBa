@@ -15,9 +15,12 @@ class CommentProtocol(cl: ClassLoader) {
     val user = CommentProtoType("tbclient.User", cl)
     val userId = user.member("id", java.lang.Long::class.java)
     val userLevel = user.member("level_id", Integer::class.java)
+    val content = CommentProtoType("tbclient.PbContent", cl)
+    val contentText = content.member("text", String::class.java)
     val child = CommentProtoType("tbclient.SubPostList", cl)
     val childAuthor = child.member("author", user.type)
     val childAuthorId = child.member("author_id", java.lang.Long::class.java)
+    val childContent = child.member("content", List::class.java)
     val children = CommentProtoType("tbclient.SubPost", cl)
     val childList = children.member("sub_post_list", List::class.java)
     val post = CommentProtoType("tbclient.Post", cl)
@@ -25,6 +28,7 @@ class CommentProtocol(cl: ClassLoader) {
     val postFloor = post.member("floor", Integer::class.java)
     val postAuthor = post.member("author", user.type)
     val postAuthorId = post.member("author_id", java.lang.Long::class.java)
+    val postContent = post.member("content", List::class.java)
     val postChildCount = post.member("sub_post_number", Integer::class.java)
     val postChildren = post.member("sub_post_list", children.type)
     val hot = CommentProtoType("tbclient.PbHotPost", cl)
@@ -46,6 +50,7 @@ class CommentProtocol(cl: ClassLoader) {
 class CommentProtoField internal constructor(private val source: Field, internal val builder: Field) {
     fun get(value: Any): Any? = source.get(value)
     fun number(value: Any): Long? = (get(value) as? Number)?.toLong()
+    fun text(value: Any): String? = get(value) as? String
     fun list(value: Any): List<*>? = get(value) as? List<*>
 }
 

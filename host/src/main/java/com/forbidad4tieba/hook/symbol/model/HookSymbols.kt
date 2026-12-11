@@ -83,7 +83,7 @@ data class HookSymbols internal constructor(
 
     companion object {
         const val CACHE_SCHEMA_VERSION = 63
-        const val DEXKIT_RULE_VERSION = 157
+        const val DEXKIT_RULE_VERSION = 158
 
         fun unsupported(scanErrors: List<String> = emptyList(), createdAt: Long = 0L): HookSymbols =
             buildHookSymbols {

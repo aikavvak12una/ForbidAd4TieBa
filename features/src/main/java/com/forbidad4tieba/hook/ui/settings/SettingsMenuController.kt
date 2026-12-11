@@ -59,6 +59,8 @@ import com.forbidad4tieba.hook.ui.settings.forms.CustomPostFilterForm.showCustom
 import com.forbidad4tieba.hook.ui.settings.forms.CommentLevelFilterForm.showCommentLevelFilterDialog
 import com.forbidad4tieba.hook.ui.settings.forms.FreeCopyForm.showFreeCopyDialog
 import com.forbidad4tieba.hook.ui.settings.forms.HomeTopTabsForm.showHomeTopTabDialog
+import com.forbidad4tieba.hook.ui.settings.forms.KeywordFilterForm.showCommentFilterKeywordDialog
+import com.forbidad4tieba.hook.ui.settings.forms.KeywordFilterForm.showCustomPostFilterContentKeywordDialog
 import com.forbidad4tieba.hook.ui.settings.forms.KeywordFilterForm.showCustomPostFilterKeywordDialog
 import com.forbidad4tieba.hook.ui.settings.forms.UserIdFilterForm.showCustomPostFilterUserIdDialog
 import com.forbidad4tieba.hook.ui.settings.forms.PbLikeAutoReplyForm.showPbLikeAutoReplyDialog
@@ -108,7 +110,11 @@ internal object SettingsMenuController {
                     onCommentLevelFilter = { items -> showCommentLevelFilterDialog(context, prefs, items) },
                     onCustomPostModelScore = { showCustomPostModelScoreDialog(context, prefs) },
                     onCustomPostFilterKeyword = { showCustomPostFilterKeywordDialog(context, prefs) },
-                    onCustomPostFilterUserId = { showCustomPostFilterUserIdDialog(context, prefs) },
+                    onCustomPostFilterContentKeyword = { showCustomPostFilterContentKeywordDialog(context, prefs) },
+                    onCustomPostFilterUserId = { items ->
+                        showCustomPostFilterUserIdDialog(context, prefs, items.single(), featureStatusMap)
+                    },
+                    onCommentFilterKeyword = { showCommentFilterKeywordDialog(context, prefs) },
                     onPbLikeAutoReply = { showPbLikeAutoReplyDialog(context, prefs) },
                     onFreeCopy = { items -> showFreeCopyDialog(context, prefs, items, featureStatusMap) },
                     onPerformanceOptimization = { groups ->
