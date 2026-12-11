@@ -209,6 +209,8 @@ internal object EffectiveSettingsPolicy {
             isAiImageCreationDisabled = performanceChildBoolean(PerformancePreferences.DISABLE_AI_IMAGE_CREATION),
             isPerformanceOptimizationEnabled = performanceOptimizationEnabled,
             isCookieSyncDedupEnabled = performanceChildBoolean(PerformancePreferences.COOKIE_SYNC_DEDUP),
+            isAbFlagsOptimized = performanceChildBoolean(PerformancePreferences.OPTIMIZE_AB_FLAGS),
+            isCloudHotUpdateBlocked = performanceChildBoolean(PerformancePreferences.BLOCK_CLOUD_HOT_UPDATE),
             isPrivateReadReceiptInvisibleEnabled = restrictedBoolean(AccountPreferences.PRIVATE_READ_RECEIPT_INVISIBLE),
             isPostVoteFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_VOTE),
             isPostVideoFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_VIDEO),

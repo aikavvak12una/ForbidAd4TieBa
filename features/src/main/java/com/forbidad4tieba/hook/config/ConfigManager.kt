@@ -68,6 +68,22 @@ object ConfigManager {
         }
     }
 
+    internal fun isInitialized(): Boolean = prefs != null
+
+    /**
+     * Reads the persisted cloud hot-update block choice before Application.attach completes,
+     * so early Titan patch loading in attachBaseContext can honor the user's setting without
+     * performing disk I/O inside the hook callback.
+     */
+    internal fun readEarlyCloudHotUpdateBlockEnabled(context: Context): Boolean = runCatching {
+        val localPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val userSettings = UserSettingsReader.read(localPrefs)
+        !restrictedFeatureUnlockBlockedByRemote &&
+            AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.read(userSettings) &&
+            PerformancePreferences.ENABLE_PERFORMANCE_OPTIMIZATION.read(userSettings) &&
+            PerformancePreferences.BLOCK_CLOUD_HOT_UPDATE.read(userSettings)
+    }.getOrDefault(false)
+
     internal fun currentValues(): SettingsValues? = prefs?.readOnlyValues()
 
     fun snapshot(): SettingsSnapshot = settingsSnapshot

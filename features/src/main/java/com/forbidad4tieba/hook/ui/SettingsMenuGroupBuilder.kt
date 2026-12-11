@@ -262,6 +262,8 @@ internal object SettingsMenuGroupBuilder {
             UiText.Settings.GROUP_PERFORMANCE,
             listOf(
                 SwitchItem(PerformancePreferences.COOKIE_SYNC_DEDUP),
+                SwitchItem(PerformancePreferences.OPTIMIZE_AB_FLAGS),
+                SwitchItem(PerformancePreferences.BLOCK_CLOUD_HOT_UPDATE),
                 SwitchItem(PerformancePreferences.DISABLE_AD_SDK_COMPONENTS),
                 SwitchItem(PerformancePreferences.DISABLE_VIDEO_COMPONENTS),
                 SwitchItem(PerformancePreferences.DISABLE_YY_BACKGROUND),

@@ -19,6 +19,8 @@ import com.forbidad4tieba.hook.core.DetailedLogSession
 import com.forbidad4tieba.hook.core.TitanRuntimeState
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.feature.ad.CustomPostModelScoreStats
+import com.forbidad4tieba.hook.feature.perf.CloudHotUpdateCleaner
+import com.forbidad4tieba.hook.feature.perf.EarlyCloudHotUpdateGate
 import com.forbidad4tieba.hook.feature.signin.AutoSignInManager
 import com.forbidad4tieba.hook.feature.ui.AutoRefreshHook
 import com.forbidad4tieba.hook.ui.AboutInfoManager
@@ -163,6 +165,14 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             } else {
                 runCatching { SettingsBackup.discardPending(context) }.onFailure { failure ->
                     XposedCompat.logW("[SettingsBackup] restore request cleanup failed: ${failure.javaClass.simpleName}")
+                }
+            }
+            val earlyCloudHotUpdateBlocked = ConfigManager.readEarlyCloudHotUpdateBlockEnabled(context)
+            EarlyCloudHotUpdateGate.publishEarly(earlyCloudHotUpdateBlocked)
+            if (earlyCloudHotUpdateBlocked) {
+                val removed = CloudHotUpdateCleaner.cleanInstalledHotUpdates(context)
+                if (removed > 0) {
+                    XposedCompat.log("[CloudHotUpdate] cleaned installed hot-update entries: $removed")
                 }
             }
         }

@@ -8,6 +8,8 @@ object PerformancePreferences {
     const val KEY_ENABLE_PERFORMANCE_OPTIMIZATION = "enable_performance_optimization"
     // Preserve the saved choice while narrowing the former AB bundle to Cookie deduplication.
     const val KEY_COOKIE_SYNC_DEDUP = "force_host_performance_flags"
+    const val KEY_OPTIMIZE_AB_FLAGS = "optimize_ab_flags"
+    const val KEY_BLOCK_CLOUD_HOT_UPDATE = "block_cloud_hot_update"
     const val KEY_DISABLE_AD_SDK_COMPONENTS = "disable_ad_sdk_components"
     const val KEY_DISABLE_VIDEO_COMPONENTS = "disable_video_components"
     const val KEY_DISABLE_YY_BACKGROUND = "disable_yy_background"
@@ -23,6 +25,14 @@ object PerformancePreferences {
     internal val COOKIE_SYNC_DEDUP = BooleanPreference(
         KEY_COOKIE_SYNC_DEDUP, true, PreferenceUse.SWITCH, HookFeatureKey.COOKIE_SYNC_DEDUP,
         SwitchPresentation(UiText.Settings.COOKIE_SYNC_DEDUP_LABEL, UiText.Settings.COOKIE_SYNC_DEDUP_DESC),
+    )
+    internal val OPTIMIZE_AB_FLAGS = BooleanPreference(
+        KEY_OPTIMIZE_AB_FLAGS, true, PreferenceUse.SWITCH, HookFeatureKey.OPTIMIZE_AB_FLAGS,
+        SwitchPresentation(UiText.Settings.OPTIMIZE_AB_FLAGS_LABEL, UiText.Settings.OPTIMIZE_AB_FLAGS_DESC),
+    )
+    internal val BLOCK_CLOUD_HOT_UPDATE = BooleanPreference(
+        KEY_BLOCK_CLOUD_HOT_UPDATE, false, PreferenceUse.SWITCH, HookFeatureKey.BLOCK_CLOUD_HOT_UPDATE,
+        SwitchPresentation(UiText.Settings.BLOCK_CLOUD_HOT_UPDATE_LABEL, UiText.Settings.BLOCK_CLOUD_HOT_UPDATE_DESC),
     )
     internal val DISABLE_AD_SDK_COMPONENTS = BooleanPreference(
         KEY_DISABLE_AD_SDK_COMPONENTS, true, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_AD_SDK_COMPONENTS,
@@ -87,6 +97,8 @@ object PerformancePreferences {
     internal val preferences: List<Preference<*>> = listOf(
         ENABLE_PERFORMANCE_OPTIMIZATION,
         COOKIE_SYNC_DEDUP,
+        OPTIMIZE_AB_FLAGS,
+        BLOCK_CLOUD_HOT_UPDATE,
         DISABLE_AD_SDK_COMPONENTS,
         DISABLE_VIDEO_COMPONENTS,
         DISABLE_YY_BACKGROUND,

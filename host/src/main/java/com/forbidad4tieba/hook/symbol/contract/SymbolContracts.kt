@@ -8,6 +8,8 @@ internal object SymbolContracts {
         NativeOfflineFavoriteArchiveContract,
         CommentShortcutContract,
         PerformanceContract,
+        AbTestOptContract,
+        CloudHotUpdateContract,
         AiImageCreationContract,
         VideoDisableContract,
         YyBackgroundContract,

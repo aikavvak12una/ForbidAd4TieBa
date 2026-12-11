@@ -157,7 +157,15 @@ class SettingsCompletenessTest {
             onCommentLevelFilter = ::collect,
             onCustomPostModelScore = {}, onCustomPostFilterKeyword = {}, onCustomPostFilterContentKeyword = {},
             onPbLikeAutoReply = {}, onCustomPostFilterUserId = ::collect, onCommentFilterKeyword = {},
-            onFreeCopy = ::collect, onPerformanceOptimization = { groups -> groups.forEach { collect(it.items, preselected = true) } },
+            onFreeCopy = ::collect, onPerformanceOptimization = { groups ->
+                groups.forEach { group ->
+                    val (defaultOff, defaultOn) = group.items.partition {
+                        it.prefKey == PerformancePreferences.KEY_BLOCK_CLOUD_HOT_UPDATE
+                    }
+                    collect(defaultOn, preselected = true)
+                    collect(defaultOff, preselected = false)
+                }
+            },
             onAutoSignIn = {}, onReplyVisibilityProbe = {}, onDetailedLogSave = {},
             onTabCustomization = ::collect, onHomeTopTab = {}, onBottomTab = {},
             onBottomTabLiquidGlass = {},

@@ -388,6 +388,8 @@ class AllSettingsBehaviorTest {
                 // selection, so assert it is inactive, then reconstruct only its former independent
                 // toggle for the unchanged golden comparison. The domain test covers both choices.
                 assertFalse(result.snapshot.isDefaultLzlEarliestEnabled)
+                assertEquals(backgroundDefaultsEnabled, result.snapshot.isAbFlagsOptimized)
+                assertFalse(result.snapshot.isCloudHotUpdateBlocked)
                 val legacySimpleToggles = SimpleToggle.entries.mapNotNull { toggle -> when {
                     toggle in result.snapshot.simpleToggles -> toggle.name
                     else -> null
@@ -401,6 +403,7 @@ class AllSettingsBehaviorTest {
                     .replace("simpleToggles=${result.snapshot.simpleToggles}", "simpleToggles=$legacySimpleToggles")
                     .replace(Regex(", isCloudDialogAdBlockEnabled=(?:true|false), isCloudDialogWhitelistEnabled=(?:true|false)"), "")
                     .replace(", isAiImageCreationDisabled=$backgroundDefaultsEnabled", "")
+                    .replace(", isAbFlagsOptimized=$backgroundDefaultsEnabled, isCloudHotUpdateBlocked=false", "")
                     .replace("isEnterForumWebFilterEnabled=${result.snapshot.isEnterForumWebFilterEnabled}",
                         "isEnterForumWebFilterEnabled=${scanAvailable && savedEnterForum == true}")
                     .replace(", isYyBackgroundDisabled=$backgroundDefaultsEnabled, isSwanPreloadDisabled=$backgroundDefaultsEnabled", "")

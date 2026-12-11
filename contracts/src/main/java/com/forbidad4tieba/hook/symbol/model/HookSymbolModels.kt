@@ -49,6 +49,8 @@ object HookFeatureKey {
     const val ENABLE_COMMENT_AVATAR_DIRECT_PROFILE = "enable_comment_avatar_direct_profile"
     const val DISABLE_AUTO_REFRESH = "disable_auto_refresh"
     const val COOKIE_SYNC_DEDUP = "force_host_performance_flags"
+    const val OPTIMIZE_AB_FLAGS = "optimize_ab_flags"
+    const val BLOCK_CLOUD_HOT_UPDATE = "block_cloud_hot_update"
     const val DISABLE_AD_SDK_COMPONENTS = "disable_ad_sdk_components"
     const val DISABLE_AI_IMAGE_CREATION = "disable_ai_image_creation"
     const val DISABLE_VIDEO_COMPONENTS = "disable_video_components"
@@ -108,6 +110,8 @@ object HookFeatureKey {
         ENABLE_COMMENT_AVATAR_DIRECT_PROFILE,
         DISABLE_AUTO_REFRESH,
         COOKIE_SYNC_DEDUP,
+        OPTIMIZE_AB_FLAGS,
+        BLOCK_CLOUD_HOT_UPDATE,
         DISABLE_AD_SDK_COMPONENTS,
         DISABLE_AI_IMAGE_CREATION,
         DISABLE_VIDEO_COMPONENTS,

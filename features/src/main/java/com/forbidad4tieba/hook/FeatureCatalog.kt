@@ -25,10 +25,14 @@ import com.forbidad4tieba.hook.feature.diagnostic.ReplyVisibilityProbeFeature
 import com.forbidad4tieba.hook.feature.diagnostic.TiebaHostLogFeature
 import com.forbidad4tieba.hook.feature.im.PrivateReadReceiptBlockFeature
 import com.forbidad4tieba.hook.feature.ad.PostPageAdAbFeature
+import com.forbidad4tieba.hook.feature.perf.AbTestOptFeature
+import com.forbidad4tieba.hook.feature.perf.CloudHotUpdateBlockFeature
+import com.forbidad4tieba.hook.feature.perf.CloudHotUpdateEarlyTitanFeature
 import com.forbidad4tieba.hook.feature.perf.PbScrollPoolFeature
 import com.forbidad4tieba.hook.feature.perf.PerformanceFeature
 import com.forbidad4tieba.hook.feature.perf.VideoComponentsFeature
 import com.forbidad4tieba.hook.feature.privacy.CrashReportBlockFeature
+import com.forbidad4tieba.hook.feature.privacy.MsaoaidsecBlockFeature
 import com.forbidad4tieba.hook.feature.share.ImageViewerNativeShareFeature
 import com.forbidad4tieba.hook.feature.share.ShareTrackingParamCleanerFeature
 import com.forbidad4tieba.hook.feature.ui.AutoLoadMoreFeature
@@ -94,6 +98,8 @@ internal object FeatureCatalog {
         UpgradePopWindowBlockFeature,
         HomeFeedPromptBarBlockFeature,
         CrashReportBlockFeature,
+        MsaoaidsecBlockFeature,
+        CloudHotUpdateEarlyTitanFeature,
         FreeCopyCommentInjectionFeature,
         FreeCopyNativeFeature,
         FirstLikePopupBlockFeature,
@@ -108,6 +114,8 @@ internal object FeatureCatalog {
         PostReplyLiquidGlassFeature,
         PostPageAdAbFeature,
         PerformanceFeature,
+        AbTestOptFeature,
+        CloudHotUpdateBlockFeature,
         VideoComponentsFeature,
         YyBackgroundFeature,
         SwanPreloadFeature,
