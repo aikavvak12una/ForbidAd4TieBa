@@ -1,7 +1,8 @@
 package com.forbidad4tieba.hook.ui
 
-import com.forbidad4tieba.hook.config.SettingsCatalog
 import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.config.FeatureFailureStore
+import com.forbidad4tieba.hook.config.SettingsCatalog
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 
@@ -10,6 +11,7 @@ internal data class SettingsSwitchSupport(
     val partial: Boolean,
     val note: String?,
     val unknown: Boolean = false,
+    val statusWarning: String? = null,
 )
 
 internal object SettingsSwitchSupportResolver {
@@ -23,6 +25,15 @@ internal object SettingsSwitchSupportResolver {
                 supported = false,
                 partial = false,
                 note = null,
+                statusWarning = UiText.Settings.FEATURE_UNAVAILABLE_CURRENT_VERSION,
+            )
+        }
+        if (FeatureFailureStore.isUnavailable(prefKey)) {
+            return SettingsSwitchSupport(
+                supported = false,
+                partial = false,
+                note = null,
+                statusWarning = UiText.Settings.FEATURE_UNAVAILABLE_CURRENT_VERSION,
             )
         }
         val featureKey = SettingsCatalog.capabilityFor(prefKey)
@@ -31,6 +42,14 @@ internal object SettingsSwitchSupportResolver {
                 partial = false,
                 note = null,
             )
+        if (FeatureFailureStore.isUnavailable(featureKey)) {
+            return SettingsSwitchSupport(
+                supported = false,
+                partial = false,
+                note = null,
+                statusWarning = UiText.Settings.FEATURE_UNAVAILABLE_CURRENT_VERSION,
+            )
+        }
         val availabilityState = ConfigManager.getScanFeatureAvailabilityState(prefKey)
         val status = featureStatusMap[featureKey]
             ?: return SettingsSwitchSupport(
@@ -44,6 +63,11 @@ internal object SettingsSwitchSupportResolver {
                     ConfigManager.ScanFeatureAvailabilityState.AVAILABLE -> null
                 },
                 unknown = availabilityState == ConfigManager.ScanFeatureAvailabilityState.UNKNOWN,
+                statusWarning = if (availabilityState == ConfigManager.ScanFeatureAvailabilityState.DISABLED) {
+                    UiText.Settings.FEATURE_UNAVAILABLE_CURRENT_VERSION
+                } else {
+                    null
+                },
             )
         return when (status.state) {
             HookFeatureState.DISABLED -> {
@@ -53,6 +77,7 @@ internal object SettingsSwitchSupportResolver {
                     supported = false,
                     partial = false,
                     note = UiText.Settings.SCAN_DISABLED_PREFIX + critical,
+                    statusWarning = UiText.Settings.FEATURE_UNAVAILABLE_CURRENT_VERSION,
                 )
             }
             HookFeatureState.PARTIAL -> {
@@ -70,6 +95,18 @@ internal object SettingsSwitchSupportResolver {
                 note = null,
             )
         }
+    }
+
+    fun resolveParentWarning(
+        childPrefKeys: List<String>,
+        featureStatusMap: Map<String, HookFeatureStatus>,
+    ): String? {
+        if (childPrefKeys.isEmpty()) return null
+        val anyUnavailable = childPrefKeys.any { childKey ->
+            resolve(childKey, supported = true, featureStatusMap = featureStatusMap).statusWarning ==
+                UiText.Settings.FEATURE_UNAVAILABLE_CURRENT_VERSION
+        }
+        return if (anyUnavailable) UiText.Settings.PARENT_PARTIAL_UNAVAILABLE else null
     }
 
     fun mergeDescription(base: String?, note: String?): String? {

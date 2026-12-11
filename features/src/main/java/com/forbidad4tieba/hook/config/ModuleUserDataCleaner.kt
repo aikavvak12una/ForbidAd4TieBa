@@ -8,7 +8,6 @@ import com.forbidad4tieba.hook.HookProcess
 import com.forbidad4tieba.hook.contracts.ModuleDataPaths
 import com.forbidad4tieba.hook.core.Constants
 import com.forbidad4tieba.hook.core.XposedCompat
-import com.forbidad4tieba.hook.feature.diagnostic.DetailedLogExporter
 import java.io.File
 import java.util.Locale
 
@@ -134,11 +133,6 @@ internal object ModuleUserDataCleaner {
                 failed.add(label)
                 XposedCompat.logW("[ModuleUserDataCleaner] $label: ${failure.message}")
             }
-        }
-        if (fullReset) {
-            val exports = DetailedLogExporter.clearOwnedExports(context)
-            deleted.addAll(exports.first)
-            failed.addAll(exports.second)
         }
         return Result(deleted.distinct(), failed.distinct()).also {
             XposedCompat.log("[ModuleUserDataCleaner] full=$fullReset success=${it.success} deleted=${it.deletedTargets.size} failed=${it.failedTargets}")

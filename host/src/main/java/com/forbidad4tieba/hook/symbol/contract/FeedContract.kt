@@ -7,8 +7,6 @@ import com.forbidad4tieba.hook.symbol.contract.CapabilityPolicy.statusFromMissin
 import com.forbidad4tieba.hook.symbol.contract.RestoredMembers.resolveMethodByCachedSpec
 import com.forbidad4tieba.hook.symbol.model.CustomPostCardFilterSymbols
 import com.forbidad4tieba.hook.symbol.model.FeedAdSymbols
-import com.forbidad4tieba.hook.symbol.model.FeedInfoLogSchema
-import com.forbidad4tieba.hook.symbol.model.FeedInfoLogSymbols
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
@@ -65,7 +63,7 @@ object FeedContract : SymbolContract("Feed") {
         output[feedForumTabBundleSpec] = runScanStep("CustomPostCardBlockHook.ForumTabScope", logger, scanErrors, null) {
             ForumTabBundleSymbolScanner.scan(context, cl, logger)
         }
-        runScanInto("FeedInfoLogHook.Bind", output) { staged ->
+        runScanInto("CustomPostCardBlockHook.Bind", output) { staged ->
             FeedCardSymbolScanner.scanBind(cl, logger, staged)
         }
         output[FeedContract.feedCardSchemaGetterSpec] =
@@ -150,54 +148,6 @@ object FeedContract : SymbolContract("Feed") {
             )
         } catch (t: Throwable) {
             Diagnostics.log("[FeedAdHook] symbol resolve FAILED: ${t.message}")
-            Diagnostics.log(t)
-            null
-        }
-    }
-
-    fun resolveFeedInfoLogSymbols(
-        cl: ClassLoader,
-        symbols: HookSymbols?,
-    ): FeedInfoLogSymbols? {
-        return try {
-            val resolvedSymbols = symbols ?: run {
-                Diagnostics.log("[FeedInfoLogHook] skipped: scan symbols unavailable")
-                return null
-            }
-            val bindMethodName = resolvedSymbols[FeedContract.feedCardBindMethod]?.takeIf { it.isNotBlank() } ?: run {
-                Diagnostics.log("[FeedInfoLogHook] skipped: feedCardBindMethod missing")
-                return null
-            }
-            val bindMethodSpec = resolvedSymbols[FeedContract.feedCardBindMethodSpec]?.takeIf { it.isNotBlank() } ?: run {
-                Diagnostics.log("[FeedInfoLogHook] skipped: feedCardBindMethodSpec missing")
-                return null
-            }
-            val feedCardViewClass = ScanReflection.safeFindClass(StableTiebaHookPoints.FEED_CARD_VIEW_CLASS, cl) ?: run {
-                Diagnostics.log(
-                    "[FeedInfoLogHook] skipped: class not found: " +
-                        StableTiebaHookPoints.FEED_CARD_VIEW_CLASS,
-                )
-                return null
-            }
-            val bindMethod = resolveMethodByCachedSpec(feedCardViewClass, bindMethodSpec, bindMethodName) ?: run {
-                Diagnostics.log(
-                    "[FeedInfoLogHook] skipped: method not found: " +
-                        "${StableTiebaHookPoints.FEED_CARD_VIEW_CLASS}.$bindMethodSpec",
-                )
-                return null
-            }
-            bindMethod.isAccessible = true
-            val templateKeyMethod = FeedTargetRestoration.templateKey(cl, resolvedSymbols[FeedContract.feedTemplateKeyMethod])
-            val schema = FeedInfoLogSchema.from(bindMethod, templateKeyMethod)
-            schema.discoveryError?.let { error ->
-                Diagnostics.log("[FeedInfoLogHook] schema discovery partial: $error")
-            }
-            FeedInfoLogSymbols(
-                bindMethod = bindMethod,
-                schema = schema,
-            )
-        } catch (t: Throwable) {
-            Diagnostics.log("[FeedInfoLogHook] symbol resolve FAILED: ${t.message}")
             Diagnostics.log(t)
             null
         }
@@ -317,14 +267,13 @@ object FeedContract : SymbolContract("Feed") {
             recommendCard.checks(symbols),
         )
         add(
-            "FeedInfoLogHook.Bind",
+            "CustomPostCardBlockHook.Bind",
             "${StableTiebaHookPoints.FEED_CARD_VIEW_CLASS}.${symbols[FeedContract.feedCardBindMethodSpec]}",
             listOf(FeedContract.feedCardBindMethodSpec.check(symbols)),
         )
     }.build()
 
     internal override val pointOwners = listOf(
-        PointOwner("FeedInfoLogHook.Bind", false, listOf(HookFeatureKey.DETAILED_LOGGING)),
         PointOwner("FeedAdHook.TemplateKey", false, listOf(HookFeatureKey.BLOCK_AD_FEED, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)),
         PointOwner("FeedAdHook.LoadMore", false, listOf(HookFeatureKey.BLOCK_AD_FEED, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)),
         PointOwner("CustomPostCardBlockHook", true, listOf(HookFeatureKey.ENABLE_CUSTOM_POST_FILTER)),

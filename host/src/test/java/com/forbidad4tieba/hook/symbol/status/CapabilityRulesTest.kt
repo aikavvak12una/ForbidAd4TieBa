@@ -74,12 +74,7 @@ class CapabilityRulesTest {
         assertEquals(HookFeatureState.DISABLED, status(symbols, HookFeatureKey.BLOCK_AD_SEARCH_BOX_TEXT).state)
     }
 
-    @Test fun stableLoggingAndOptionalPointsDoNotDisableTheirConsumers() {
-        val logging = status(buildHookSymbols {}, HookFeatureKey.DETAILED_LOGGING)
-        assertEquals(HookFeatureState.PARTIAL, logging.state)
-        assertTrue(logging.missingCritical.isEmpty())
-        assertTrue(logging.missingOptional.containsAll(listOf(
-            "ReplyServerResponseLogHook", "AgreeServerResponseLogHook", "FeedInfoLogHook.Bind")))
+    @Test fun optionalPointsDoNotDisableTheirConsumers() {
         val ad = buildHookSymbols {
             this[PbAdRequestContract.pbAdBidCommonRequestModelClass] = "fixture.Request"
             this[PbAdRequestContract.pbAdBidCommonRequestStartMethods] = listOf("start")

@@ -67,20 +67,23 @@ class EffectiveSettingsPolicyTest {
         val user = UserSettings(mapOf(
             AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN to true,
             AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
-            AccountPreferences.KEY_ENABLE_DETAILED_LOGGING to true,
+            ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST to true,
         ))
         assertFalse(
             EffectiveSettingsPolicy.derive(user, HostCapabilities(emptyMap()), RemoteSettingsPolicy(false))
                 .snapshot.isAutoSignInEnabled,
         )
-        val partial = HostCapabilities(mapOf(HookFeatureKey.AUTO_SIGN_IN to ScanFeatureAvailabilityState.PARTIAL))
+        val partial = HostCapabilities(mapOf(
+            HookFeatureKey.AUTO_SIGN_IN to ScanFeatureAvailabilityState.PARTIAL,
+            HookFeatureKey.VERIFY_REPLY_AFTER_POST to ScanFeatureAvailabilityState.PARTIAL,
+        ))
         assertTrue(
             EffectiveSettingsPolicy.derive(user, partial, RemoteSettingsPolicy(false))
                 .snapshot.isAutoSignInEnabled,
         )
         assertFalse(
             EffectiveSettingsPolicy.derive(user, partial, RemoteSettingsPolicy(true))
-                .snapshot.isDetailedLoggingEnabled,
+                .snapshot.isReplyVisibilityProbeEnabled,
         )
         assertTrue(user.getBoolean(AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED, false))
     }

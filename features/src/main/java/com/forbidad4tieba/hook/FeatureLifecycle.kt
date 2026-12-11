@@ -15,7 +15,6 @@ import com.forbidad4tieba.hook.config.ModuleUserDataCleaner
 import com.forbidad4tieba.hook.config.SettingsSnapshot
 import com.forbidad4tieba.hook.config.backup.SettingsBackup
 import com.forbidad4tieba.hook.core.Constants
-import com.forbidad4tieba.hook.core.DetailedLogSession
 import com.forbidad4tieba.hook.core.TitanRuntimeState
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.feature.ad.CustomPostModelScoreStats
@@ -49,6 +48,7 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
 
     override fun onModuleLoaded(processName: String) {
         this.processName = processName
+        FeatureFailureReporter.install()
         XposedCompat.log("[MainHook] onModuleLoaded: process=${processName}")
     }
 
@@ -206,32 +206,9 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             sAppContext = app
             ConfigManager.init(app)
             val isMainProcess = HookProcess.isMain(processName)
-            val startupSettings = ConfigManager.snapshot()
-            if (isMainProcess && startupSettings.isDetailedLoggingEnabled) {
-                val runtimeEnvironmentResult = runCatching {
-                    AboutInfoManager.runtimeEnvironmentJsonForSettings(app)
-                }
-                DetailedLogSession.start(
-                    processName = processName,
-                    runtimeEnvironment = runtimeEnvironmentResult.getOrElse { error ->
-                        "unavailable (${error.javaClass.name}: ${error.message.orEmpty()})"
-                    },
-                )
-                runtimeEnvironmentResult.exceptionOrNull()?.let { error ->
-                    XposedCompat.logW(
-                        "[MainHook] runtimeEnvironment collection FAILED: " +
-                            "${error.javaClass.name}: ${error.message.orEmpty()}",
-                    )
-                }
-            }
             XposedCompat.log("[MainHook] > ConfigManager initialized, app=${app.packageName}")
             if (isMainProcess) {
                 ModuleForegroundActivityTracker.register(app)
-                if (startupSettings.isDetailedLoggingEnabled) {
-                    runStartupTask("log Titan startup") {
-                        logTitanStartupIfNeeded(app, cl)
-                    }
-                }
             } else {
                 XposedCompat.log("[MainHook] > Skip auto sign in non-main process: $processName")
             }
@@ -271,11 +248,6 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
         ) {
             runStartupTask("schedule auto sign in") {
                 scheduleAutoSignIn(app)
-            }
-        }
-        if (isMainProcess && ConfigManager.snapshot().isDetailedLoggingEnabled) {
-            SettingsDiagnostics.formatPerformanceStatusLines(settingsSnapshot).forEach { line ->
-                XposedCompat.log("[MainHook] > $line")
             }
         }
         if (isMainProcess && shouldMaintainCustomPostModelScoreStats(settingsSnapshot)) {
@@ -368,16 +340,7 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
                 if (symbolLoadResult.pendingScan) {
                     XposedCompat.log("[MainHook] > Scan availability skipped: no cached symbols yet")
                 }
-                if (ConfigManager.snapshot().isDetailedLoggingEnabled) {
-                    HookSymbolResolver.formatFeatureStatusLines(symbols).forEach { line ->
-                        XposedCompat.log("[MainHook] > $line")
-                    }
-                    HookSymbolResolver.formatHookPointStatusLines(symbols).forEach { line ->
-                        XposedCompat.log("[MainHook] > $line")
-                    }
-                } else {
-                    symbols.scanErrors.forEach { error -> XposedCompat.logW("[MainHook] scan error: $error") }
-                }
+                symbols.scanErrors.forEach { error -> XposedCompat.logW("[MainHook] scan error: $error") }
             }
 
         } catch (t: Throwable) {

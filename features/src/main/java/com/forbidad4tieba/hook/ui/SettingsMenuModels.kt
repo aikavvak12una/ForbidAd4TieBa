@@ -8,6 +8,7 @@ internal data class SwitchItem(
     val actionIcon: String? = null,
     val actionContentDescription: String? = null,
     val descriptionOverride: String? = null,
+    val childPrefKeys: List<String> = emptyList(),
     val onActionClick: (() -> Unit)? = null,
 ) {
     private val presentation = requireNotNull(preference.presentation)

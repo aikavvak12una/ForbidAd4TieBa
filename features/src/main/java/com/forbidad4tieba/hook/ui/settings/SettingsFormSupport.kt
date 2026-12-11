@@ -10,7 +10,6 @@ internal object SettingsFormSupport {
     fun labelWithScanSupport(label: String, support: SettingsSwitchSupport): String {
         return when {
             support.unknown -> UiText.Settings.withScanUnknownSuffix(label)
-            !support.supported -> UiText.Settings.withUnsupportedSuffix(label)
             support.partial -> UiText.Settings.withPartialSuffix(label)
             else -> label
         }

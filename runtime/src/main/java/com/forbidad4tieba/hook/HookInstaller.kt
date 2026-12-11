@@ -5,6 +5,7 @@ import com.forbidad4tieba.hook.core.RuntimeHooks
 
 object HookInstaller {
     private val records = LinkedHashMap<String, HookInstallRecord>()
+    @Volatile var onInstallFailure: ((HookInstallRecord) -> Unit)? = null
 
     fun snapshot(): List<HookInstallRecord> = synchronized(records) { records.values.toList() }
 
@@ -30,8 +31,12 @@ object HookInstaller {
         val record = HookInstallRecord(processName, phase, entry.id, outcome, System.nanoTime() - start)
         synchronized(records) { records["$phase:${entry.id}"] = record }
         when (outcome.state) {
-            InstallState.FAILED, InstallState.PARTIAL, InstallState.ROLLED_BACK, InstallState.ROLLBACK_FAILED ->
+            InstallState.FAILED, InstallState.PARTIAL, InstallState.ROLLED_BACK, InstallState.ROLLBACK_FAILED -> {
                 XposedCompat.logW(record.formatLine())
+                if (outcome.state != InstallState.PARTIAL) {
+                    onInstallFailure?.invoke(record)
+                }
+            }
             else -> XposedCompat.logD { record.formatLine() }
         }
         return record

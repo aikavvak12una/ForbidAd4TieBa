@@ -416,10 +416,12 @@ class AllSettingsBehaviorTest {
                     .replace(", isPerformanceOptimizationEnabled=", "$retiredBeforePerformanceMaster, isPerformanceOptimizationEnabled=")
                     .replace(", isPrivateReadReceiptInvisibleEnabled=", "$retiredBeforePrivateReceipt, isPrivateReadReceiptInvisibleEnabled=")
                     .replace(", isAutoRefreshDisabled=", "$retiredBackgroundProjection, isAutoRefreshDisabled=")
+                val retiredDetailedLogging =
+                    ", isDetailedLoggingEnabled=${result.snapshot.areRestrictedFeaturesUnlocked && values["enable_detailed_logging"] == true}"
                 val legacySnapshot = performanceProjection.substringBefore(", commentLevelFilter=")
                     .replace(", isHomeTopTabFixedEnabled=false, homeTopTabFixedKeys=[]", "")
                     .replace("isFloatingBottomBarEnabled=", "isBottomTabLiquidGlassEnabled=")
-                    .replace(result.snapshot.bottomTabLiquidGlass.toString(), legacyStyle) + ")"
+                    .replace(result.snapshot.bottomTabLiquidGlass.toString(), legacyStyle) + retiredDetailedLogging + ")"
                 val text = legacySnapshot + "/" + result.normalizedBottomTabs
                 val hash = MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
                 results += "$name/$state/$locked=$hash"

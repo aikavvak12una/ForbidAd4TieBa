@@ -134,6 +134,7 @@ internal object UserIdFilterForm {
                     } else {
                         false
                     },
+                    statusWarning = commentSupport.statusWarning,
                 ))
                 addView(createDivider(context, padding))
                 addView(inputRow)

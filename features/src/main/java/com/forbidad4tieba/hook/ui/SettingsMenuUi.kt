@@ -593,6 +593,7 @@ internal fun createSwitchRow(
     actionIcon: String? = null,
     actionContentDescription: String? = null,
     onActionClick: (() -> Unit)? = null,
+    statusWarning: String? = null,
 ): View {
     val tokens = UiStyle.tokens(context)
     val density = context.resources.displayMetrics.density
@@ -636,6 +637,23 @@ internal fun createSwitchRow(
             setLineSpacing(1f * density, 1f)
         }
         textContainer.addView(tvDesc)
+    }
+
+    if (!statusWarning.isNullOrBlank()) {
+        val tvWarning = TextView(context).apply {
+            text = statusWarning
+            textSize = SETTINGS_ROW_DESC_SP
+            setTextColor(tokens.warning)
+            setPadding(
+                0,
+                (SETTINGS_DESC_TOP_PADDING_DP * density).toInt(),
+                (SETTINGS_DESC_RIGHT_PADDING_DP * density).toInt(),
+                0,
+            )
+            includeFontPadding = false
+            setLineSpacing(1f * density, 1f)
+        }
+        textContainer.addView(tvWarning)
     }
 
     row.addView(textContainer, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f))

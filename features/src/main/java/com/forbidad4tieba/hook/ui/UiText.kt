@@ -459,25 +459,20 @@ object UiText {
         const val DISABLE_SWAN_PRELOAD_DESC = "阻止小程序预加载调度与预加载服务启动，保留主动打开小程序和公共组件。\n* 首次打开小程序可能等待更久"
         const val OPTIMIZE_PB_SCROLL_POOL_LABEL = "帖子页滚动复用池优化"
         const val OPTIMIZE_PB_SCROLL_POOL_DESC = "修复列表文本控件空池异常并提高评论楼层视图复用上限，降低快速滑动时的卡顿"
-        const val DETAILED_LOGGING_LABEL = "输出详细日志"
-        const val DETAILED_LOGGING_DESC = "从最近一次冷启动开始记录，需重启生效\n* 包含账号数据等敏感信息，勿随意分享"
-        const val DETAILED_LOG_SAVE_ACTION_DESC = "正在保存日志"
-        const val DETAILED_LOG_SAVE_STARTED = "正在保存日志"
-        const val DETAILED_LOG_SAVE_ALREADY_RUNNING = "日志正在保存，请稍候"
-        const val DETAILED_LOG_SAVE_NO_SESSION = "暂无日志；请开启详细日志后重启贴吧"
-        const val DETAILED_LOG_SAVE_EMPTY = "本次尚未记录到日志"
-        const val DETAILED_LOG_SAVE_FAILED = "日志保存失败"
 
         const val ACTION_ICON_SETTINGS = "\u2630"
         const val ACTION_ICON_PLAY = "\u25b6"
-        const val ACTION_ICON_SAVE = "\u21e9"
 
-        const val UNSUPPORTED_SUFFIX = " (当前版本不支持)"
         const val SCAN_UNKNOWN_SUFFIX = " (需要扫描或不支持)"
         const val PARTIAL_SUFFIX = "\u26a0"
         const val SCAN_UNKNOWN_NOTE = "需要反混淆扫描后确认可用"
         const val SCAN_DISABLED_PREFIX = "缺失关键方法："
         const val SCAN_PARTIAL_PREFIX = "缺失："
+        const val FEATURE_UNAVAILABLE_CURRENT_VERSION = "该功能在当前版本不可用"
+        const val PARENT_PARTIAL_UNAVAILABLE = "部分功能不可用"
+        const val BUTTON_COPY = "复制"
+        const val RUNTIME_ENV_COPIED = "已复制运行环境信息"
+        fun runtimeFailureToast(owner: String, message: String): String = "功能异常($owner)：$message"
 
         const val ABOUT = "关于"
         const val UNKNOWN = "未知"
@@ -494,7 +489,6 @@ object UiText {
         const val DONE = "完成"
         const val DONE_AND_RESTART = "完成并重启"
 
-        fun detailedLogSaved(fileName: String): String = "日志已保存到系统下载文件夹：$fileName"
 
         const val SETTINGS_SAVED = "设置已保存，重启贴吧生效。"
         const val APP_RESTARTING = "正在重启应用"
@@ -622,7 +616,6 @@ object UiText {
 
         fun withRestartHint(message: String): String = "$message$RESTART_HINT"
         fun withRestartTiebaHint(message: String): String = "$message$RESTART_TIEBA_HINT"
-        fun withUnsupportedSuffix(label: String): String = "$label$UNSUPPORTED_SUFFIX"
         fun withScanUnknownSuffix(label: String): String = "$label$SCAN_UNKNOWN_SUFFIX"
         fun withPartialSuffix(label: String): String = "$label$PARTIAL_SUFFIX"
         fun restrictedFeatureConfirmWaiting(seconds: Int): String = "$RESTRICTED_FEATURE_CONFIRM (${seconds}s)"

@@ -88,17 +88,9 @@ object CollectionSearchHook {
     private val sDiskIoExecutor by lazy { lazySingleThreadExecutor("tbhook-collect-cache-io") }
     private val sNetExecutor by lazy { lazySingleThreadExecutor("tbhook-collect-search-net") }
 
-    private inline fun dbg(message: () -> String) {
-        if (ConfigManager.snapshot().isDetailedLoggingEnabled) {
-            XposedCompat.logD("[CollectionSearchHook][dbg] ${message()}")
-        }
-    }
+    private inline fun dbg(message: () -> String) = Unit
 
-    private fun dbg(message: String) {
-        if (ConfigManager.snapshot().isDetailedLoggingEnabled) {
-            XposedCompat.logD("[CollectionSearchHook][dbg] $message")
-        }
-    }
+    private fun dbg(message: String) = Unit
 
     private fun methodName(method: Method?): String {
         if (method == null) return "null"

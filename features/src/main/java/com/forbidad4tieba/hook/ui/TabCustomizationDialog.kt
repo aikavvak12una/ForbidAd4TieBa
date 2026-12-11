@@ -27,7 +27,6 @@ internal object TabCustomizationDialog {
                 )
                 val label = when {
                     support.unknown -> UiText.Settings.withScanUnknownSuffix(item.label)
-                    !support.supported -> UiText.Settings.withUnsupportedSuffix(item.label)
                     support.partial -> UiText.Settings.withPartialSuffix(item.label)
                     else -> item.label
                 }
@@ -43,6 +42,7 @@ internal object TabCustomizationDialog {
                     actionIcon = item.actionIcon,
                     actionContentDescription = item.actionContentDescription,
                     onActionClick = item.onActionClick,
+                    statusWarning = support.statusWarning,
                 )
                 val switchView = checkNotNull(findSwitchView(row)) {
                     "Switch view missing for ${item.prefKey}"

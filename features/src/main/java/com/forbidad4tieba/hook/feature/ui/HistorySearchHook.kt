@@ -42,17 +42,9 @@ object HistorySearchHook {
     @Volatile
     private var sRuntimeTargets: HistorySearchSymbols? = null
 
-    private inline fun dbg(message: () -> String) {
-        if (ConfigManager.snapshot().isDetailedLoggingEnabled) {
-            XposedCompat.logD("[HistorySearchHook][dbg] ${message()}")
-        }
-    }
+    private inline fun dbg(message: () -> String) = Unit
 
-    private fun dbg(message: String) {
-        if (ConfigManager.snapshot().isDetailedLoggingEnabled) {
-            XposedCompat.logD("[HistorySearchHook][dbg] $message")
-        }
-    }
+    private fun dbg(message: String) = Unit
 
     internal fun hook(symbols: HistorySearchSymbols) {
         val mod = XposedCompat.module ?: return

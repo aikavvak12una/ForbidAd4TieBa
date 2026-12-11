@@ -88,14 +88,6 @@ object ReplyVisibilityProbeHook {
         } else {
             AGREE_OBJ_TYPE_REPLY
         }
-        if (ConfigManager.snapshot().isDetailedLoggingEnabled) {
-            XposedCompat.logD {
-                "$TAG accepted reply pid=$pid tid=$tid fid=$fid " +
-                    "quote_id=${quoteId.orEmpty()} " +
-                    "sub_post_id=${subPostId.orEmpty()} obj_type=$objType"
-            }
-        }
-
         dispatchProbe(
             targets = targets,
             request = ProbeRequest(tid = tid, pid = pid, fid = fid, objType = objType, attempt = 1),
@@ -163,13 +155,6 @@ object ReplyVisibilityProbeHook {
             targets.httpMessageAddParamMethod.invoke(message, "forum_id", request.fid)
             targets.httpMessageAddParamMethod.invoke(message, "post_id", request.pid)
             targets.httpMessageAddHeaderMethod.invoke(message, "needSig", "1")
-            if (ConfigManager.snapshot().isDetailedLoggingEnabled) {
-                XposedCompat.logD {
-                    "$TAG send ${if (trackResponse) "probe" else "cancel"} " +
-                        "thread_id=${request.tid} post_id=${request.pid} forum_id=${request.fid} " +
-                        "op_type=$opType obj_type=${request.objType} agree_type=$AGREE_TYPE_LIKE"
-                }
-            }
 
             if (trackResponse) {
                 tag = targets.bdUniqueIdGenMethod.invoke(null) ?: run {

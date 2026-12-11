@@ -27,7 +27,6 @@ internal data class SettingsMenuGroupActions(
     val onPerformanceOptimization: (List<SettingGroup>) -> Unit,
     val onAutoSignIn: () -> Unit,
     val onReplyVisibilityProbe: () -> Unit,
-    val onDetailedLogSave: () -> Unit,
     val onTabCustomization: (List<SwitchItem>) -> Unit,
     val onHomeTopTab: () -> Unit,
     val onBottomTab: () -> Unit,
@@ -127,23 +126,32 @@ internal object SettingsMenuGroupBuilder {
         customPostFilterItems: List<SwitchItem>,
     ): List<SwitchItem> {
         val items = mutableListOf<SwitchItem>()
+        val commentLevelChildren = listOf(
+            SwitchItem(CommentFilterPreferences.KEEP_WITH_REPLIES),
+            SwitchItem(CommentFilterPreferences.SKIP_NESTED),
+            SwitchItem(CommentFilterPreferences.SHORTCUT),
+            SwitchItem(
+                CommentFilterPreferences.CONTENT_KEYWORD_ENABLE,
+                actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                onActionClick = actions.onCommentFilterKeyword,
+            ),
+        )
         items.add(
-            SwitchItem(CommentFilterPreferences.ENABLE, actionIcon = UiText.Settings.ACTION_ICON_SETTINGS) {
-                actions.onCommentLevelFilter(listOf(
-                    SwitchItem(CommentFilterPreferences.KEEP_WITH_REPLIES),
-                    SwitchItem(CommentFilterPreferences.SKIP_NESTED),
-                    SwitchItem(CommentFilterPreferences.SHORTCUT),
-                    SwitchItem(
-                        CommentFilterPreferences.CONTENT_KEYWORD_ENABLE,
-                        actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
-                        onActionClick = actions.onCommentFilterKeyword,
-                    ),
-                ))
+            SwitchItem(
+                CommentFilterPreferences.ENABLE,
+                actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                childPrefKeys = commentLevelChildren.map { it.prefKey },
+            ) {
+                actions.onCommentLevelFilter(commentLevelChildren)
             },
         )
         if (restrictedFeaturesUnlocked) {
             items.add(
-                SwitchItem(AdPreferences.BLOCK_AD, actionIcon = UiText.Settings.ACTION_ICON_SETTINGS) {
+                SwitchItem(
+                    AdPreferences.BLOCK_AD,
+                    actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                    childPrefKeys = adBlockItems.map { it.prefKey },
+                ) {
                     actions.onAdBlock(adBlockItems)
                 }
             )
@@ -152,6 +160,7 @@ internal object SettingsMenuGroupBuilder {
             SwitchItem(
                 PostFilterPreferences.ENABLE_CUSTOM_POST_FILTER,
                 actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                childPrefKeys = customPostFilterItems.map { it.prefKey } + PostFilterPreferences.FILTER_POST_USER_ID_COMMENTS.key,
             ) {
                 actions.onCustomPostFilter(customPostFilterItems)
             }
@@ -170,6 +179,7 @@ internal object SettingsMenuGroupBuilder {
                 LzlStylePreferences.ENABLED,
                 actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
                 actionContentDescription = UiText.Settings.LZL_STYLE_TITLE,
+                childPrefKeys = listOf(LzlStylePreferences.DEFAULT_EARLIEST.key),
                 onActionClick = { actions.onLzlStyle(listOf(SwitchItem(LzlStylePreferences.DEFAULT_EARLIEST))) },
             ),
             SwitchItem(
@@ -181,6 +191,7 @@ internal object SettingsMenuGroupBuilder {
             SwitchItem(
                 FreeCopyPreferences.ENABLE_FREE_COPY,
                 actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                childPrefKeys = freeCopyItems.map { it.prefKey },
                 onActionClick = { actions.onFreeCopy(freeCopyItems) },
             ),
             SwitchItem(ExtensionPreferences.DISABLE_AUTO_REFRESH),
@@ -216,6 +227,7 @@ internal object SettingsMenuGroupBuilder {
                 SwitchItem(
                     PerformancePreferences.ENABLE_PERFORMANCE_OPTIMIZATION,
                     actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                    childPrefKeys = performanceGroups.flatMap { it.items }.map { it.prefKey },
                 ) {
                     actions.onPerformanceOptimization(performanceGroups)
                 }
@@ -236,14 +248,6 @@ internal object SettingsMenuGroupBuilder {
                     ReplyPreferences.VERIFY_REPLY_AFTER_POST,
                     actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
                     onActionClick = actions.onReplyVisibilityProbe,
-                )
-            )
-            items.add(
-                SwitchItem(
-                    AccountPreferences.ENABLE_DETAILED_LOGGING,
-                    actionIcon = UiText.Settings.ACTION_ICON_SAVE,
-                    actionContentDescription = UiText.Settings.DETAILED_LOG_SAVE_ACTION_DESC,
-                    onActionClick = actions.onDetailedLogSave,
                 )
             )
         }
@@ -279,19 +283,23 @@ internal object SettingsMenuGroupBuilder {
         ),
     )
 
-    private fun uiOptimizeItems(actions: SettingsMenuGroupActions): List<SwitchItem> = listOf(
-        SwitchItem(
-            TabPreferences.ENABLE_TAB_CUSTOMIZATION,
-            actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
-            actionContentDescription = UiText.Settings.TAB_CUSTOMIZATION_LABEL,
-            onActionClick = { actions.onTabCustomization(tabCustomizationItems(actions)) },
-        ),
-        SwitchItem(TabPreferences.HIDE_HOME_TAB_RED_DOT),
-        *SimpleToggle.entries.filter { it.group == SimpleToggle.Group.UI_OPTIMIZE }.map(::SwitchItem).toTypedArray(),
-        SwitchItem(ExtensionPreferences.HIDE_INPUT_MEME_BAR),
-        SwitchItem(ExtensionPreferences.HIDE_PB_TOP_ENTER_BAR),
-        SwitchItem(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS),
-    )
+    private fun uiOptimizeItems(actions: SettingsMenuGroupActions): List<SwitchItem> {
+        val tabItems = tabCustomizationItems(actions)
+        return listOf(
+            SwitchItem(
+                TabPreferences.ENABLE_TAB_CUSTOMIZATION,
+                actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                actionContentDescription = UiText.Settings.TAB_CUSTOMIZATION_LABEL,
+                childPrefKeys = tabItems.map { it.prefKey },
+                onActionClick = { actions.onTabCustomization(tabItems) },
+            ),
+            SwitchItem(TabPreferences.HIDE_HOME_TAB_RED_DOT),
+            *SimpleToggle.entries.filter { it.group == SimpleToggle.Group.UI_OPTIMIZE }.map(::SwitchItem).toTypedArray(),
+            SwitchItem(ExtensionPreferences.HIDE_INPUT_MEME_BAR),
+            SwitchItem(ExtensionPreferences.HIDE_PB_TOP_ENTER_BAR),
+            SwitchItem(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS),
+        )
+    }
 
     private fun tabCustomizationItems(actions: SettingsMenuGroupActions): List<SwitchItem> = listOf(
         SwitchItem(

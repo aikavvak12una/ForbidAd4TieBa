@@ -173,10 +173,10 @@ class ConfigManagerTest {
             assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
 
             // A refresh waiting for publication must not revive preferences detached by a reset.
-            user.prefs.edit().putBoolean(AccountPreferences.KEY_ENABLE_DETAILED_LOGGING, true).apply()
+            user.prefs.edit().putBoolean(ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST, true).apply()
             context.user = preferences(mutableMapOf(
                 "user_settings_version_code" to build.versionCode,
-                AccountPreferences.KEY_ENABLE_DETAILED_LOGGING to false,
+                ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST to false,
                 AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
             )).prefs
             val refresh = FutureTask<Unit> { ConfigManager.refreshRuntimeSettings() }
@@ -192,7 +192,7 @@ class ConfigManagerTest {
                     ConfigManager.resetRuntimeAfterUserDataClear(context)
                 }
                 refresh.get(10, TimeUnit.SECONDS)
-                assertFalse(ConfigManager.snapshot().isDetailedLoggingEnabled)
+                assertFalse(ConfigManager.snapshot().isReplyVisibilityProbeEnabled)
             } finally {
                 refresher.join(10000)
                 check(!refresher.isAlive)

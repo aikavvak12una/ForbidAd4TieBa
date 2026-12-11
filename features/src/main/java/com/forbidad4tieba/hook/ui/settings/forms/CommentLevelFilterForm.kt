@@ -10,6 +10,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import com.forbidad4tieba.hook.config.CommentFilterPreferences
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.ui.SettingsSwitchSupportResolver
 import com.forbidad4tieba.hook.ui.SwitchItem
 import com.forbidad4tieba.hook.ui.UiStyle
 import com.forbidad4tieba.hook.ui.UiText
@@ -64,10 +65,12 @@ internal object CommentLevelFilterForm {
                 if (item.prefKey == CommentFilterPreferences.KEY_CONTENT_KEYWORD_ENABLE) {
                     root.addView(createDivider(context, padding))
                 }
+                val support = SettingsSwitchSupportResolver.resolve(item.prefKey, item.supported, emptyMap())
                 val row = createSwitchRow(
                     context = context, prefs = prefs, label = item.label, description = item.description,
-                    prefKey = item.prefKey, padding = padding, enabled = true,
-                    defaultValue = prefs.getBoolean(item.prefKey, item.defaultValue),
+                    prefKey = item.prefKey, padding = padding, enabled = support.supported,
+                    defaultValue = if (support.supported) prefs.getBoolean(item.prefKey, item.defaultValue) else false,
+                    statusWarning = support.statusWarning,
                     actionIcon = item.actionIcon,
                     actionContentDescription = item.actionContentDescription,
                     onActionClick = item.onActionClick,

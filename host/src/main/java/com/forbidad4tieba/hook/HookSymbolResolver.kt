@@ -146,7 +146,7 @@ object HookSymbolResolver {
                 val accepted = acceptCachedSymbolsIfUsable(cached, cl, fingerprint, prefs, logger, "disk cache")
                 if (accepted != null) {
                     HookSymbolScanDiagnostics.log(logger, "disk cache usable: source=${accepted.source}")
-                    if (logger != null || Diagnostics.detailed()) {
+                    if (logger != null) {
                         HookSymbolScanDiagnostics.log(logger, "cache symbols: \n${describeSymbols(appCtx, accepted)}")
                     }
                     memoryCache.put(fingerprint, accepted)

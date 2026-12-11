@@ -74,7 +74,6 @@ object HookFeatureKey {
     const val PRIVATE_READ_RECEIPT_INVISIBLE = "private_read_receipt_invisible"
     const val CLEAN_SHARE_TRACKING_PARAMS = "clean_share_tracking_params"
     const val VERIFY_REPLY_AFTER_POST = "verify_reply_after_post"
-    const val DETAILED_LOGGING = "enable_detailed_logging"
     const val BLOCK_FIRST_LIKE_POPUP = "block_first_like_popup"
     const val BLOCK_NOTIFICATION_GUIDE = "block_notification_guide"
     const val NATIVE_OFFLINE_TRIAL = "native_offline_trial"
@@ -135,7 +134,6 @@ object HookFeatureKey {
         PRIVATE_READ_RECEIPT_INVISIBLE,
         CLEAN_SHARE_TRACKING_PARAMS,
         VERIFY_REPLY_AFTER_POST,
-        DETAILED_LOGGING,
         BLOCK_FIRST_LIKE_POPUP,
         BLOCK_NOTIFICATION_GUIDE,
         NATIVE_OFFLINE_TRIAL,

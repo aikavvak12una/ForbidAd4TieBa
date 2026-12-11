@@ -56,6 +56,7 @@ object ConfigManager {
             val localPrefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             appContext = appCtx
             prefs = localPrefs
+            FeatureFailureStore.init(appCtx)
             ensureUserSettingsVersion(localPrefs)
             PerformancePreferences.removeRetiredSettings(localPrefs)
             PerformancePreferences.initializeFloorDecorations(localPrefs)
@@ -259,6 +260,15 @@ object ConfigManager {
                     refreshUserSettingsSnapshot(p, reloadUserSettings = false)
                 }
             }
+        }
+    }
+
+    internal fun refreshAvailabilityFromFailures() {
+        val p = prefs ?: return
+        synchronized(this) {
+            val currentPrefs = prefs ?: return
+            if (currentPrefs !== p) return
+            refreshUserSettingsSnapshot(currentPrefs, reloadUserSettings = false)
         }
     }
 

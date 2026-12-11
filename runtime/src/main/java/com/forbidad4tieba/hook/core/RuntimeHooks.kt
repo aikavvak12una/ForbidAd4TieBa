@@ -16,6 +16,7 @@ object RuntimeHooks {
 
     private val attempt = ThreadLocal<Attempt?>()
     private val hooks = OwnedHookSet<Site, Registration> { it.release() }
+    @Volatile var onCallbackFailure: ((owner: String, purpose: String, failure: Throwable) -> Unit)? = null
 
     /** Prerequisite verification during installation only; hook callbacks never query ownership. */
     fun ownsActiveHandle(handle: XposedInterface.HookHandle): Boolean =
@@ -35,7 +36,14 @@ object RuntimeHooks {
             check(activation.active) { "Cannot replace an inactive hook: $site" }
             val next = Activation()
             val replacement = delegate.replaceHook { chain ->
-                if (next.active) hooker.intercept(chain) else chain.proceed()
+                if (next.active) {
+                    try {
+                        hooker.intercept(chain)
+                    } catch (t: Throwable) {
+                        onCallbackFailure?.invoke(site.owner, site.purpose, t)
+                        throw t
+                    }
+                } else chain.proceed()
             }
             activation.active = false
             activation = next
@@ -73,7 +81,14 @@ object RuntimeHooks {
                     exceptionMode?.let(builder::setExceptionMode)
                     hookId?.let(builder::setId)
                     val handle = builder.intercept { chain ->
-                        if (active.active) hooker.intercept(chain) else chain.proceed()
+                        if (active.active) {
+                            try {
+                                hooker.intercept(chain)
+                            } catch (t: Throwable) {
+                                onCallbackFailure?.invoke(owner, purpose, t)
+                                throw t
+                            }
+                        } else chain.proceed()
                     }
                     val current = attempt.get()
                     current?.let { it.created++ }

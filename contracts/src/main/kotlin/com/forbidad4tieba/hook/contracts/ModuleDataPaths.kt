@@ -5,6 +5,7 @@ object ModuleDataPaths {
     const val USER_SETTINGS = "tbhook_user_settings"
     const val MODULE_STATE = "tbhook_module_state"
     const val SYMBOL_CACHE = "tbhook_symbol_cache"
+    const val FEATURE_FAILURES = "tbhook_feature_failures"
     const val LEGACY_SETTINGS = "tiebahook_settings"
     const val ABOUT_DIRECTORY = "tbhook"
     const val LEGACY_ABOUT_FILE = "tbhook_about_cache.json"
@@ -19,7 +20,7 @@ object ModuleDataPaths {
     data class Entry(val area: Area, val relativePath: String, val fullResetOnly: Boolean = false)
 
     fun preferenceNames(fullReset: Boolean): List<String> =
-        listOfNotNull(USER_SETTINGS.takeIf { fullReset }, MODULE_STATE, SYMBOL_CACHE, LEGACY_SETTINGS)
+        listOfNotNull(USER_SETTINGS.takeIf { fullReset }, MODULE_STATE, SYMBOL_CACHE, FEATURE_FAILURES, LEGACY_SETTINGS)
 
     val files = listOf(
         Entry(Area.FILES, LEGACY_ABOUT_FILE),

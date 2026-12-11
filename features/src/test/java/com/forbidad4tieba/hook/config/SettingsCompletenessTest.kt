@@ -166,7 +166,7 @@ class SettingsCompletenessTest {
                     collect(defaultOff, preselected = false)
                 }
             },
-            onAutoSignIn = {}, onReplyVisibilityProbe = {}, onDetailedLogSave = {},
+            onAutoSignIn = {}, onReplyVisibilityProbe = {},
             onTabCustomization = ::collect, onHomeTopTab = {}, onBottomTab = {},
             onBottomTabLiquidGlass = {},
             onNativeOfflineTrial = {},

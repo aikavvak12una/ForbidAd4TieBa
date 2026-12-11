@@ -53,7 +53,6 @@ class SimpleToggleIntegrationTest {
         onPerformanceOptimization = {},
         onAutoSignIn = {},
         onReplyVisibilityProbe = {},
-        onDetailedLogSave = {},
         onTabCustomization = {},
         onHomeTopTab = {},
         onBottomTab = {},

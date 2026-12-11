@@ -3,6 +3,8 @@ package com.forbidad4tieba.hook.ui
 import android.content.Context
 import android.widget.Toast
 import com.forbidad4tieba.hook.HookSymbolResolver
+import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.config.FeatureFailureStore
 import com.forbidad4tieba.hook.config.ModuleUserDataCleaner
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import kotlin.concurrent.thread
@@ -26,11 +28,15 @@ internal object ScanController {
                     return@thread
                 }
             }
+            FeatureFailureStore.clear(appCtx)
             val symbols = HookSymbolResolver.resolve(
                 context = appCtx,
                 cl = cl,
                 forceRescan = true,
             )
+            val statusMap = HookSymbolResolver.featureStatusMap(symbols)
+            FeatureFailureStore.recordScanFailures(appCtx, symbols, statusMap)
+            ConfigManager.applyScanAvailability(appCtx, statusMap, refreshRuntime = true)
             val versionWarning = ScanMessages.versionWarning(symbols)
             when {
                 versionWarning != null -> toastOnMain(appCtx, versionWarning)

@@ -2,8 +2,6 @@ package com.forbidad4tieba.hook.symbol.scan
 
 import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
-import com.forbidad4tieba.hook.symbol.contract.AgreeLogContract
-import com.forbidad4tieba.hook.symbol.contract.ReplyLogContract
 import com.forbidad4tieba.hook.symbol.contract.ReplyVisibilityContract
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.model.ScanLogger
@@ -55,91 +53,12 @@ internal object ReplyVisibilityProbeSymbolScanner {
     private const val CMD_CONFIG_HTTP_CLASS = "com.baidu.tbadk.core.frameworkData.CmdConfigHttp"
     private const val CMD_CONFIG_HTTP_PB_FLOOR_AGREE_FIELD = "CMD_PB_FLOOR_AGREE"
 
-    fun scanReplyServerResponseLog(
-        cl: ClassLoader,
-        logger: ScanLogger?,
-        output: HookSymbolsBuilder,
-    ) {
-        val responseClass = safeFindClass(REPLY_SERVER_RESPONSE_CLASS, cl) ?: run {
-            log(logger, "replyServerResponseLog: class missing $REPLY_SERVER_RESPONSE_CLASS")
-            return
-        }
-        val decodeCandidates = declaredMethods("ReplyServerResponseLog.Response", responseClass, logger)
-            ?.filter { method ->
-                isReplyServerResponseDecodeMethod(method, REPLY_SERVER_RESPONSE_DECODE_METHOD)
-            } ?: return
-        val decodeMethod = decodeCandidates.singleOrNull() ?: run {
-            log(
-                logger,
-                "replyServerResponseLog: decode method candidates=" +
-                    decodeCandidates.joinToString(",") { describeMethodShape(it) }.ifBlank { "-" },
-            )
-            return
-        }
-        val resultJsonField = declaredFields("ReplyServerResponseLog.Response", responseClass, logger)
-            ?.singleOrNull { field ->
-                field.name == REPLY_SERVER_RESPONSE_RESULT_JSON_FIELD &&
-                    JSONObject::class.java.isAssignableFrom(field.type)
-            } ?: run {
-            log(logger, "replyServerResponseLog: result JSON field missing")
-            return
-        }
-        log(
-            logger,
-            "replyServerResponseLog matched: " +
-                "${responseClass.name}.${decodeMethod.name}[${resultJsonField.name}]",
-        )
-        output[ReplyLogContract.replyServerResponseClass] = responseClass.name
-        output[ReplyLogContract.replyServerResponseDecodeMethod] = decodeMethod.name
-        output[ReplyLogContract.replyServerResponseResultJsonField] = resultJsonField.name
-    }
-
     fun isReplyServerResponseDecodeMethod(method: Method, methodName: String): Boolean {
         return method.name == methodName &&
             method.returnType == Void.TYPE &&
             method.parameterTypes.size == 2 &&
             isIntType(method.parameterTypes[0]) &&
             method.parameterTypes[1] == ByteArray::class.java
-    }
-
-    fun scanAgreeServerResponseLog(
-        cl: ClassLoader,
-        logger: ScanLogger?,
-        output: HookSymbolsBuilder,
-    ) {
-        val responseClass = safeFindClass(AGREE_SERVER_RESPONSE_CLASS, cl) ?: run {
-            log(logger, "agreeServerResponseLog: class missing $AGREE_SERVER_RESPONSE_CLASS")
-            return
-        }
-        val jsonResponseClass = safeFindClass(JSON_HTTP_RESPONSED_MESSAGE_CLASS, cl) ?: run {
-            log(logger, "agreeServerResponseLog: base class missing $JSON_HTTP_RESPONSED_MESSAGE_CLASS")
-            return
-        }
-        if (!jsonResponseClass.isAssignableFrom(responseClass)) {
-            log(
-                logger,
-                "agreeServerResponseLog: $AGREE_SERVER_RESPONSE_CLASS is not a JsonHttpResponsedMessage",
-            )
-            return
-        }
-        val decodeCandidates = declaredMethods("AgreeServerResponseLog.Response", responseClass, logger)
-            ?.filter { method ->
-                isAgreeServerResponseDecodeLogicMethod(method, AGREE_SERVER_RESPONSE_DECODE_LOGIC_METHOD)
-            } ?: return
-        val decodeLogicMethod = decodeCandidates.singleOrNull() ?: run {
-            log(
-                logger,
-                "agreeServerResponseLog: decode logic method candidates=" +
-                    decodeCandidates.joinToString(",") { describeMethodShape(it) }.ifBlank { "-" },
-            )
-            return
-        }
-        log(
-            logger,
-            "agreeServerResponseLog matched: ${responseClass.name}.${decodeLogicMethod.name}",
-        )
-        output[AgreeLogContract.agreeServerResponseClass] = responseClass.name
-        output[AgreeLogContract.agreeServerResponseDecodeLogicMethod] = decodeLogicMethod.name
     }
 
     fun isAgreeServerResponseDecodeLogicMethod(method: Method, methodName: String): Boolean {

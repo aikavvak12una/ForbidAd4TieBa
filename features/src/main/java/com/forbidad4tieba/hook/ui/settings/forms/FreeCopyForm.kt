@@ -57,6 +57,7 @@ internal object FreeCopyForm {
                     } else {
                         false
                     },
+                    statusWarning = support.statusWarning,
                 )
                 val switchView = findSwitchView(row)
                 if (switchView == null) {

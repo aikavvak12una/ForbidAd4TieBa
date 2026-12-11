@@ -17,7 +17,6 @@ internal object SymbolContracts {
         CrashReportContract,
         DefaultPopupsContract,
         ProfileContract,
-        LoggingContract,
         PostPageAdContract,
         AdFamilyContract,
         HomeTabsContract,
@@ -64,8 +63,6 @@ internal object SymbolContracts {
         OriginalImageContract,
         ImageSharingContract,
         ForumPageAdContract,
-        ReplyLogContract,
-        AgreeLogContract,
         ReplyVisibilityContract,
     )
 

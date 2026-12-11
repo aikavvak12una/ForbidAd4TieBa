@@ -57,6 +57,7 @@ internal object AdBlockForm {
                     actionIcon = item.actionIcon,
                     actionContentDescription = item.actionContentDescription,
                     onActionClick = item.onActionClick,
+                    statusWarning = support.statusWarning,
                 )
                 val switchView = findSwitchView(row)
                 if (switchView == null) {

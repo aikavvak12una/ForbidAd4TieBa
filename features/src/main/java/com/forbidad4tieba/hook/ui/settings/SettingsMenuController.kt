@@ -48,7 +48,6 @@ import com.forbidad4tieba.hook.ui.createDivider
 import com.forbidad4tieba.hook.ui.createSwitchRow
 import com.forbidad4tieba.hook.ui.findSwitchView
 import com.forbidad4tieba.hook.ui.setSettingsTitle
-import com.forbidad4tieba.hook.ui.settings.SettingsEffects.saveDetailedLog
 import com.forbidad4tieba.hook.ui.settings.SettingsEffects.saveSettingsAndRestart
 import com.forbidad4tieba.hook.ui.settings.SettingsFormSupport.descriptionWithScanSupport
 import com.forbidad4tieba.hook.ui.settings.SettingsFormSupport.labelWithScanSupport
@@ -122,7 +121,6 @@ internal object SettingsMenuController {
                     },
                     onAutoSignIn = { AutoSignInManager.showResult(context) },
                     onReplyVisibilityProbe = { showReplyVisibilityProbeDialog(context, prefs) },
-                    onDetailedLogSave = { saveDetailedLog(context) },
                     onTabCustomization = { items ->
                         TabCustomizationDialog.show(context, prefs, items, featureStatusMap)
                     },
@@ -169,6 +167,11 @@ internal object SettingsMenuController {
                     val support = supportOf(item)
                     val finalLabel = labelWithScanSupport(item.label, support)
                     val finalDesc = descriptionWithScanSupport(item.description, support)
+                    val statusWarning = if (!support.supported) {
+                        support.statusWarning
+                    } else {
+                        SettingsSwitchSupportResolver.resolveParentWarning(item.childPrefKeys, featureStatusMap)
+                    }
 
                     val rowView = createSwitchRow(
                         context = context,
@@ -182,6 +185,7 @@ internal object SettingsMenuController {
                         actionIcon = item.actionIcon,
                         actionContentDescription = item.actionContentDescription,
                         onActionClick = item.onActionClick,
+                        statusWarning = statusWarning,
                     )
                     if (support.supported) {
                         findSwitchView(rowView)?.let { switchView ->
@@ -510,8 +514,9 @@ internal object SettingsMenuController {
             val tokens = UiStyle.tokens(context)
             val density = context.resources.displayMetrics.density
             val padding = settingsDialogPadding(density)
+            val envText = AboutInfoManager.runtimeEnvironmentJsonForSettings(context)
             val contentView = TextView(context).apply {
-                text = AboutInfoManager.runtimeEnvironmentJsonForSettings(context)
+                text = envText
                 applySettingsCodeTextStyle(tokens, density)
                 setTextIsSelectable(true)
                 setPadding(padding, settingsDialogContentTopPadding(padding), padding, padding)
@@ -528,6 +533,11 @@ internal object SettingsMenuController {
             val dialog = AlertDialog.Builder(context, dialogThemeFor(context))
                 .setSettingsTitle(context, UiText.Settings.RUNTIME_ENVIRONMENT)
                 .setView(scroll)
+                .setNeutralButton(UiText.Settings.BUTTON_COPY) { _, _ ->
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                    cm?.setPrimaryClip(android.content.ClipData.newPlainText(UiText.Settings.RUNTIME_ENVIRONMENT, envText))
+                    Toast.makeText(context, UiText.Settings.RUNTIME_ENV_COPIED, Toast.LENGTH_SHORT).show()
+                }
                 .setPositiveButton(UiText.Settings.BUTTON_OK, null)
                 .create()
             dialog.showSettingsDialog(density)

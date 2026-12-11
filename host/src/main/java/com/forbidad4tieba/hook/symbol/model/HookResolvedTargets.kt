@@ -274,11 +274,6 @@ data class FeedAdSymbols(
     val forumTabIdReader: ((Any) -> Int?)? = null,
 )
 
-data class FeedInfoLogSymbols(
-    val bindMethod: Method,
-    val schema: FeedInfoLogSchema,
-)
-
 data class ForumPageAdBlockSymbols(
     val responseParserMethod: Method?,
     val responseAdFields: List<Field>,
@@ -290,15 +285,6 @@ data class ForumPageAdBlockSymbols(
     val gameFloatingBarShowMethod: Method?,
     val gameFloatingBarField: Field?,
     val businessPromotJumpMethod: Method?,
-)
-
-data class ReplyServerResponseLogSymbols(
-    val decodeMethod: Method,
-    val resultJsonField: Field,
-)
-
-data class AgreeServerResponseLogSymbols(
-    val decodeLogicMethod: Method,
 )
 
 data class ReplyVisibilityProbeSymbols(

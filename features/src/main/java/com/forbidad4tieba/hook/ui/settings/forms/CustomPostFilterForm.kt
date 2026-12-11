@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.Toast
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.ui.SettingsSwitchSupportResolver
 import com.forbidad4tieba.hook.ui.SwitchItem
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.showSettingsDialog
@@ -44,6 +45,7 @@ internal object CustomPostFilterForm {
                 } else {
                     item.onActionClick
                 }
+                val support = SettingsSwitchSupportResolver.resolve(item.prefKey, item.supported, emptyMap())
                 val row = createSwitchRow(
                     context = context,
                     prefs = prefs,
@@ -51,8 +53,9 @@ internal object CustomPostFilterForm {
                     description = null,
                     prefKey = item.prefKey,
                     padding = padding,
-                    enabled = true,
-                    defaultValue = prefs.getBoolean(item.prefKey, item.defaultValue),
+                    enabled = support.supported,
+                    defaultValue = if (support.supported) prefs.getBoolean(item.prefKey, item.defaultValue) else false,
+                    statusWarning = support.statusWarning,
                     actionIcon = item.actionIcon,
                     actionContentDescription = item.actionContentDescription,
                     onActionClick = actionClick,

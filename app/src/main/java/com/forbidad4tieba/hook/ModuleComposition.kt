@@ -1,6 +1,5 @@
 package com.forbidad4tieba.hook
 
-import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.contracts.BuildIdentity
 import com.forbidad4tieba.hook.contracts.DiagnosticSink
 import com.forbidad4tieba.hook.contracts.Diagnostics
@@ -28,15 +27,11 @@ internal object ModuleComposition {
                 )
             }.getOrNull()
         }
-        XposedCompat.configureLogging {
-            !HookProcess.isSystemUi(processName) && ConfigManager.snapshot().isDetailedLoggingEnabled
-        }
         Diagnostics.initialize(object : DiagnosticSink {
             override fun info(message: String) = XposedCompat.log(message)
             override fun debug(message: String) = XposedCompat.logD(message)
             override fun warning(message: String) = XposedCompat.logW(message)
             override fun error(failure: Throwable) = XposedCompat.log(failure)
-            override fun detailed(): Boolean = XposedCompat.shouldOutputDetailedLogs()
         })
     }
 }

@@ -250,7 +250,6 @@ internal object EffectiveSettingsPolicy {
                 emptyMap()
             },
             postModelScoreStatsPostLimit = PostFilterPreferences.FILTER_POST_MODEL_SCORE_STATS_POST_LIMIT.read(p).coerceAtLeast(MIN_MODEL_SCORE_STATS_POST_LIMIT),
-            isDetailedLoggingEnabled = restrictedBoolean(AccountPreferences.ENABLE_DETAILED_LOGGING),
             commentLevelFilter = CommentLevelFilterSettings(
                 enabled = commentFilterEnabled,
                 minimumLevel = CommentFilterPreferences.MINIMUM_LEVEL.read(p).coerceIn(

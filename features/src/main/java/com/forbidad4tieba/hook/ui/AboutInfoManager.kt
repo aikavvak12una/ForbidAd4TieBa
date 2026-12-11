@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
+import com.forbidad4tieba.hook.config.FeatureFailureStore
 import com.forbidad4tieba.hook.contracts.BuildIdentity
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.ui.about.AboutDocument
@@ -49,8 +50,12 @@ object AboutInfoManager {
         return items
     }
 
-    fun runtimeEnvironmentJsonForSettings(context: Context): String =
-        RuntimeEnvironmentProvider.get(context).toJson().toString(2)
+    fun runtimeEnvironmentJsonForSettings(context: Context): String {
+        FeatureFailureStore.init(context)
+        val json = RuntimeEnvironmentProvider.get(context).toJson()
+        json.put("capturedFailures", FeatureFailureStore.toJsonArray())
+        return json.toString(2)
+    }
 
     /**
      * Schedules a single delayed background worker after host startup so manifest checks,

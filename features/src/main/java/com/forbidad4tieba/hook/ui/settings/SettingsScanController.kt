@@ -18,6 +18,7 @@ import android.widget.Toast
 import com.forbidad4tieba.hook.HookInstaller
 import com.forbidad4tieba.hook.HookSymbolResolver
 import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.config.FeatureFailureStore
 import com.forbidad4tieba.hook.config.ModuleUserDataCleaner
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
@@ -337,6 +338,7 @@ internal object SettingsScanController {
                     appendScanLog(UiText.Settings.scanUserDataCleared(clearResult.deletedTargets.size))
                 }
                 updateStatus(UiText.Settings.SCAN_RUNNING)
+                FeatureFailureStore.clear(activity)
                 val symbols = HookSymbolResolver.resolve(
                     context = activity,
                     cl = cl,
@@ -346,15 +348,24 @@ internal object SettingsScanController {
                         advanceProgress(line)
                     },
                 )
+                val statusMap = HookSymbolResolver.featureStatusMap(symbols)
+                FeatureFailureStore.recordScanFailures(activity, symbols, statusMap)
                 ConfigManager.applyScanAvailability(
                     activity,
-                    HookSymbolResolver.featureStatusMap(symbols),
+                    statusMap,
                     refreshRuntime = true,
                 )
                 source = symbols.source
                 scanSymbols = symbols
             } catch (t: Throwable) {
                 val exceptionText = HookSymbolScanDiagnostics.formatScanException(t)
+                FeatureFailureStore.recordRuntimeFailure(
+                    source = "scan",
+                    owner = "SymbolScan",
+                    prefKeys = emptyList(),
+                    message = exceptionText,
+                    showToast = false,
+                )
                 scanExceptionLine = UiText.Settings.scanException(exceptionText)
                 appendScanLog(scanExceptionLine ?: exceptionText)
                 XposedCompat.log("[SettingsMenuHook] scan exception: $exceptionText")

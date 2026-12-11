@@ -18,52 +18,12 @@ import com.forbidad4tieba.hook.core.Constants
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.feature.ad.BlockCountStats
-import com.forbidad4tieba.hook.feature.diagnostic.DetailedLogExportResult
-import com.forbidad4tieba.hook.feature.diagnostic.DetailedLogExportStartResult
-import com.forbidad4tieba.hook.feature.diagnostic.DetailedLogExporter
 import com.forbidad4tieba.hook.ui.UiText
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
 internal object SettingsEffects {
     private var settingsRestartInProgress = false
-
-    fun saveDetailedLog(context: Context) {
-        val startResult = DetailedLogExporter.start(context) { result ->
-            when (result) {
-                is DetailedLogExportResult.Success -> {
-                    Toast.makeText(
-                        context,
-                        UiText.Settings.detailedLogSaved(result.fileName),
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-                is DetailedLogExportResult.Failure -> {
-                    XposedCompat.logW("[SettingsMenuHook] detailed log export failed: ${result.reason}")
-                    Toast.makeText(
-                        context,
-                        UiText.Settings.DETAILED_LOG_SAVE_FAILED,
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
-        }
-        val message = when (startResult) {
-            DetailedLogExportStartResult.Started -> UiText.Settings.DETAILED_LOG_SAVE_STARTED
-            DetailedLogExportStartResult.AlreadySaving -> {
-                UiText.Settings.DETAILED_LOG_SAVE_ALREADY_RUNNING
-            }
-            DetailedLogExportStartResult.NoSession -> UiText.Settings.DETAILED_LOG_SAVE_NO_SESSION
-            DetailedLogExportStartResult.Empty -> UiText.Settings.DETAILED_LOG_SAVE_EMPTY
-            is DetailedLogExportStartResult.Failure -> {
-                XposedCompat.logW(
-                    "[SettingsMenuHook] detailed log export start failed: ${startResult.reason}",
-                )
-                UiText.Settings.DETAILED_LOG_SAVE_FAILED
-            }
-        }
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-    }
 
     fun clearModuleDataAndRestart(activity: Activity) {
         if (settingsRestartInProgress) return

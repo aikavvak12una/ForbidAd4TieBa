@@ -7,7 +7,6 @@ import com.forbidad4tieba.hook.feature.account.AccountListDedupFeature
 import com.forbidad4tieba.hook.feature.ad.FeedAdFeature
 import com.forbidad4tieba.hook.feature.ad.BannerAdFeature
 import com.forbidad4tieba.hook.feature.ad.CloudDialogFeature
-import com.forbidad4tieba.hook.feature.ad.FeedInfoLogFeature
 import com.forbidad4tieba.hook.feature.ad.ForumPageAdBlockFeature
 import com.forbidad4tieba.hook.feature.ad.HomeBottomEasterEggAdFeature
 import com.forbidad4tieba.hook.feature.ad.PbAdRequestBlockFeature
@@ -19,10 +18,7 @@ import com.forbidad4tieba.hook.feature.ad.PostAdFeature
 import com.forbidad4tieba.hook.feature.ad.SearchBoxTextAdFeature
 import com.forbidad4tieba.hook.feature.ad.StrategyAdStaticFeature
 import com.forbidad4tieba.hook.feature.ad.StrategyAdSymbolsFeature
-import com.forbidad4tieba.hook.feature.diagnostic.AgreeServerResponseLogFeature
-import com.forbidad4tieba.hook.feature.diagnostic.ReplyServerResponseLogFeature
 import com.forbidad4tieba.hook.feature.diagnostic.ReplyVisibilityProbeFeature
-import com.forbidad4tieba.hook.feature.diagnostic.TiebaHostLogFeature
 import com.forbidad4tieba.hook.feature.im.PrivateReadReceiptBlockFeature
 import com.forbidad4tieba.hook.feature.ad.PostPageAdAbFeature
 import com.forbidad4tieba.hook.feature.perf.AbTestOptFeature
@@ -104,7 +100,6 @@ internal object FeatureCatalog {
         FreeCopyNativeFeature,
         FirstLikePopupBlockFeature,
         NotificationGuideBlockFeature,
-        TiebaHostLogFeature,
         PublishEntryFeature,
         StrategyAdStaticFeature,
         HomeTopTabAutoHideFeature,
@@ -173,9 +168,6 @@ internal object FeatureCatalog {
         HistorySearchFeature,
         ShareTrackingParamCleanerFeature,
         ReplyVisibilityProbeFeature,
-        ReplyServerResponseLogFeature,
-        AgreeServerResponseLogFeature,
-        FeedInfoLogFeature,
         CommentAvatarDirectProfileFeature,
         CommentLevelFilterFeature,
         CommentShortcutFeature,
