@@ -46,4 +46,37 @@ class LzlStylePreferencesTest {
         assertEquals(LzlStyle.NEW, derive(enabled + (LzlStylePreferences.KEY_STYLE to Int.MAX_VALUE)))
         assertNull(derive(enabled, available = false))
     }
+
+    @Test fun fontScaleRequiresEnablementCapabilityAndNormalizesPercent() {
+        fun derive(values: Map<String, Any?>, available: Boolean = true) = EffectiveSettingsPolicy.derive(
+            UserSettings(values),
+            HostCapabilities(mapOf(HookFeatureKey.LZL_FONT_SCALE to
+                if (available) ConfigManager.ScanFeatureAvailabilityState.AVAILABLE
+                else ConfigManager.ScanFeatureAvailabilityState.DISABLED)),
+            RemoteSettingsPolicy(false),
+        ).snapshot
+
+        assertEquals(70, LzlStylePreferences.normalizeFontScalePercent(40))
+        assertEquals(120, LzlStylePreferences.normalizeFontScalePercent(180))
+        assertEquals(85, LzlStylePreferences.normalizeFontScalePercent(83))
+        assertEquals(80, LzlStylePreferences.normalizeFontScalePercent(82))
+
+        val disabled = derive(mapOf(LzlStylePreferences.KEY_FONT_SCALE_PERCENT to 80))
+        assertEquals(100, disabled.lzlFontScalePercent)
+        assertTrue(com.forbidad4tieba.hook.feature.ui.LzlFontScaleFeature.entries(HookInstallContext("com.baidu.tieba", null), disabled).isEmpty())
+
+        val enabled = derive(mapOf(LzlStylePreferences.KEY_ENABLED to true, LzlStylePreferences.KEY_FONT_SCALE_PERCENT to 80))
+        assertEquals(80, enabled.lzlFontScalePercent)
+
+        val unavailable = derive(
+            mapOf(LzlStylePreferences.KEY_ENABLED to true, LzlStylePreferences.KEY_FONT_SCALE_PERCENT to 80),
+            available = false,
+        )
+        assertEquals(100, unavailable.lzlFontScalePercent)
+
+        assertEquals(40, com.forbidad4tieba.hook.feature.ui.LzlFontScaleRuntime.scaleIntPx(50, 80))
+        assertEquals(1, com.forbidad4tieba.hook.feature.ui.LzlFontScaleRuntime.scaleIntPx(1, 70))
+        assertEquals(50, com.forbidad4tieba.hook.feature.ui.LzlFontScaleRuntime.scaleIntPx(50, 100))
+        assertEquals(0, com.forbidad4tieba.hook.feature.ui.LzlFontScaleRuntime.scaleIntPx(0, 80))
+    }
 }

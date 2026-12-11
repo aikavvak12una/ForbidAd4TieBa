@@ -56,6 +56,7 @@ internal object SymbolContracts {
         MessageTabContract,
         LzlSortContract,
         LzlStyleContract,
+        LzlFontScaleContract,
         FreeCopyContract,
         MainTabsContract,
         OriginalImageContract,

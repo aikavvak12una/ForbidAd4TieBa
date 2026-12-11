@@ -66,6 +66,7 @@ object HookFeatureKey {
     const val DEFAULT_ORIGINAL_IMAGE = "enable_default_original_image"
     const val DEFAULT_LZL_EARLIEST = "default_lzl_earliest"
     const val LZL_STYLE = "enable_lzl_style"
+    const val LZL_FONT_SCALE = "lzl_font_scale"
     const val COMMENT_SHORTCUT = "comment_filter_shortcut"
     const val AUTO_SIGN_IN = "enable_auto_sign_in"
     const val PRIVATE_READ_RECEIPT_INVISIBLE = "private_read_receipt_invisible"
@@ -124,6 +125,7 @@ object HookFeatureKey {
         DEFAULT_ORIGINAL_IMAGE,
         DEFAULT_LZL_EARLIEST,
         LZL_STYLE,
+        LZL_FONT_SCALE,
         COMMENT_SHORTCUT,
         AUTO_SIGN_IN,
         PRIVATE_READ_RECEIPT_INVISIBLE,

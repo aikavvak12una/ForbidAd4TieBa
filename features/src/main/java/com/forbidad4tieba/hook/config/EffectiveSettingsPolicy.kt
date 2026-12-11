@@ -52,6 +52,14 @@ internal object EffectiveSettingsPolicy {
             longPressEnabled = freeCopyChildBoolean(FreeCopyPreferences.FREE_COPY_POST_LONG_PRESS),
         )
         val lzlStyle = if (featureBoolean(LzlStylePreferences.ENABLED)) LzlStylePreferences.readStyle(p) else null
+        val lzlFontScalePercent = if (
+            LzlStylePreferences.ENABLED.read(p) &&
+            capabilities.isAvailable(com.forbidad4tieba.hook.symbol.model.HookFeatureKey.LZL_FONT_SCALE)
+        ) {
+            LzlStylePreferences.readFontScalePercent(p)
+        } else {
+            LzlStylePreferences.DEFAULT_FONT_SCALE_PERCENT
+        }
 
         val postForumKeywordFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_FORUM_KEYWORD)
         val postContentKeywordFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_CONTENT_KEYWORD)
@@ -165,6 +173,7 @@ internal object EffectiveSettingsPolicy {
             isPbGestureFontScaleDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
             lzlStyle = lzlStyle,
             isDefaultLzlEarliestEnabled = lzlStyle == LzlStyle.OLD && featureBoolean(LzlStylePreferences.DEFAULT_EARLIEST),
+            lzlFontScalePercent = lzlFontScalePercent,
             isAutoLoadMoreEnabled = featureBoolean(ExtensionPreferences.ENABLE_AUTO_LOAD_MORE),
             isFreeCopyEnabled = freeCopyEnabled,
             isFreeCopyPostBodyEnabled = freeCopyPostModes.postButtonEnabled,

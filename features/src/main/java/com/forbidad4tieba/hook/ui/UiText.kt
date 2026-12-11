@@ -373,10 +373,14 @@ object UiText {
         const val DISABLE_PB_GESTURE_FONT_SCALE_LABEL = "禁用调整字号手势"
         const val DISABLE_PB_GESTURE_FONT_SCALE_DESC = "禁用帖子页双指缩放调整字号"
         const val LZL_STYLE_TITLE = "楼中楼样式与排序"
-        const val LZL_STYLE_DESC = "选择楼中楼样式，最早排序仅旧版可用"
+        const val LZL_STYLE_DESC = "选择楼中楼样式与排序"
         const val LZL_STYLE_NEW = "新版"
         const val LZL_STYLE_OLD_DEFAULT = "旧版"
-        const val LZL_STYLE_OLD_EARLIEST = "旧版（最早排序）"
+        const val LZL_STYLE_OLD_EARLIEST = "旧版（默认最早排序）"
+        const val LZL_FONT_SCALE_LABEL = "楼中楼字体缩放"
+        const val LZL_FONT_SCALE_DESC = "以默认大小 100% 为基准，等比例缩放楼中楼内容"
+        fun lzlFontScaleTitle(percent: Int): String =
+            if (percent == 100) "$LZL_FONT_SCALE_LABEL：$percent%（默认）" else "$LZL_FONT_SCALE_LABEL：$percent%"
         const val FREE_COPY_LABEL = "自由复制"
         const val FREE_COPY_DESC = "自由选择贴文正文与评论内容"
         const val FREE_COPY_DIALOG_TITLE = FREE_COPY_LABEL

@@ -41,6 +41,7 @@ import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileHook
 import com.forbidad4tieba.hook.feature.ui.DefaultOriginalImageFeature
 import com.forbidad4tieba.hook.feature.ui.DefaultLzlEarliestFeature
+import com.forbidad4tieba.hook.feature.ui.LzlFontScaleFeature
 import com.forbidad4tieba.hook.feature.ui.LzlStyleFeature
 import com.forbidad4tieba.hook.feature.ui.FirstLikePopupBlockFeature
 import com.forbidad4tieba.hook.feature.ui.ForumNativeTopShiftBlockFeature
@@ -122,6 +123,7 @@ internal object FeatureCatalog {
         NativeOfflineTrialViewerFeature,
         DefaultLzlEarliestFeature,
         LzlStyleFeature,
+        LzlFontScaleFeature,
         ImageViewerSwipeEnterForumBlockFeature,
         SettingsMenuFeature,
         HomeSideBarSettingsEntryFeature,
