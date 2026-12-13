@@ -9,8 +9,8 @@ data class BottomTabLiquidGlassConfig(
     val heightAdjustment: Int = 0,
     val positionAdjustment: Int = 0,
     val blurEnabled: Boolean = false,
-    val liquidGlassEnabled: Boolean = false,
-    val blurPercent: Int = 20,
+    val liquidGlassEnabled: Boolean = true,
+    val blurPercent: Int = DEFAULT_BLUR_PERCENT,
     val replyWidthAdjustment: Int = 0,
     val surfaceAlphaPercent: Int = DEFAULT_SURFACE_ALPHA_PERCENT,
 ) {
@@ -21,7 +21,8 @@ data class BottomTabLiquidGlassConfig(
         const val MAX_ADJUSTMENT = 100
         const val MAX_BLUR_PERCENT = 100
         const val MAX_SURFACE_ALPHA_PERCENT = 100
-        const val DEFAULT_SURFACE_ALPHA_PERCENT = 20
+        const val DEFAULT_BLUR_PERCENT = 17
+        const val DEFAULT_SURFACE_ALPHA_PERCENT = 4
         val DEFAULT = BottomTabLiquidGlassConfig()
     }
 

@@ -51,9 +51,77 @@ class LiquidGlassRuntimePolicyTest {
     }
 
     @Test
+    fun clearGlassUsesSaltWhitePointOrderAndCurve() {
+        val colorShader = LiquidGlassShaders.COLOR_CONTROLS
+        val saturation = colorShader.indexOf("encodeSrgb(mix(float3(lum), lin, chromaScale))")
+        val whitePoint = colorShader.indexOf("c = mix(c, float3(1.0), in_brightness);")
+        val contrast = colorShader.indexOf("(c - 0.5) * in_contrast")
+        assertTrue(saturation >= 0 && saturation < whitePoint && whitePoint < contrast)
+        assertTrue(LiquidGlassShaders.LENS.contains("return exp(-t / 0.225) * cutoff * cutoff;"))
+    }
+
+    @Test
+    fun glassUsesTheSameBlurRegardlessOfStandaloneSwitchAndNeverRegradesTheDroplet() {
+        val glass = LiquidGlassStyle.params(620, 128, 2f, false, config.copy(blurEnabled = false))
+        assertEquals(glass, LiquidGlassStyle.params(620, 128, 2f, false, config))
+        val blurOnly = LiquidGlassStyle.params(620, 128, 2f, false, config.copy(liquidGlassEnabled = false))
+        assertEquals(glass.blurRadius, blurOnly.blurRadius, 0f)
+        assertEquals(0f, blurOnly.refractionAmount, 0f)
+        assertEquals(0f, blurOnly.highlightAlpha, 0f)
+        val droplet = LiquidGlassStyle.params(120, 96, 2f, false, config, droplet = true, press = 1f)
+        assertEquals(1f, droplet.saturation, 0f)
+        assertEquals(1f, droplet.contrast, 0f)
+        assertEquals(0f, droplet.whitePoint, 0f)
+    }
+
+    @Test
+    fun bothBarRimsStayTranslucentAndOnlyThePressedDropletUsesSpecularLight() {
+        val light = LiquidGlassStyle.params(620, 128, 2f, false, config)
+        val dark = LiquidGlassStyle.params(620, 128, 2f, true, config)
+        assertTrue(dark.rim.intensity < light.rim.intensity)
+        for (bar in listOf(light, dark)) {
+            val reply = LiquidGlassStyle.params(620, 88, 2f, bar.night, config, inputWidth = 394, actionsLeft = 410)
+            val droplet = LiquidGlassStyle.params(120, 96, 2f, bar.night, config, droplet = true, press = 1f)
+            assertEquals(bar.rim, reply.rim)
+            assertTrue(bar.rim.intensity > 0f && bar.rim.intensity < 1f)
+            assertEquals(0f, bar.rim.specular, 0f)
+            assertTrue(droplet.highlightAlpha * droplet.rim.specular > 0f)
+        }
+    }
+
+    @Test
+    fun clearGlassSeparatesFixedEdgeFalloffFromSizeLimitedDisplacement() {
+        val home = LiquidGlassStyle.params(620, 128, 2f, night = false, config = config)
+        val reply = LiquidGlassStyle.params(620, 88, 2f, night = false, config = config)
+        val large = LiquidGlassStyle.params(620, 240, 2f, night = false, config = config)
+
+        assertEquals(56f, home.edgeWidth, 0.001f)
+        assertEquals(home.edgeWidth, reply.edgeWidth, 0f)
+        assertEquals(64f, home.refractionAmount, 0f)
+        assertEquals(44f, reply.refractionAmount, 0f)
+        assertEquals(95.2f, large.refractionAmount, 0.001f)
+        assertTrue(LiquidGlassStyle.CLEAR_HEIGHT_FRACTION * 2f <= 0.75f)
+    }
+
+    @Test
+    fun splitCapsulesLimitInwardSamplingToTheirOwnRadius() {
+        val split = LiquidGlassStyle.params(500, 100, 2f, false, config, inputWidth = 400, actionsLeft = 420)
+        val input = LiquidGlassStyle.params(400, 100, 2f, false, config)
+        val actions = LiquidGlassStyle.params(80, 100, 2f, false, config)
+        assertEquals(input.refractionAmount, split.refractionAmount, 0f)
+        assertEquals(actions.refractionAmount, split.actionsRefractionAmount, 0f)
+        assertTrue(split.refractionAmount > split.actionsRefractionAmount)
+
+        val reversed = LiquidGlassStyle.params(500, 100, 2f, false, config, inputWidth = 80, actionsLeft = 100)
+        assertEquals(split.refractionAmount, reversed.actionsRefractionAmount, 0f)
+        assertEquals(split.actionsRefractionAmount, reversed.refractionAmount, 0f)
+    }
+
+    @Test
     fun singleSurfaceAlphaControlsBothLightAndDarkTranslucentOverlays() {
-        assertEquals(LiquidGlassStyle.LIGHT_SURFACE_ALPHA, LiquidGlassStyle.surfaceTint(night = false, translucent = true) ushr 24)
-        assertEquals(LiquidGlassStyle.DARK_SURFACE_ALPHA, LiquidGlassStyle.surfaceTint(night = true, translucent = true) ushr 24)
+        val defaultAlpha = LiquidGlassStyle.surfaceAlpha(BottomTabLiquidGlassConfig.DEFAULT.surfaceAlphaPercent)
+        assertEquals(defaultAlpha, LiquidGlassStyle.surfaceTint(night = false, translucent = true) ushr 24)
+        assertEquals(defaultAlpha, LiquidGlassStyle.surfaceTint(night = true, translucent = true) ushr 24)
 
         val transparent = config.copy(surfaceAlphaPercent = 0)
         val lightClear = LiquidGlassStyle.params(620, 112, 2f, night = false, config = transparent)
@@ -93,7 +161,7 @@ class LiquidGlassRuntimePolicyTest {
     @Test
     fun tapTransitionTriggersArrivalGlowWhichDecaysToRest() {
         val motion = DropletMotion(effectsEnabled = true)
-        motion.setSpan(300f)
+        motion.setColumnWidth(100f)
         motion.moveTo(300f)
         motion.press()
         motion.release()
@@ -110,8 +178,110 @@ class LiquidGlassRuntimePolicyTest {
     }
 
     @Test
+    fun dragStretchIsSymmetricAndBoundedEvenOnFastReversals() {
+        val left = held()
+        val right = held()
+        val restingWidth = left.scaleX
+        val restingHeight = left.scaleY
+        assertTrue(restingHeight > restingWidth && restingWidth > 1f)
+        var stretched = false
+        for (distance in listOf(280f, -200f, 0f)) {
+            right.dragTo(distance, distance - right.targetX)
+            left.dragTo(-distance, -distance - left.targetX)
+            repeat(6) {
+                left.advance(1f / 90f)
+                right.advance(1f / 90f)
+                assertEquals(-left.x, right.x, 0.001f)
+                assertEquals(left.scaleX, right.scaleX, 0.0001f)
+                assertEquals(left.scaleY, right.scaleY, 0.0001f)
+                assertTrue(right.scaleX in restingWidth..(restingWidth * 1.10f))
+                if (right.scaleX > restingWidth && right.scaleY < restingHeight) stretched = true
+            }
+        }
+        assertTrue(stretched)
+        settle(right)
+        assertEquals(restingWidth, right.scaleX, 0f)
+        assertEquals(restingHeight, right.scaleY, 0f)
+    }
+
+    @Test
+    fun dragTracksFasterThanATapAndOnlyTheTapOvershoots() {
+        val drag = held()
+        val tap = held()
+        drag.dragTo(100f, 100f)
+        tap.moveTo(100f)
+        tap.release()
+        drag.advance(0.125f)
+        tap.advance(0.125f)
+        assertTrue(drag.x >= 95f && tap.x < 95f)
+        var peak = tap.x
+        repeat(40) {
+            drag.advance(0.01f)
+            tap.advance(0.01f)
+            assertTrue(drag.x <= 100f)
+            peak = maxOf(peak, tap.x)
+        }
+        assertTrue(peak > 100f && peak < 101f)
+        settle(tap)
+        assertEquals(100f, tap.x, 0f)
+    }
+
+    @Test
+    fun switchingFromDragToLandingKeepsExistingMomentum() {
+        val motion = held()
+        motion.dragTo(100f, 100f)
+        motion.advance(0.035f)
+        val current = motion.x
+        motion.moveTo(0f)
+        motion.release()
+        assertEquals(current, motion.x, 0f)
+        motion.advance(0.001f)
+        assertTrue(motion.x > current)
+        settle(motion)
+        assertEquals(0f, motion.x, 0f)
+    }
+
+    @Test
+    fun landingWindowScalesWithOneColumnAndDoesNotCloseEarly() {
+        for (width in listOf(80f, 240f)) {
+            val motion = held()
+            motion.setColumnWidth(width)
+            motion.moveTo(width * 0.08f)
+            motion.release()
+            motion.advance(0.01f)
+            assertEquals(1f, motion.pressProgress, 0f)
+            motion.moveTo(width * 0.05f)
+            motion.advance(0.01f)
+            assertTrue(motion.pressProgress < 1f)
+        }
+    }
+
+    @Test
+    fun stationaryPreviewFadesThePreviousPillAndCancellationClearsBoth() {
+        val motion = DropletMotion()
+        motion.setColumnWidth(100f)
+        motion.snapTo(100f)
+        motion.previewAt(300f)
+        assertEquals(300f, motion.x, 0f)
+        assertEquals(100f, motion.outgoingX, 0f)
+        motion.advance(0.07f)
+        assertTrue(motion.outgoingAlpha > 0f && motion.outgoingAlpha < 1f)
+        assertTrue(motion.pressProgress > 0f)
+        settle(motion)
+        assertEquals(0f, motion.outgoingAlpha, 0f)
+        assertEquals(1f, motion.pressProgress, 0f)
+        motion.previewAt(0f)
+        motion.advance(0.01f)
+        motion.snapTo(100f)
+        assertFalse(motion.isAnimating)
+        assertEquals(0f, motion.outgoingAlpha, 0f)
+        assertEquals(0f, motion.pressProgress, 0f)
+    }
+
+    @Test
     fun selectionMotionConvergesAndCancellationClearsItsDebt() {
         val motion = held()
+        val heldWidth = motion.scaleX
         motion.moveTo(300f)
         motion.advance(0.04f)
         val beforeReversal = motion.x
@@ -119,7 +289,7 @@ class LiquidGlassRuntimePolicyTest {
         assertEquals(beforeReversal, motion.x, 0f)
         settle(motion)
         assertEquals(0f, motion.x, 0f)
-        assertEquals(DropletMotion.HELD_SCALE, motion.scaleX, 0f)
+        assertEquals(heldWidth, motion.scaleX, 0f)
 
         motion.moveTo(300f)
         motion.release()
@@ -136,7 +306,7 @@ class LiquidGlassRuntimePolicyTest {
     @Test
     fun disabledFeedbackStillMovesSelectionWithoutDeformation() {
         val motion = DropletMotion(effectsEnabled = false)
-        motion.setSpan(300f)
+        motion.setColumnWidth(100f)
         motion.press()
         motion.moveTo(300f)
         motion.release()
@@ -174,27 +344,47 @@ class LiquidGlassRuntimePolicyTest {
     }
 
     @Test
-    fun scrollSingleLevelBlurCollapsesDualLevelBandsWithoutChangingHighTier() {
-        val blendRadius = 21f // sigma = 9.45, inside [8.36, 10.64] transition between levels 1 and 2
-        assertTrue(LiquidGlassBlur.isDualLevel(blendRadius))
-        val full = LiquidGlassBlur.levels(blendRadius, singleLevel = false)
-        assertEquals(1, full.low)
-        assertEquals(2, full.high)
-        assertTrue(full.mix > 0f && full.mix < 1f)
+    fun blurTransitionsKeepAdjacentKernelsNormalizedWithoutChangingSamplingPhase() {
+        for (radius in listOf(5f, 21f)) {
+            val levels = LiquidGlassBlur.levels(radius)
+            assertEquals(levels.low + 1, levels.high)
+            assertTrue(levels.mix > 0f && levels.mix < 1f)
+            val material = LiquidGlassStyle.params(858, 176, 2.75f, false, config).copy(blurRadius = radius)
+            for (level in levels.low..levels.high) {
+                val kernel = LiquidGlassBlur.kernel(radius, level)
+                assertEquals(1f, 2f * kernel.weights.sum(), 0.0001f)
+                val scale = 1 shl level
+                val padding = LiquidGlassStyle.filterPadding(material, scale, kernel)
+                assertEquals(0, padding % scale)
+                assertTrue(padding >= (kernel.offsets.last() + 2f) * scale)
+                assertTrue(LiquidGlassStyle.margin(material) >= padding)
+            }
+        }
+    }
 
-        val collapsed = LiquidGlassBlur.levels(blendRadius, singleLevel = true)
-        assertEquals(LiquidGlassBlur.Levels(full.high, full.high, 0f), collapsed)
+    @Test
+    fun filterBandTracksActualKernelWithoutMovingTheSamplingGrid() {
+        val material = LiquidGlassStyle.params(948, 143, 2.75f, false, config)
+        val short = LiquidGlassBlur.kernel(material.blurRadius, 1)
+        val long = LiquidGlassBlur.kernel(16f, 1)
+        val padding = LiquidGlassStyle.filterPadding(material, 2, short)
+        assertTrue(padding < LiquidGlassStyle.filterPadding(material.copy(blurRadius = 16f), 2, long))
+        assertTrue(padding >= 2f * (short.offsets.last() + 3f) + 3f * LiquidGlassBlur.PREFILTER_RADIUS)
+        assertEquals(0, (LiquidGlassStyle.filterPadding(material, 2) - padding) % 2)
+    }
 
-        val steadyRadius = 12f // sigma = 5.4, single-level band (level 1)
-        assertFalse(LiquidGlassBlur.isDualLevel(steadyRadius))
-        assertEquals(
-            LiquidGlassBlur.levels(steadyRadius, singleLevel = false),
-            LiquidGlassBlur.levels(steadyRadius, singleLevel = true),
-        )
+    @Test
+    fun typicalGlassFiltersOnlyTheBlurBandAndRetainsDragCoverage() {
+        val material = LiquidGlassStyle.params(858, 176, 2.75f, false, config)
+        assertEquals(LiquidGlassBlur.Levels(1, 1, 0f), LiquidGlassBlur.levels(material.blurRadius))
+        assertTrue(LiquidGlassStyle.filterPadding(material, 2) < LiquidGlassStyle.margin(material))
+        assertTrue(LiquidGlassStyle.margin(material) >= material.refractionAmount)
+        val droplet = LiquidGlassStyle.params(160, 140, 2.75f, false, config, droplet = true, press = 1f)
+        assertTrue(LiquidGlassStyle.filterPadding(droplet, 1) >= droplet.refractionAmount * (1f + 0.75f * droplet.dispersion))
     }
 
     private fun held(): DropletMotion = DropletMotion().apply {
-        setSpan(300f)
+        setColumnWidth(100f)
         press()
         settle(this)
     }

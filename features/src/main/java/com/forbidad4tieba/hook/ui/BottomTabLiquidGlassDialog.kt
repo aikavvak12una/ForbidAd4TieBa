@@ -94,22 +94,34 @@ internal object BottomTabLiquidGlassDialog {
                 format = UiText.Settings::liquidGlassAdjustment,
             )
 
+            var syncingBlurDisplay = false
             fun updateAvailability() {
-                blur.isEnabled = !liquidGlass.isChecked
+                val glassEnabled = liquidGlass.isChecked
+                blur.isEnabled = !glassEnabled
                 (blur.parent as? android.view.View)?.alpha = if (blur.isEnabled) 1f else 0.5f
-                val translucent = blur.isChecked || liquidGlass.isChecked
+                val translucent = glassEnabled || savedConfig.blurEnabled
+                if (blur.isChecked != translucent) {
+                    syncingBlurDisplay = true
+                    try {
+                        blur.isChecked = translucent
+                    } finally {
+                        syncingBlurDisplay = false
+                    }
+                }
                 for (control in listOf(blurAmount, surfaceAlpha)) {
                     control.isEnabled = translucent
                     (control.parent as? android.view.View)?.alpha = if (translucent) 1f else 0.5f
                 }
             }
             blur.setOnCheckedChangeListener { _, checked ->
+                if (syncingBlurDisplay || restoringDefaults) return@setOnCheckedChangeListener
+                save(savedConfig.copy(blurEnabled = checked))
                 updateAvailability()
-                if (!restoringDefaults) save(savedConfig.copy(blurEnabled = checked))
             }
             liquidGlass.setOnCheckedChangeListener { _, checked ->
+                if (restoringDefaults) return@setOnCheckedChangeListener
+                save(savedConfig.copy(liquidGlassEnabled = checked))
                 updateAvailability()
-                if (!restoringDefaults) save(savedConfig.copy(liquidGlassEnabled = checked))
             }
             updateAvailability()
 
@@ -134,8 +146,8 @@ internal object BottomTabLiquidGlassDialog {
                     } finally {
                         restoringDefaults = false
                     }
-                    updateAvailability()
                     save(defaults)
+                    updateAvailability()
                 }
             }
             dialog.showSettingsDialog(density)

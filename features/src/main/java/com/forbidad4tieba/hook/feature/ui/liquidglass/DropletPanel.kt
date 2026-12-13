@@ -39,6 +39,7 @@ internal class DropletPanel(
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val selectionClip = Path()
     private val shadowPath = Path()
+    private val shadowCasterPath = Path()
     private val shadowNode = RenderNode("DropletElevationShadow")
     private val screenToLens = Matrix()
     private val rowToScreen = Matrix()
@@ -165,8 +166,9 @@ internal class DropletPanel(
                             val layer = canvas.save()
                             canvas.translate(item.left.toFloat(), item.top.toFloat())
                             canvas.concat(item.matrix)
-                            if (tab.clipChildren) canvas.clipRect(0, 0, item.width, item.height)
-                            drawArtwork(canvas, item, tinted = item === content)
+                            if (!tab.clipChildren || canvas.clipRect(0, 0, item.width, item.height)) {
+                                drawArtwork(canvas, item, tinted = item === content)
+                            }
                             canvas.restoreToCount(layer)
                         }
                     }
@@ -225,8 +227,17 @@ internal class DropletPanel(
             val dy = LiquidGlassStyle.DROPLET_SHADOW_OFFSET_Y_DP * density
             shadowPad = ceil(2f * radius + dy).toInt().coerceAtLeast(1)
             shadowPath.reset()
+            shadowCasterPath.reset()
             val corner = minOf(width, height) / 2f
             shadowPath.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), corner, corner, Path.Direction.CW)
+            val inset = 1.5f
+            if (width > inset * 2f && height > inset * 2f) {
+                val casterCorner = (corner - inset).coerceAtLeast(0f)
+                shadowCasterPath.addRoundRect(
+                    inset, inset, width.toFloat() - inset, height.toFloat() - inset,
+                    casterCorner, casterCorner, Path.Direction.CW,
+                )
+            }
             val maxAlpha = if (night) LiquidGlassStyle.DARK_DROPLET_SHADOW_ALPHA else LiquidGlassStyle.LIGHT_DROPLET_SHADOW_ALPHA
             shadowPaint.setShadowLayer(radius, 0f, dy, maxAlpha shl 24)
             val nodeW = width + 2 * shadowPad
@@ -236,7 +247,7 @@ internal class DropletPanel(
             try {
                 recording.translate(shadowPad.toFloat(), shadowPad.toFloat())
                 recording.clipOutPath(shadowPath)
-                recording.drawPath(shadowPath, shadowPaint)
+                if (!shadowCasterPath.isEmpty) recording.drawPath(shadowCasterPath, shadowPaint)
             } finally {
                 shadowNode.endRecording()
             }

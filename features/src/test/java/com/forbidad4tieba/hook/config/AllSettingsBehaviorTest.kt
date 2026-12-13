@@ -311,14 +311,14 @@ class AllSettingsBehaviorTest {
                 assertTrue(result.snapshot.homeTopTabFixedKeys.isEmpty())
                 // Project the renamed shared gate and retired material fields into the frozen baseline.
                 // The new gate's migration and independence are covered by the domain/feature-plan tests.
-                assertFalse(result.snapshot.bottomTabLiquidGlass.liquidGlassEnabled)
+                assertTrue(result.snapshot.bottomTabLiquidGlass.liquidGlassEnabled)
                 assertFalse(result.snapshot.bottomTabLiquidGlass.blurEnabled)
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.homeWidthAdjustment)
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.replyWidthAdjustment)
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.heightAdjustment)
                 assertEquals(0, result.snapshot.bottomTabLiquidGlass.positionAdjustment)
-                assertEquals(20, result.snapshot.bottomTabLiquidGlass.blurPercent)
-                assertEquals(20, result.snapshot.bottomTabLiquidGlass.surfaceAlphaPercent)
+                assertEquals(BottomTabLiquidGlassConfig.DEFAULT_BLUR_PERCENT, result.snapshot.bottomTabLiquidGlass.blurPercent)
+                assertEquals(BottomTabLiquidGlassConfig.DEFAULT_SURFACE_ALPHA_PERCENT, result.snapshot.bottomTabLiquidGlass.surfaceAlphaPercent)
                 val legacyHeight = if (result.snapshot.isFloatingBottomBarEnabled)
                     ((values["bottom_tab_liquid_glass_height_dp"] as? Int) ?: 64).coerceIn(48, 120) else 64
                 val legacyWidth = if (result.snapshot.isFloatingBottomBarEnabled)

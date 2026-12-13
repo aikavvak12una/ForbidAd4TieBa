@@ -49,6 +49,7 @@ internal class PostReplyGlassSession(
     private var loadingGuard: View? = null
     private var disposed = false
     private var ownsBackdropLayer = false
+    private var visibleBrowser: WebView? = null
     private var lift = 0f
     private var horizontalShift = 0f
     private var pressed = false
@@ -686,6 +687,20 @@ internal class PostReplyGlassSession(
         val commentList = comments?.view
         val viewportHeight = root.height
         if (viewportHeight <= 0) return false
+        val cached = visibleBrowser
+        if (cached != null) {
+            var current: View = cached
+            for (depth in 0..MAX_WEBVIEW_SCAN_DEPTH) {
+                if (current === commentList || current.visibility != View.VISIBLE || current.width <= 0 || current.height <= 0) break
+                val parent = current.parent
+                if (parent === root) {
+                    if (current.bottom + current.translationY > 0f && current.top + current.translationY < viewportHeight) return true
+                    break
+                }
+                current = parent as? ViewGroup ?: break
+            }
+            visibleBrowser = null
+        }
         for (index in 0 until root.childCount) {
             val child = root.getChildAt(index)
             if (child === commentList || child.visibility != View.VISIBLE || child.width <= 0 || child.height <= 0) continue
@@ -698,7 +713,10 @@ internal class PostReplyGlassSession(
     }
 
     private fun containsVisibleWebView(view: View, commentList: ViewGroup?, depth: Int): Boolean {
-        if (view is WebView) return true
+        if (view is WebView) {
+            visibleBrowser = view
+            return true
+        }
         if (depth >= MAX_WEBVIEW_SCAN_DEPTH || view !is ViewGroup) return false
         for (index in 0 until view.childCount) {
             val child = view.getChildAt(index)
@@ -709,6 +727,7 @@ internal class PostReplyGlassSession(
     }
 
     private fun releaseBackdropLayer() {
+        visibleBrowser = null
         if (!ownsBackdropLayer) return
         ownsBackdropLayer = false
         if (page.recycler.layerType == View.LAYER_TYPE_HARDWARE) {

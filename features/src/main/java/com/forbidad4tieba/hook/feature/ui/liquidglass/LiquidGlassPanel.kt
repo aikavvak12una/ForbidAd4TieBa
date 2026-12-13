@@ -5,6 +5,7 @@ package com.forbidad4tieba.hook.feature.ui.liquidglass
 
 import android.annotation.TargetApi
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
@@ -13,6 +14,7 @@ import android.graphics.RenderNode
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import com.forbidad4tieba.hook.config.BottomTabLiquidGlassConfig
 import com.forbidad4tieba.hook.core.XposedCompat
 import java.lang.ref.WeakReference
@@ -37,7 +39,9 @@ internal class LiquidGlassPanel(
     private val alphaPaint = Paint()
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val shadowPath = Path()
+    private val shadowCasterPath = Path()
     private val actionsShadowPath = Path()
+    private val actionsShadowCasterPath = Path()
     private var shadowMargin = (2 * LiquidGlassStyle.SHADOW_RADIUS_DP + LiquidGlassStyle.SHADOW_OFFSET_Y_DP) * density
     private var shadowDirty = true
     private var cachedOuterParams: LiquidGlassStyle.Material? = null
@@ -60,7 +64,7 @@ internal class LiquidGlassPanel(
     private val tabClip = Path()
     private var requestedGeneration = 0L
     private var capturedGeneration = -1L
-    private var captureRevision = 0L
+    private var captureGeometry = 0L
     private var materialRevision = 0L
     private var materialCaptureRevision = -1L
     private var tabRevision = 0L
@@ -69,6 +73,9 @@ internal class LiquidGlassPanel(
     private var tabInset = -1
     private var selectionHeight = 0
     private var selectionInset = 0
+    private var outgoingLeft = 0f
+    private var outgoingWidth = 0f
+    private var outgoingAlpha = 0f
     private var captureX = 0
     private var captureY = 0
     private var captureWidth = 0
@@ -84,13 +91,6 @@ internal class LiquidGlassPanel(
     private var samplingY = 0f
     private var captureBroken = false
     private var ready = false
-    private var scrollSingleLevelBlur = false
-    private val settleScrollBlur = Runnable {
-        if (scrollSingleLevelBlur) {
-            scrollSingleLevelBlur = false
-            invalidate()
-        }
-    }
 
     val isSupported: Boolean get() = renderer.isAvailable && !captureBroken
     var isCapturing = false
@@ -114,6 +114,14 @@ internal class LiquidGlassPanel(
         invalidate()
     }
 
+    fun setOutgoingSelection(left: Float, width: Float, alpha: Float) {
+        if (alpha == 0f && outgoingAlpha == 0f) return
+        outgoingLeft = left
+        outgoingWidth = width
+        outgoingAlpha = alpha
+        invalidate()
+    }
+
     fun updateDensity(value: Float) {
         if (density == value) return
         density = value
@@ -129,14 +137,7 @@ internal class LiquidGlassPanel(
 
     fun onBackdropScroll() {
         if (!config.needsBackdrop) return
-        if (width > 0 && height > 0) {
-            val p = outerParameters()
-            if (p.blurRadius > 0f && LiquidGlassBlur.isDualLevel(p.blurRadius)) {
-                scrollSingleLevelBlur = true
-                removeCallbacks(settleScrollBlur)
-                postDelayed(settleScrollBlur, SCROLL_BLUR_SETTLE_MS)
-            }
-        }
+        // Keep dual-level blur continuous across scroll frames to avoid blur-radius popping.
         refreshBackdrop()
     }
 
@@ -188,8 +189,6 @@ internal class LiquidGlassPanel(
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(settleScrollBlur)
-        scrollSingleLevelBlur = false
         source.discardDisplayList()
         shadowDirty = true
         renderer.release()
@@ -224,11 +223,18 @@ internal class LiquidGlassPanel(
             val p = outerParameters()
             val margin = cachedOuterMargin
             if (canvas.isHardwareAccelerated && ensureBackdrop(margin) && updateSampling()) {
-                if (!renderer.draw(canvas, width, height, p, materialRevision, recordMaterial, scrollSingleLevelBlur)) {
+                renderer.standardColor = standardColorWindow()
+                if (!renderer.draw(canvas, width, height, p, materialRevision, recordMaterial)) {
                     drawSurfaceTint(canvas)
                 }
             } else drawSurfaceTint(canvas)
         } else drawSurfaceTint(canvas, outerParameters().tint)
+        if (outgoingAlpha > 0f) {
+            val radius = min(outgoingWidth, selectionHeight.toFloat()) / 2f
+            val top = selectionInset.toFloat()
+            paint.color = LiquidGlassStyle.selectionTint(night, 1f - outgoingAlpha)
+            canvas.drawRoundRect(outgoingLeft, top, outgoingLeft + outgoingWidth, top + selectionHeight, radius, radius, paint)
+        }
         canvas.restoreToCount(save)
     }
 
@@ -237,16 +243,31 @@ internal class LiquidGlassPanel(
         if (shadowDirty) {
             shadowDirty = false
             shadowPath.reset()
+            shadowCasterPath.reset()
             actionsShadowPath.reset()
+            actionsShadowCasterPath.reset()
             val split = inputWidth > 0 && actionsLeft < width
             val w = if (split) inputWidth.toFloat() else width.toFloat()
             val h = height.toFloat()
             val radius = min(w, h) / 2f
             shadowPath.addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW)
+            val inset = 1.5f
+            if (w > inset * 2f && h > inset * 2f) {
+                val casterRadius = (radius - inset).coerceAtLeast(0f)
+                shadowCasterPath.addRoundRect(inset, inset, w - inset, h - inset, casterRadius, casterRadius, Path.Direction.CW)
+            }
             if (split) {
-                val rightRadius = min((width - actionsLeft).toFloat(), h) / 2f
+                val rightW = (width - actionsLeft).toFloat()
+                val rightRadius = min(rightW, h) / 2f
                 actionsShadowPath.addRoundRect(actionsLeft.toFloat(), 0f, width.toFloat(), h,
                     rightRadius, rightRadius, Path.Direction.CW)
+                if (rightW > inset * 2f && h > inset * 2f) {
+                    val rightCasterRadius = (rightRadius - inset).coerceAtLeast(0f)
+                    actionsShadowCasterPath.addRoundRect(
+                        actionsLeft.toFloat() + inset, inset, width.toFloat() - inset, h - inset,
+                        rightCasterRadius, rightCasterRadius, Path.Direction.CW,
+                    )
+                }
             }
             shadowPaint.setShadowLayer(LiquidGlassStyle.SHADOW_RADIUS_DP * density, 0f,
                 LiquidGlassStyle.SHADOW_OFFSET_Y_DP * density,
@@ -254,10 +275,11 @@ internal class LiquidGlassPanel(
         }
         val save = canvas.save()
         // Keep the translucent glass and the gap between reply capsules free of a solid underlay.
+        // Inset the opaque shadow caster so HWUI AA mismatch on curved arcs cannot leak a 1px black fringe.
         canvas.clipOutPath(shadowPath)
         canvas.clipOutPath(actionsShadowPath)
-        canvas.drawPath(shadowPath, shadowPaint)
-        if (!actionsShadowPath.isEmpty) canvas.drawPath(actionsShadowPath, shadowPaint)
+        if (!shadowCasterPath.isEmpty) canvas.drawPath(shadowCasterPath, shadowPaint)
+        if (!actionsShadowCasterPath.isEmpty) canvas.drawPath(actionsShadowCasterPath, shadowPaint)
         canvas.restoreToCount(save)
     }
 
@@ -296,6 +318,9 @@ internal class LiquidGlassPanel(
         press = interaction, touchX = interactionX, glow = glowProgress, drawHighlight = !hidden,
     )
 
+    private fun standardColorWindow(): Boolean =
+        (rootView.layoutParams as? WindowManager.LayoutParams)?.colorMode == ActivityInfo.COLOR_MODE_DEFAULT
+
     private val recordMaterial: (Canvas, Float, Int, FloatArray) -> Unit = { canvas, padding, factor, residual ->
         residual[0] = LiquidGlassGeom.samplingResidual(samplingX - pagePosition[0], factor)
         residual[1] = LiquidGlassGeom.samplingResidual(samplingY - pagePosition[1], factor)
@@ -318,9 +343,9 @@ internal class LiquidGlassPanel(
         samplingY = point[1]
         if (!screenToLocal.invert(screenToLocal)) return false
         screenToLocal.getValues(samplingValues)
-        if (materialCaptureRevision != captureRevision || !samplingValues.contentEquals(previousSampling)) {
+        if (materialCaptureRevision != captureGeometry || !samplingValues.contentEquals(previousSampling)) {
             samplingValues.copyInto(previousSampling)
-            materialCaptureRevision = captureRevision
+            materialCaptureRevision = captureGeometry
             materialRevision++
         }
         return true
@@ -340,8 +365,8 @@ internal class LiquidGlassPanel(
         anchor.mapPoints(point)
         val x = point[0].roundToInt()
         val y = point[1].roundToInt()
-        if (source.hasDisplayList() && capturedGeneration == requestedGeneration &&
-            captureX == x && captureY == y && captureWidth == width && captureHeight == height && captureMargin == margin) return true
+        val sameBounds = captureX == x && captureY == y && captureWidth == width && captureHeight == height && captureMargin == margin
+        if (sameBounds && capturedGeneration == requestedGeneration && source.hasDisplayList()) return true
         val w = width + 2 * margin
         val h = height + 2 * margin
         try {
@@ -350,7 +375,10 @@ internal class LiquidGlassPanel(
             try {
                 capture {
                     canvas.drawColor(if (night) 0xFF111111.toInt() else 0xFFF7F7F7.toInt())
+                    val previousX = pagePosition[0]
+                    val previousY = pagePosition[1]
                     page.getLocationOnScreen(pagePosition)
+                    if (!sameBounds || pagePosition[0] != previousX || pagePosition[1] != previousY) captureGeometry++
                     canvas.translate((margin + pagePosition[0] - x - page.scrollX).toFloat(),
                         (margin + pagePosition[1] - y - page.scrollY).toFloat())
                     page.draw(canvas)
@@ -369,7 +397,6 @@ internal class LiquidGlassPanel(
         captureWidth = width
         captureHeight = height
         captureMargin = margin
-        captureRevision++
         return true
     }
 
@@ -403,13 +430,14 @@ internal class LiquidGlassPanel(
         val innerHeight = selectionHeight
         if (innerHeight <= 0) return
         val p = parameters(innerHeight, hidden = true)
-        if (tabCaptureRevision != captureRevision || tabOffsetX != translationX || tabInset != inset) {
-            tabCaptureRevision = captureRevision
+        if (tabCaptureRevision != captureGeometry || tabOffsetX != translationX || tabInset != inset) {
+            tabCaptureRevision = captureGeometry
             tabOffsetX = translationX
             tabInset = inset
             tabRevision++
         }
         val hiddenRenderer = tabRenderer ?: LiquidGlassRenderer(drawHighlight = false).also { tabRenderer = it }
+        hiddenRenderer.standardColor = standardColorWindow()
         val hidden = canvas.save()
         canvas.translate(captureX + translationX, (captureY + inset).toFloat())
         hiddenRenderer.draw(canvas, width, innerHeight, p, tabRevision, recordTabMaterial)
@@ -448,7 +476,4 @@ internal class LiquidGlassPanel(
         }
     }
 
-    private companion object {
-        private const val SCROLL_BLUR_SETTLE_MS = 120L
-    }
 }

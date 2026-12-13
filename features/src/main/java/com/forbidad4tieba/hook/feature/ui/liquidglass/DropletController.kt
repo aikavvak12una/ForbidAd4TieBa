@@ -5,11 +5,11 @@ package com.forbidad4tieba.hook.feature.ui.liquidglass
 
 import android.animation.ValueAnimator
 import android.annotation.TargetApi
-import android.os.Build
 import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
 import android.view.Choreographer
 import android.view.MotionEvent
-import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
@@ -27,6 +27,8 @@ internal class DropletController(
     config: BottomTabLiquidGlassConfig = BottomTabLiquidGlassConfig.DEFAULT,
 ) {
     companion object {
+        private const val PREVIEW_DELAY_MS = 100L
+
         /** The expanded lens may cross the bar edge, but must remain inside the window. */
         fun clampTranslation(x: Float, width: Float, left: Float, available: Float, scale: Float): Float {
             if (available <= 0f || width <= 0f) return x
@@ -44,19 +46,11 @@ internal class DropletController(
     private var density = LiquidGlassBarMetrics.density(droplet.resources)
     private var screenMargin = 4f * density
     private val viewport = Rect()
-    private val motion = DropletMotion(config.liquidGlassEnabled)
-    private var velocityTracker: VelocityTracker? = null
-    private var frameMillis = 0L
+    private val glassEnabled = config.liquidGlassEnabled
+    private val motion = DropletMotion(glassEnabled)
     private var artworkCentreY = 0f
     private var originalRow: RowTransform? = null
     private var previousRowX = 0f
-    private val sampleVelocity: (Float) -> Float = { x ->
-        val tracker = velocityTracker ?: VelocityTracker.obtain().also { velocityTracker = it }
-        val sample = MotionEvent.obtain(frameMillis, frameMillis, MotionEvent.ACTION_MOVE, x, 0f, 0)
-        try { tracker.addMovement(sample) } finally { sample.recycle() }
-        tracker.computeCurrentVelocity(1000)
-        tracker.xVelocity
-    }
     private val choreographer = Choreographer.getInstance()
     private var framePosted = false
     private var lastFrameNanos = 0L
@@ -68,8 +62,20 @@ internal class DropletController(
     private var downY = 0f
     private var downBarScale = 1f
     private var touchActive = false
+    private var pendingTab: View? = null
     var isDragging: Boolean = false
         private set
+
+    private val preview = Runnable {
+        val lens = dropletRef.get()
+        val row = rowRef.get()
+        if (!touchActive || pendingTab == null) return@Runnable
+        if (lens == null || !lens.isAttachedToWindow || !lens.isShown || !lens.hasWindowFocus() || row == null) {
+            cancelInteraction()
+        } else {
+            openPreview(row)
+        }
+    }
 
     private val frameCallback = Choreographer.FrameCallback { time ->
         framePosted = false
@@ -79,10 +85,7 @@ internal class DropletController(
         } else {
             val durationScale = ValueAnimator.getDurationScale()
             if (durationScale <= 0f) motion.snapTo(motion.targetX)
-            else if (lastFrameNanos != 0L) {
-                frameMillis = time / 1_000_000L
-                motion.advance((time - lastFrameNanos) / 1_000_000_000f / durationScale, sampleVelocity)
-            }
+            else motion.advance((time - lastFrameNanos) / 1_000_000_000f / durationScale)
             lastFrameNanos = time
             applyFrame()
             if (motion.isAnimating) scheduleFrame() else lastFrameNanos = 0L
@@ -114,8 +117,8 @@ internal class DropletController(
             motion.snapTo(destination)
             applyFrame()
         } else if (changed) {
-            motion.moveTo(destination, trackVelocity = touchActive)
-            if (!touchActive) {
+            motion.moveTo(destination)
+            if (!touchActive || pendingTab != null) {
                 motion.press()
                 motion.release()
             }
@@ -132,7 +135,7 @@ internal class DropletController(
         this.artworkCentreY = artworkCentreY
         val row = rowRef.get() ?: return
         if (originalRow == null) originalRow = RowTransform(row.scaleX, row.scaleY, row.pivotX, row.pivotY, row.translationX)
-        motion.setSpan((tabWidth * (row.childCount - 1)).coerceAtLeast(tabWidth), tabWidth)
+        motion.setColumnWidth(tabWidth)
         if (!touchActive) {
             stopFrames()
             motion.snapTo(tabPosition(row, targetIndex))
@@ -153,10 +156,12 @@ internal class DropletController(
                 downBarScale = panelRef.get()?.scaleX ?: 1f
                 previousRowX = rowX
                 isDragging = false
-                if (touchActive) {
-                    velocityTracker?.clear()
+                if (touchActive && glassEnabled && !row.getChildAt(index).isSelected && ValueAnimator.areAnimatorsEnabled()) {
+                    pendingTab = row.getChildAt(index)
+                    val remaining = event.downTime + PREVIEW_DELAY_MS - SystemClock.uptimeMillis()
+                    droplet.postDelayed(preview, remaining.coerceAtLeast(0L))
+                } else if (touchActive) {
                     animateToIndex(index, immediate = false)
-                    motion.press()
                     motion.touchDown()
                     scheduleFrame()
                 }
@@ -164,6 +169,20 @@ internal class DropletController(
             }
             MotionEvent.ACTION_MOVE -> {
                 if (!touchActive) return false
+                if (!isDragging) {
+                    val dx = abs(event.rawX - downX)
+                    val dy = abs(event.rawY - downY)
+                    if (dx <= touchSlop || dx <= dy) {
+                        if (pendingTab != null && dy > touchSlop) {
+                            cancelPreview()
+                            touchActive = false
+                        }
+                        return false
+                    }
+                    if (pendingTab != null && !openPreview(row)) return false
+                    isDragging = true
+                    for (index in 0 until row.childCount) row.getChildAt(index)?.isPressed = false
+                }
                 // Hit testing stays frozen, but the reference measures drag inside the breathing bar.
                 val currentBarScale = panelRef.get()?.scaleX ?: downBarScale
                 val delta = (rowX - previousRowX) * downBarScale / currentBarScale
@@ -172,21 +191,18 @@ internal class DropletController(
                 if (wasInside && rowX >= 0f && rowX <= row.width && delta != 0f) {
                     val first = tabPosition(row, 0)
                     val last = tabPosition(row, row.childCount - 1)
-                    motion.moveTo((motion.targetX + delta).coerceIn(minOf(first, last), maxOf(first, last)))
-                    motion.dragBy(delta)
+                    motion.dragTo((motion.targetX + delta).coerceIn(minOf(first, last), maxOf(first, last)), delta)
                     scheduleFrame()
-                }
-                if (!isDragging) {
-                    val dx = abs(event.rawX - downX)
-                    val dy = abs(event.rawY - downY)
-                    if (dx <= touchSlop || dx <= dy) return false
-                    isDragging = true
-                    for (i in 0 until row.childCount) row.getChildAt(i)?.isPressed = false
                 }
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 if (!touchActive) return false
+                if (pendingTab != null) {
+                    cancelPreview()
+                    touchActive = false
+                    return false
+                }
                 val wasDragging = isDragging
                 isDragging = false
                 if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
@@ -208,13 +224,31 @@ internal class DropletController(
         }
     }
 
+    private fun openPreview(row: ViewGroup): Boolean {
+        val tab = pendingTab ?: return false
+        cancelPreview()
+        if (tab.parent !== row || !tab.isShown || !tab.isEnabled || tab.width <= 0) {
+            touchActive = false
+            return false
+        }
+        targetIndex = row.indexOfChild(tab)
+        motion.previewAt(tabPosition(row, targetIndex))
+        scheduleFrame()
+        return true
+    }
+
+    private fun cancelPreview() {
+        if (pendingTab == null) return
+        dropletRef.get()?.removeCallbacks(preview)
+        pendingTab = null
+    }
+
     /** No callback survives a stationary hold, completed release, hidden page or lost window focus. */
     fun cancelInteraction() {
+        cancelPreview()
         stopFrames()
         touchActive = false
         isDragging = false
-        velocityTracker?.recycle()
-        velocityTracker = null
         val row = rowRef.get() ?: return
         val selected = selectedIndex(row)
         if (selected >= 0) targetIndex = selected
@@ -229,6 +263,7 @@ internal class DropletController(
             applyFrame()
         } else if (!framePosted && motion.isAnimating) {
             framePosted = true
+            if (lastFrameNanos == 0L) lastFrameNanos = System.nanoTime()
             choreographer.postFrameCallback(frameCallback)
         }
     }
@@ -264,6 +299,7 @@ internal class DropletController(
         row.scaleY = original.scaleY * scale
         row.translationX = original.translationX + offset
         panel.setInteraction(motion.pressProgress, motion.x - tabPosition(row, 0) + tabWidth / 2f + offset, motion.glowProgress)
+        panel.setOutgoingSelection(motion.outgoingX - panel.left, dropletWidth, motion.outgoingAlpha)
         val available = (viewport.width() - 2f * screenMargin).coerceAtLeast(dropletWidth)
         droplet.scaleX = LiquidGlassGeom.fittingScale(motion.scaleX, dropletWidth, available)
         droplet.scaleY = LiquidGlassGeom.centeredScale(motion.scaleY, droplet.top + droplet.translationY,
@@ -271,7 +307,7 @@ internal class DropletController(
         droplet.translationX = clampTranslation(motion.x + offset, dropletWidth, viewport.left + screenMargin,
             available, droplet.scaleX)
         droplet.setInteraction(motion.pressProgress, scale, artworkCentreY)
-        droplet.refresh()
+        if (!glassEnabled || droplet.isLensActive) droplet.refresh()
     }
 
     private fun tabPosition(row: ViewGroup, index: Int): Float {
