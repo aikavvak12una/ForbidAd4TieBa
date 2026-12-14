@@ -8,15 +8,47 @@ import java.lang.reflect.Executable
 /** Owns installed handles. Callback closures capture only their activation flag and restored targets. */
 object RuntimeHooks {
     private data class Site(val owner: String, val member: Executable, val purpose: String)
-    private class Activation { @Volatile var active = true }
-    private class Attempt(val id: String) {
+    private class Activation(val failureKey: String?) {
+        @Volatile var active = true
+
+        fun wrap(site: Site, hooker: XposedInterface.Hooker) = XposedInterface.Hooker { chain ->
+            if (!active) return@Hooker chain.proceed()
+            val tracked = if (failureKey == null) null else TrackedChain(chain)
+            try {
+                hooker.intercept(tracked ?: chain)
+            } catch (failure: Throwable) {
+                val key = if (failure === tracked?.downstreamFailure) null else failureKey
+                runCatching { onCallbackFailure?.invoke(site.owner, site.purpose, failure, key) }
+                throw failure
+            }
+        }
+    }
+
+    private class TrackedChain(private val chain: XposedInterface.Chain) : XposedInterface.Chain by chain {
+        var downstreamFailure: Throwable? = null
+            private set
+
+        private inline fun track(call: () -> Any?): Any? = try {
+            call()
+        } catch (failure: Throwable) {
+            downstreamFailure = failure
+            throw failure
+        }
+
+        override fun proceed() = track { chain.proceed() }
+        override fun proceed(args: Array<out Any?>) = track { chain.proceed(args) }
+        override fun proceedWith(receiver: Any) = track { chain.proceedWith(receiver) }
+        override fun proceedWith(receiver: Any, args: Array<out Any?>) = track { chain.proceedWith(receiver, args) }
+    }
+
+    private class Attempt(val id: String, val failureKey: String?) {
         var created = 0
         val failures = ArrayList<String>()
     }
 
     private val attempt = ThreadLocal<Attempt?>()
     private val hooks = OwnedHookSet<Site, Registration> { it.release() }
-    @Volatile var onCallbackFailure: ((owner: String, purpose: String, failure: Throwable) -> Unit)? = null
+    @Volatile var onCallbackFailure: ((owner: String, purpose: String, failure: Throwable, failureKey: String?) -> Unit)? = null
 
     /** Prerequisite verification during installation only; hook callbacks never query ownership. */
     fun ownsActiveHandle(handle: XposedInterface.HookHandle): Boolean =
@@ -34,17 +66,8 @@ object RuntimeHooks {
         @Synchronized
         override fun replaceHook(hooker: XposedInterface.Hooker): XposedInterface.HookHandle {
             check(activation.active) { "Cannot replace an inactive hook: $site" }
-            val next = Activation()
-            val replacement = delegate.replaceHook { chain ->
-                if (next.active) {
-                    try {
-                        hooker.intercept(chain)
-                    } catch (t: Throwable) {
-                        onCallbackFailure?.invoke(site.owner, site.purpose, t)
-                        throw t
-                    }
-                } else chain.proceed()
-            }
+            val next = Activation(activation.failureKey)
+            val replacement = delegate.replaceHook(next.wrap(site, hooker))
             activation.active = false
             activation = next
             delegate = replacement
@@ -75,22 +98,13 @@ object RuntimeHooks {
             val site = Site(owner, member, purpose)
             try {
                 return hooks.install(site) {
-                    val active = Activation()
+                    val current = attempt.get()
+                    val active = Activation(current?.takeIf { it.id == owner }?.failureKey)
                     val builder = api.hook(member)
                     priority?.let(builder::setPriority)
                     exceptionMode?.let(builder::setExceptionMode)
                     hookId?.let(builder::setId)
-                    val handle = builder.intercept { chain ->
-                        if (active.active) {
-                            try {
-                                hooker.intercept(chain)
-                            } catch (t: Throwable) {
-                                onCallbackFailure?.invoke(owner, purpose, t)
-                                throw t
-                            }
-                        } else chain.proceed()
-                    }
-                    val current = attempt.get()
+                    val handle = builder.intercept(active.wrap(site, hooker))
                     current?.let { it.created++ }
                     Registration(site, current?.id ?: owner, active, handle)
                 }
@@ -102,9 +116,9 @@ object RuntimeHooks {
     }
 
     /** Keeps explicit independent/group/optional failure policy while measuring real retained handles. */
-    fun measure(id: String, install: () -> InstallOutcome?): InstallOutcome {
+    fun measure(id: String, failureKey: String? = null, install: () -> InstallOutcome?): InstallOutcome {
         check(attempt.get() == null) { "Nested feature installation: $id" }
-        val current = Attempt(id)
+        val current = Attempt(id, failureKey)
         attempt.set(current)
         val declared = try {
             install()

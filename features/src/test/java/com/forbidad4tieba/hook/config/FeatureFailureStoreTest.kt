@@ -1,15 +1,26 @@
 package com.forbidad4tieba.hook.config
 
+import com.forbidad4tieba.hook.FeatureFailureReporter
+import com.forbidad4tieba.hook.HookInstallContext
+import com.forbidad4tieba.hook.HookInstaller
+import com.forbidad4tieba.hook.InstallState
+import com.forbidad4tieba.hook.core.RuntimeHooks
+import com.forbidad4tieba.hook.feature.ui.RecommendSearchBoxFeature
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
+import com.forbidad4tieba.hook.testing.FakeHookApi
 import com.forbidad4tieba.hook.ui.SettingsSwitchSupportResolver
 import com.forbidad4tieba.hook.ui.UiText
+import io.github.libxposed.api.XposedInterface
+import java.lang.reflect.Proxy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -76,14 +87,14 @@ class FeatureFailureStoreTest {
         FeatureFailureStore.recordRuntimeFailure(
             source = "runtime",
             owner = "FeedAdHook",
-            prefKeys = listOf(AdPreferences.KEY_BLOCK_AD_FEED),
+            prefKey = AdPreferences.KEY_BLOCK_AD_FEED,
             message = "NoSuchFieldError: missing",
             showToast = false,
         )
         FeatureFailureStore.recordRuntimeFailure(
             source = "runtime",
             owner = "FeedAdHook",
-            prefKeys = listOf(AdPreferences.KEY_BLOCK_AD_FEED),
+            prefKey = AdPreferences.KEY_BLOCK_AD_FEED,
             message = "NoSuchFieldError: missing",
             showToast = false,
         )
@@ -116,5 +127,66 @@ class FeatureFailureStoreTest {
             ),
         )
         assertNull(clearedParentWarning)
+    }
+
+    @Test
+    fun onlyModuleFailuresDisableTheIndependentToggleThroughTheInstalledCallback() {
+        val api = FakeHookApi()
+        val feature = RecommendSearchBoxFeature
+        val toggle = checkNotNull(feature.toggle)
+        val symbols = requireNotNull(HookSymbols.fromJson("""{
+            "searchBoxViewClass":"Box", "homeSearchBoxOwnerClass":"Owner",
+            "homeSearchBoxInitMethod":"init", "homeSearchBoxGetterMethod":"getBox"
+        }"""))
+        val planned = feature.entries(
+            HookInstallContext("com.baidu.tieba", symbols),
+            SettingsSnapshot.bootstrap().copy(simpleToggles = setOf(toggle)),
+        ).single()
+        val method = String::class.java.getMethod("trim")
+        val user = UserSettings(mapOf(toggle.prefKey to true))
+        val host = HostCapabilities(mapOf(toggle.capabilityKey to ConfigManager.ScanFeatureAvailabilityState.AVAILABLE))
+        fun enabled() = EffectiveSettingsPolicy.derive(user, host, RemoteSettingsPolicy(false)).snapshot[toggle]
+        val original = IllegalStateException("host failure")
+        val module = IllegalStateException("module failure")
+        var failHost = true
+        val chain = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(XposedInterface.Chain::class.java)) { _, call, _ ->
+            check(call.name == "proceed")
+            if (failHost) throw original
+            "ok"
+        } as XposedInterface.Chain
+        val handles = mutableListOf<XposedInterface.HookHandle>()
+        val previousInstall = HookInstaller.onInstallFailure
+        val previousCallback = RuntimeHooks.onCallbackFailure
+        try {
+            FeatureFailureReporter.install()
+            val entry = planned.copy(install = {
+                handles += RuntimeHooks.builder(api.value, method, feature.id, "test").intercept {
+                    it.proceed()
+                    throw module
+                }
+                handles += RuntimeHooks.builder(api.value, method, "FeedAdHook", "shared").intercept {
+                    assertSame(chain, it)
+                    throw module
+                }
+                null
+            })
+            val result = HookInstaller.installEntry("test", "test", entry, javaClass.classLoader!!)
+            assertEquals(InstallState.INSTALLED, result.outcome.state)
+            val callback = api.snapshots.first()
+            assertSame(original, assertThrows(IllegalStateException::class.java) { callback.intercept(chain) })
+            assertNull(FeatureFailureStore.snapshot().single().prefKey)
+            assertSame(module, assertThrows(IllegalStateException::class.java) { api.snapshots.last().intercept(chain) })
+            assertTrue(FeatureFailureStore.unavailableKeySnapshot().isEmpty())
+            assertTrue(enabled())
+            failHost = false
+            assertSame(module, assertThrows(IllegalStateException::class.java) { callback.intercept(chain) })
+            assertEquals(setOf(toggle.prefKey), FeatureFailureStore.unavailableKeySnapshot())
+            assertFalse(enabled())
+            assertTrue(user.getBoolean(toggle.prefKey, false))
+        } finally {
+            RuntimeHooks.onCallbackFailure = previousCallback
+            HookInstaller.onInstallFailure = previousInstall
+            handles.forEach { it.unhook() }
+        }
     }
 }

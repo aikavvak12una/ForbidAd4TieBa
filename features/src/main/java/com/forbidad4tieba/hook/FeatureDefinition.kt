@@ -52,7 +52,7 @@ internal class FeatureDefinition(
         // Keep the failed owner in the normal installation ledger without aborting its siblings.
         val outcome = InstallOutcome(InstallState.FAILED,
             reason = "plan: ${failure.javaClass.name}: ${failure.message.orEmpty()}")
-        return listOf(HookInstallEntry(id) { outcome })
+        return listOf(HookInstallEntry(id, toggle?.prefKey) { outcome })
     }
 
     companion object {
@@ -66,7 +66,7 @@ internal class FeatureDefinition(
             install: HookInstallContext.(ClassLoader, SettingsSnapshot) -> InstallOutcome?,
         ) = FeatureDefinition(id, phase, process, toggle, deferAfterLaunch) { context, settings ->
             if (context.enabled(settings)) {
-                listOf(HookInstallEntry(id) { cl -> context.install(cl, settings) })
+                listOf(HookInstallEntry(id, toggle?.prefKey) { cl -> context.install(cl, settings) })
             } else emptyList()
         }
 

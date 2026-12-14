@@ -362,7 +362,7 @@ internal object SettingsScanController {
                 FeatureFailureStore.recordRuntimeFailure(
                     source = "scan",
                     owner = "SymbolScan",
-                    prefKeys = emptyList(),
+                    prefKey = null,
                     message = exceptionText,
                     showToast = false,
                 )

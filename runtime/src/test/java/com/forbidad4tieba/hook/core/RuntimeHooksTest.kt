@@ -128,6 +128,41 @@ class RuntimeHooksTest {
         assertFalse(RuntimeHooks.ownsActiveHandle(handle))
     }
 
+    @Test fun replacementRetainsFailureOwnershipAndReportingCannotMaskTheOriginalException() {
+        val api = FakeApi()
+        val previous = RuntimeHooks.onCallbackFailure
+        val failures = mutableListOf<String?>()
+        val original = IllegalArgumentException("downstream")
+        val module = IllegalArgumentException("replacement")
+        val downstream = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(XposedInterface.Chain::class.java)) { _, call, _ ->
+            check(call.name == "proceedWith")
+            throw original
+        } as XposedInterface.Chain
+        lateinit var handle: XposedInterface.HookHandle
+        RuntimeHooks.measure("independent-replacement", "setting") {
+            handle = install(api, "independent-replacement", "replace")
+            null
+        }
+        try {
+            RuntimeHooks.onCallbackFailure = { _, _, _, key ->
+                failures += key
+                error("report failed")
+            }
+            handle.replaceHook { it.proceedWith(this, emptyArray()) }
+            assertSame(original, assertThrows(IllegalArgumentException::class.java) {
+                api.handles.last().callback.intercept(downstream)
+            })
+            handle.replaceHook { throw module }
+            assertSame(module, assertThrows(IllegalArgumentException::class.java) {
+                api.handles.last().callback.intercept(chain())
+            })
+            assertEquals(listOf(null, "setting"), failures)
+        } finally {
+            RuntimeHooks.onCallbackFailure = previous
+            handle.unhook()
+        }
+    }
+
     private fun install(api: FakeApi, owner: String, purpose: String) =
         RuntimeHooks.builder(api.value, member, owner, purpose).intercept { "intercepted" }
 

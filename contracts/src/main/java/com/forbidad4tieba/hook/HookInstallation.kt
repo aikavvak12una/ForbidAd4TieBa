@@ -15,6 +15,7 @@ data class InstallOutcome(
 
 data class HookInstallEntry(
     val id: String,
+    val failureKey: String? = null,
     val install: (ClassLoader) -> InstallOutcome?,
 ) {
     companion object {

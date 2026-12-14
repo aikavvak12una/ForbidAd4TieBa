@@ -163,57 +163,21 @@ internal object FeatureFailureStore {
     fun recordRuntimeFailure(
         source: String,
         owner: String,
-        prefKeys: Collection<String>,
+        prefKey: String?,
         message: String,
         showToast: Boolean = true,
     ) {
         val cleanMessage = boundMessage(message).ifBlank { "unknown failure" }
-        val normalizedKeys = prefKeys.filter { it.isNotBlank() }.distinct()
-        var isNewFailure = false
-        synchronized(lock) {
+        val key = prefKey?.takeIf { it.isNotBlank() }
+        val availabilityChanged = synchronized(lock) {
             val ctx = appContext
-            if (ctx != null && !initialized) {
-                loadFromPrefsLocked(prefs(ctx))
-                initialized = true
-            }
-            var changed = false
-            for (key in normalizedKeys) {
-                if (unavailableKeys.add(key)) changed = true
-            }
-            if (normalizedKeys.isEmpty()) {
-                val added = addFailureLocked(
-                    CapturedFailure(
-                        source = source,
-                        owner = owner,
-                        prefKey = null,
-                        message = cleanMessage,
-                    ),
-                )
-                if (added) {
-                    changed = true
-                    isNewFailure = true
-                }
-            } else {
-                for (key in normalizedKeys) {
-                    val added = addFailureLocked(
-                        CapturedFailure(
-                            source = source,
-                            owner = owner,
-                            prefKey = key,
-                            message = cleanMessage,
-                        ),
-                    )
-                    if (added) {
-                        changed = true
-                        isNewFailure = true
-                    }
-                }
-            }
-            if (changed && ctx != null) {
-                persistLocked(prefs(ctx))
-            }
+            if (ctx != null && !initialized) init(ctx)
+            val disabled = key != null && unavailableKeys.add(key)
+            val added = addFailureLocked(CapturedFailure(source, owner, key, cleanMessage))
+            if ((disabled || added) && ctx != null) persistLocked(prefs(ctx))
+            disabled
         }
-        if (isNewFailure) {
+        if (availabilityChanged) {
             ConfigManager.refreshAvailabilityFromFailures()
         }
         if (showToast) {
