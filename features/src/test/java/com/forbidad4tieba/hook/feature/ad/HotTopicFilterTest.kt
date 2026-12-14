@@ -73,7 +73,6 @@ class HotTopicFilterTest {
     ): List<*> = CustomPostCardBlockHook.filterList(
         input,
         filterTargets,
-        "hot-topic",
         rules = rules,
         recordModelScores = {},
     )

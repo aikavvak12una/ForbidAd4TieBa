@@ -296,6 +296,30 @@ class FeedAdHookTest {
     }
 
     @Test
+    fun adTakesPriorityOverMatchingCustomRuleAndOnlyCustomHitsCountPerOccurrence() {
+        val context = BlockCountTestContext.create()
+        val before = BlockCountStats.snapshot(context)
+        val payload = CardData(listOf(Component("feed_head", mapOf("user_id" to "123"))))
+        val customPost = Card("feed_card", payload)
+        val ad = Card("ad_card_video", payload)
+        val settings = SettingsSnapshot.bootstrap().copy(
+            isFeedAdBlockEnabled = true,
+            isCustomPostFilterEnabled = true,
+            isPostUserIdFilterEnabled = true,
+            postUserIdList = setOf("123"),
+        )
+
+        withSettings(settings) {
+            assertEquals(emptyList<Any>(), filter(listOf(customPost, ad, ad, customPost), customFilter))
+        }
+
+        val after = BlockCountStats.snapshot(context)
+        assertEquals(before.adCount + 1, after.adCount)
+        assertEquals(before.customPostCount + 2, after.customPostCount)
+        assertEquals(1, ad.keyReads)
+    }
+
+    @Test
     fun missingCustomTargetsDoNotDisableTheIndependentAdFilter() {
         withSettings(SettingsSnapshot.bootstrap().copy(
             isFeedAdBlockEnabled = true,
@@ -385,7 +409,6 @@ class FeedAdHookTest {
                 forumTabIdReader,
             ),
             adapter,
-            "feed-ad",
         )
 
     private fun withSettings(settings: SettingsSnapshot, block: () -> Unit) {

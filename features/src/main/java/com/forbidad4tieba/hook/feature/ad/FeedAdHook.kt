@@ -25,7 +25,7 @@ object FeedAdHook {
                     RuntimeHooks.builder(mod, method, "FeedAdHook", "hookTemplateAdapterSetList:method").intercept { chain ->
                         val list = chain.args.firstOrNull() as? List<*>
                         if (list != null) {
-                            val filtered = filterList(list, targets, chain.thisObject, method.name)
+                            val filtered = filterList(list, targets, chain.thisObject)
                             if (filtered !== list) return@intercept chain.proceed(arrayOf<Any?>(filtered))
                         }
                         chain.proceed()
@@ -49,7 +49,6 @@ object FeedAdHook {
         list: List<*>,
         targets: FeedAdSymbols,
         adapter: Any?,
-        methodName: String,
     ): List<*> {
         val settings = ConfigManager.snapshot()
         val blockFeedAds = settings.isFeedAdBlockEnabled
@@ -66,24 +65,17 @@ object FeedAdHook {
         if (customPostFilter != null && rules != null) {
             return CustomPostCardBlockHook.filterList(
                 list = list,
-                runtimeFilter = customPostFilter,
-                methodName = methodName,
+                targets = customPostFilter,
                 rules = rules,
-                templateKeyBlockReason = if (blockFeedAds || blockRecommendBanner) {
-                    { key -> adBlockReason(key, blockFeedAds, blockRecommendBanner) }
+                isAd = if (blockFeedAds || blockRecommendBanner) {
+                    { key -> shouldBlock(key, blockFeedAds, blockRecommendBanner) }
                 } else {
                     null
                 },
             )
         }
         if (!blockFeedAds && !blockRecommendBanner) return list
-        val filtered = filterItems(list, targets.templateKeyMethod, blockFeedAds, blockRecommendBanner)
-        if (filtered !== list) {
-            XposedCompat.logD {
-                "[FeedAdHook] > $methodName filtered: ${list.size} -> ${filtered.size}"
-            }
-        }
-        return filtered
+        return filterItems(list, targets.templateKeyMethod, blockFeedAds, blockRecommendBanner)
     }
 
     private fun filterItems(
@@ -91,26 +83,15 @@ object FeedAdHook {
         templateKeyMethod: Method,
         blockFeedAds: Boolean,
         blockRecommendBanner: Boolean,
-    ): List<*> = filterBlockedItems(list) { index, item ->
+    ): List<*> = filterBlockedItems(list) { _, item ->
         val key = item?.let { getTemplateKey(it, templateKeyMethod) }
         val block = key != null && shouldBlock(key, blockFeedAds, blockRecommendBanner)
-        if (block) {
-            BlockCountStats.recordAdOnce(item)
-            XposedCompat.logD { "[FeedAdHook] > blocked[$index] reason=template_key:$key" }
-        }
+        if (block) BlockCountStats.recordAdOnce(item)
         block
     }
 
     private fun shouldBlock(key: String, blockFeedAds: Boolean, blockRecommendBanner: Boolean): Boolean {
         return (blockRecommendBanner && key == "recommend_banner") || (blockFeedAds && isAdKey(key))
-    }
-
-    private fun adBlockReason(key: String?, blockFeedAds: Boolean, blockRecommendBanner: Boolean): String? {
-        return if (key != null && shouldBlock(key, blockFeedAds, blockRecommendBanner)) {
-            "ad:template_key:$key"
-        } else {
-            null
-        }
     }
 
     private fun isAdKey(key: String): Boolean {
@@ -139,13 +120,6 @@ object FeedAdHook {
         "feed_ad_video",
         "frs_empty_advert",
         "bawu_score_card",
-        "ad_card_head",
-        "ad_card_title",
-        "ad_card_single_pic",
-        "ad_card_multi_pic",
-        "ad_card_video",
-        "ad_card_amount_download",
-        "ad_card_interact",
         "commerce",
         "banner",
         "game",

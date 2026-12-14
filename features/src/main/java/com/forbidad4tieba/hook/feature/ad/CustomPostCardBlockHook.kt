@@ -1,7 +1,6 @@
 package com.forbidad4tieba.hook.feature.ad
 
 import com.forbidad4tieba.hook.symbol.model.CustomPostCardFilterSymbols
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.config.CustomPostFilterRules
 import java.lang.reflect.Field
 import java.lang.reflect.Method
@@ -13,40 +12,17 @@ object CustomPostCardBlockHook {
 
     internal fun filterList(
         list: List<*>,
-        runtimeFilter: CustomPostCardFilterSymbols,
-        methodName: String,
-        templateKeyBlockReason: ((String?) -> String?)? = null,
-        rules: CustomPostFilterRules? = CustomPostFilterMatcher.runtimeRules(),
-        recordModelScores: (Map<String, Double>) -> Unit = { CustomPostModelScoreStats.record(it) },
-    ): List<*> {
-        if (list.isEmpty() || (rules == null && templateKeyBlockReason == null)) return list
-        val filtered = filterItems(
-            list = list,
-            targets = runtimeFilter,
-            rules = rules,
-            templateKeyBlockReason = templateKeyBlockReason,
-            recordModelScores = recordModelScores,
-        )
-        if (filtered !== list) {
-            XposedCompat.logD {
-                "[CustomPostCardBlockHook] > $methodName filtered: ${list.size} -> ${filtered.size}"
-            }
-        }
-        return filtered
-    }
-
-    private fun filterItems(
-        list: List<*>,
         targets: CustomPostCardFilterSymbols,
         rules: CustomPostFilterRules?,
-        templateKeyBlockReason: ((String?) -> String?)?,
-        recordModelScores: (Map<String, Double>) -> Unit,
+        isAd: ((String) -> Boolean)? = null,
+        recordModelScores: (Map<String, Double>) -> Unit = { CustomPostModelScoreStats.record(it) },
     ): List<*> {
+        if (list.isEmpty() || (rules == null && isAd == null)) return list
         val size = list.size
         var decisionCache: IdentityHashMap<Any, CustomPostFilterMatcher.Decision>? = null
         val keyCache = TemplateKeyCache(targets.templateKeyMethod, size.coerceAtLeast(8))
         val templateKeyRuleEnabled = rules?.needsTemplateKeyCheck == true
-        val outerKeyNeeded = templateKeyRuleEnabled || templateKeyBlockReason != null
+        val outerKeyNeeded = templateKeyRuleEnabled || isAd != null
         var customPostBlockedCount = 0
 
         fun getDecisionCached(target: Any?): CustomPostFilterMatcher.Decision {
@@ -68,46 +44,24 @@ object CustomPostCardBlockHook {
             return decision
         }
 
-        val filtered = filterBlockedItems(list) { i, item ->
+        val filtered = filterBlockedItems(list) { _, item ->
             val key = if (outerKeyNeeded) keyCache.read(item) else null
-            val directBlockReason = templateKeyBlockReason?.invoke(key)
-            val templateKeyDecision = if (directBlockReason != null) {
-                CustomPostFilterMatcher.Decision(
-                    blocked = true,
-                    reason = directBlockReason,
-                )
-            } else if (templateKeyRuleEnabled) {
+            if (key != null && isAd?.invoke(key) == true) {
+                BlockCountStats.recordAdOnce(item)
+                return@filterBlockedItems true
+            }
+            val templateKeyDecision = if (templateKeyRuleEnabled) {
                 CustomPostFilterMatcher.decideByTemplateKey(key, rules)
             } else {
                 CustomPostFilterMatcher.KEEP
             }
-            val decision = if (templateKeyDecision.blocked) {
-                templateKeyDecision
-            } else if (rules != null) {
-                getDecisionCached(item)
-            } else {
-                CustomPostFilterMatcher.KEEP
-            }
-
+            val decision = if (templateKeyDecision.blocked) templateKeyDecision else getDecisionCached(item)
             decision.modelScores?.let(recordModelScores)
-            if (decision.blocked) {
-                if (isAdBlockDecision(decision)) {
-                    BlockCountStats.recordAdOnce(item)
-                } else {
-                    customPostBlockedCount += 1
-                }
-                XposedCompat.logD {
-                    "[CustomPostCardBlockHook] > blocked[$i] reason=${decision.reason.orEmpty()}"
-                }
-            }
+            if (decision.blocked) customPostBlockedCount += 1
             decision.blocked
         }
         if (customPostBlockedCount > 0) BlockCountStats.recordCustomPost(customPostBlockedCount)
         return filtered
-    }
-
-    private fun isAdBlockDecision(decision: CustomPostFilterMatcher.Decision): Boolean {
-        return decision.reason?.startsWith("ad:") == true
     }
 
     private fun decideBlock(

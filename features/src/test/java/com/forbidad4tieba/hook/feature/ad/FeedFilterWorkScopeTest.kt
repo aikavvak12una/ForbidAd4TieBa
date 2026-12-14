@@ -114,7 +114,6 @@ class FeedFilterWorkScopeTest {
     ): List<*> = CustomPostCardBlockHook.filterList(
         input,
         targets,
-        "work-scope",
         rules = settings.customPostRules,
         recordModelScores = { observations += it.getValue("msd_score") },
     )
