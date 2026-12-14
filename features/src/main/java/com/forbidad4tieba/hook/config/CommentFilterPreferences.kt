@@ -11,6 +11,7 @@ object CommentFilterPreferences {
     const val KEY_SHORTCUT = "comment_filter_shortcut"
     const val KEY_CONTENT_KEYWORD_ENABLE = "comment_filter_content_keyword"
     const val KEY_CONTENT_KEYWORD_LIST = "comment_filter_content_keyword_list"
+    const val KEY_CONTENT_REGEX_LIST = "comment_filter_content_regex_list"
     const val DEFAULT_MINIMUM_LEVEL = 5
     const val MIN_LEVEL = 1
     const val MAX_LEVEL = 18
@@ -41,6 +42,10 @@ object CommentFilterPreferences {
     internal val CONTENT_KEYWORD_LIST = StringPreference(
         KEY_CONTENT_KEYWORD_LIST, "", PreferenceUse.FORM,
     )
+    internal val CONTENT_REGEX_LIST = StringPreference(
+        KEY_CONTENT_REGEX_LIST, "", PreferenceUse.FORM,
+    )
+    internal val contentRules = KeywordRulePreferences(CONTENT_KEYWORD_LIST, CONTENT_REGEX_LIST)
     internal val preferences: List<Preference<*>> = listOf(
         ENABLE,
         MINIMUM_LEVEL,
@@ -49,6 +54,7 @@ object CommentFilterPreferences {
         SHORTCUT,
         CONTENT_KEYWORD_ENABLE,
         CONTENT_KEYWORD_LIST,
+        CONTENT_REGEX_LIST,
     )
 }
 
@@ -57,14 +63,14 @@ data class CommentLevelFilterSettings(
     val minimumLevel: Int,
     val keepWithReplies: Boolean,
     val skipNested: Boolean,
-    val contentKeywords: List<String> = emptyList(),
+    val contentKeywords: KeywordRules = KeywordRules.EMPTY,
     val blockedUserIds: Set<Long> = emptySet(),
 ) {
     val isActive: Boolean
-        get() = enabled || contentKeywords.isNotEmpty() || blockedUserIds.isNotEmpty()
+        get() = enabled || contentKeywords.active || blockedUserIds.isNotEmpty()
 
     val hasNestedRule: Boolean
-        get() = (enabled && !skipNested) || contentKeywords.isNotEmpty() || blockedUserIds.isNotEmpty()
+        get() = (enabled && !skipNested) || contentKeywords.active || blockedUserIds.isNotEmpty()
 
     fun hides(level: Int?, isNested: Boolean, hasReplies: Boolean): Boolean =
         enabled && !(isNested && skipNested) && (level == null || level < minimumLevel) &&

@@ -209,6 +209,7 @@ object ConfigManager {
             userSettings,
             HostCapabilities(scanFeatureAvailability),
             RemoteSettingsPolicy(restrictedFeatureUnlockBlockedByRemote),
+            previous = settingsSnapshot,
         )
         evaluation.normalizedBottomTabs?.let { normalized ->
             TabPreferences.saveBottomTabSelection(p, normalized)

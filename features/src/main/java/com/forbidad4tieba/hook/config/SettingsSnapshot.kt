@@ -77,7 +77,7 @@ data class SettingsSnapshot(
     val isPostRecommendForumFilterEnabled: Boolean,
     val isPostUnfollowedForumFilterEnabled: Boolean,
     val isPostForumKeywordFilterEnabled: Boolean,
-    val postForumKeywordList: List<String>,
+    val postForumKeywordList: KeywordRules,
     val isPostModelScoreFilterEnabled: Boolean,
     val postModelScoreThresholds: List<ModelScoreSettings.ModelScoreThreshold>,
     val postModelScoreAutoPercentiles: Map<String, Int>,
@@ -94,7 +94,7 @@ data class SettingsSnapshot(
     val isPbFloorDecorationsDisabled: Boolean,
     val isPbScrollPoolOptimized: Boolean,
     val isPostContentKeywordFilterEnabled: Boolean,
-    val postContentKeywordList: List<String>,
+    val postContentKeywordList: KeywordRules,
 ) {
     companion object {
         /** Pre-initialization state; evaluated snapshots must supply every field explicitly. */
@@ -175,9 +175,9 @@ data class SettingsSnapshot(
             isPostRecommendForumFilterEnabled = false,
             isPostUnfollowedForumFilterEnabled = false,
             isPostForumKeywordFilterEnabled = false,
-            postForumKeywordList = emptyList(),
+            postForumKeywordList = KeywordRules.EMPTY,
             isPostContentKeywordFilterEnabled = false,
-            postContentKeywordList = emptyList(),
+            postContentKeywordList = KeywordRules.EMPTY,
             isPostUserIdFilterEnabled = false,
             postUserIdList = emptySet(),
             isPostModelScoreFilterEnabled = false,

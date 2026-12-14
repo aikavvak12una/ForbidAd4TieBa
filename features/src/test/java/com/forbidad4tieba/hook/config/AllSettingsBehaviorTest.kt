@@ -132,7 +132,7 @@ class AllSettingsBehaviorTest {
         )
         val postOn = derive(postKeyword)
         assertTrue(postOn.isPostContentKeywordFilterEnabled)
-        assertEquals(listOf("foo", "推广"), postOn.postContentKeywordList)
+        assertEquals(listOf("foo", "推广"), postOn.postContentKeywordList.literals)
         assertFalse(derive(postKeyword + (PostFilterPreferences.KEY_ENABLE_CUSTOM_POST_FILTER to false)).isPostContentKeywordFilterEnabled)
         assertFalse(derive(postKeyword, postAvailable = false).isPostContentKeywordFilterEnabled)
 
@@ -141,9 +141,9 @@ class AllSettingsBehaviorTest {
             CommentFilterPreferences.KEY_CONTENT_KEYWORD_ENABLE to true,
             CommentFilterPreferences.KEY_CONTENT_KEYWORD_LIST to "Spam;广告",
         )
-        assertEquals(listOf("spam", "广告"), derive(commentKeyword).commentLevelFilter.contentKeywords)
-        assertEquals(emptyList<String>(), derive(commentKeyword + (CommentFilterPreferences.KEY_ENABLE to false)).commentLevelFilter.contentKeywords)
-        assertEquals(emptyList<String>(), derive(commentKeyword, commentAvailable = false).commentLevelFilter.contentKeywords)
+        assertEquals(listOf("spam", "广告"), derive(commentKeyword).commentLevelFilter.contentKeywords.literals)
+        assertFalse(derive(commentKeyword + (CommentFilterPreferences.KEY_ENABLE to false)).commentLevelFilter.contentKeywords.active)
+        assertFalse(derive(commentKeyword, commentAvailable = false).commentLevelFilter.contentKeywords.active)
 
         val userComments = mapOf<String, Any?>(
             PostFilterPreferences.KEY_ENABLE_CUSTOM_POST_FILTER to true,

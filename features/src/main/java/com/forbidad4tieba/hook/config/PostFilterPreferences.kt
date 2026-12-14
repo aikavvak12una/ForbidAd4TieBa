@@ -38,9 +38,13 @@ object PostFilterPreferences {
 
     const val KEY_FILTER_POST_FORUM_KEYWORD_LIST = "filter_post_forum_keyword_list"
 
+    const val KEY_FILTER_POST_FORUM_REGEX_LIST = "filter_post_forum_regex_list"
+
     const val KEY_FILTER_POST_CONTENT_KEYWORD = "filter_post_content_keyword"
 
     const val KEY_FILTER_POST_CONTENT_KEYWORD_LIST = "filter_post_content_keyword_list"
+
+    const val KEY_FILTER_POST_CONTENT_REGEX_LIST = "filter_post_content_regex_list"
 
     const val KEY_FILTER_POST_USER_ID = "filter_post_user_id"
 
@@ -115,6 +119,10 @@ object PostFilterPreferences {
     internal val FILTER_POST_FORUM_KEYWORD_LIST = StringPreference(
         KEY_FILTER_POST_FORUM_KEYWORD_LIST, "", PreferenceUse.FORM,
     )
+    internal val FILTER_POST_FORUM_REGEX_LIST = StringPreference(
+        KEY_FILTER_POST_FORUM_REGEX_LIST, "", PreferenceUse.FORM,
+    )
+    internal val forumRules = KeywordRulePreferences(FILTER_POST_FORUM_KEYWORD_LIST, FILTER_POST_FORUM_REGEX_LIST)
     internal val FILTER_POST_CONTENT_KEYWORD = BooleanPreference(
         KEY_FILTER_POST_CONTENT_KEYWORD, false, PreferenceUse.SWITCH, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER,
         SwitchPresentation(UiText.Settings.CUSTOM_POST_FILTER_CONTENT_KEYWORD_LABEL, UiText.Settings.CUSTOM_POST_FILTER_CONTENT_KEYWORD_DESC),
@@ -122,6 +130,10 @@ object PostFilterPreferences {
     internal val FILTER_POST_CONTENT_KEYWORD_LIST = StringPreference(
         KEY_FILTER_POST_CONTENT_KEYWORD_LIST, "", PreferenceUse.FORM,
     )
+    internal val FILTER_POST_CONTENT_REGEX_LIST = StringPreference(
+        KEY_FILTER_POST_CONTENT_REGEX_LIST, "", PreferenceUse.FORM,
+    )
+    internal val contentRules = KeywordRulePreferences(FILTER_POST_CONTENT_KEYWORD_LIST, FILTER_POST_CONTENT_REGEX_LIST)
     internal val FILTER_POST_USER_ID = BooleanPreference(
         KEY_FILTER_POST_USER_ID, false, PreferenceUse.SWITCH, HookFeatureKey.ENABLE_CUSTOM_POST_FILTER,
         SwitchPresentation(UiText.Settings.CUSTOM_POST_FILTER_USER_ID_LABEL, UiText.Settings.CUSTOM_POST_FILTER_USER_ID_DESC),
@@ -163,8 +175,10 @@ object PostFilterPreferences {
         FILTER_POST_UNFOLLOWED_FORUM,
         FILTER_POST_FORUM_KEYWORD,
         FILTER_POST_FORUM_KEYWORD_LIST,
+        FILTER_POST_FORUM_REGEX_LIST,
         FILTER_POST_CONTENT_KEYWORD,
         FILTER_POST_CONTENT_KEYWORD_LIST,
+        FILTER_POST_CONTENT_REGEX_LIST,
         FILTER_POST_USER_ID,
         FILTER_POST_USER_ID_LIST,
         FILTER_POST_USER_ID_COMMENTS,
@@ -173,16 +187,6 @@ object PostFilterPreferences {
         FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES,
         FILTER_POST_MODEL_SCORE_STATS_POST_LIMIT,
     )
-
-    internal fun parseKeywordList(raw: String?): List<String> {
-        if (raw.isNullOrBlank()) return emptyList()
-        return raw.split('\n', ',', '，', ';', '；')
-            .asSequence()
-            .map { it.trim().lowercase() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .toList()
-    }
 
     internal fun parseUserIdList(raw: String?): Set<String> {
         return PostUserFilterSettings.decode(raw).mapTo(linkedSetOf()) { it.userId }

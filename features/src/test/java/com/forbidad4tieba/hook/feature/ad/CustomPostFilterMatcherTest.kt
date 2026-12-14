@@ -1,6 +1,7 @@
 package com.forbidad4tieba.hook.feature.ad
 
 import com.forbidad4tieba.hook.config.CustomPostFilterRules
+import com.forbidad4tieba.hook.config.KeywordRules
 import com.forbidad4tieba.hook.config.ModelScoreSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -231,7 +232,7 @@ class CustomPostFilterMatcherTest {
 
     @Test
     fun contentKeywordRuleMatchesTitleOrAbstractCaseInsensitivelyInHomeAndForum() {
-        val homeRules = rules(contentKeywords = listOf("spoiler", "推广"))
+        val homeRules = rules(contentKeywords = KeywordRules.parse("spoiler,推广"))
         val forumRules = homeRules.forForum!!
         assertTrue(forumRules.contentKeyword)
 
@@ -267,6 +268,25 @@ class CustomPostFilterMatcherTest {
         )
     }
 
+    @Test
+    fun regexFindsWithinEachFieldWithOriginalCaseAndForumNamesStayHomeOnly() {
+        val home = rules(contentKeywords = KeywordRules.parse("", "加[._ ]{1,3}群\n^SPAM$"))
+            .copy(forumKeywords = KeywordRules.parse("", "(?-i)^Foo[0-9]+$"))
+        val forum = home.forForum!!
+        fun decide(active: CustomPostFilterRules, vararg fields: Pair<String, String>) =
+            CustomPostFilterMatcher.decideByFeedHeadParams(mapOf(*fields), active)
+
+        assertTrue(decide(home, "forum_name" to "Foo42").blocked)
+        assertFalse(decide(home, "forum_name" to "foo42").blocked)
+        assertFalse(decide(forum, "forum_name" to "Foo42").blocked)
+        for (active in listOf(home, forum)) {
+            assertTrue(decide(active, "title" to "来加._群啦").blocked)
+            assertTrue(decide(active, "abstract" to "spam").blocked)
+            assertFalse(decide(active, "title" to "SP", "abstract" to "AM").blocked)
+            assertFalse(decide(active, "title" to "正常", "abstract" to "spam讨论").blocked)
+        }
+    }
+
     private fun rules(
         thresholds: List<ModelScoreSettings.ModelScoreThreshold> = emptyList(),
         hot: Boolean = false,
@@ -279,7 +299,7 @@ class CustomPostFilterMatcherTest {
         gameBooking: Boolean = false,
         score: Boolean = false,
         help: Boolean = false,
-        contentKeywords: List<String> = emptyList(),
+        contentKeywords: KeywordRules = KeywordRules.EMPTY,
         userIds: Set<String> = emptySet(),
     ) = CustomPostFilterRules(
         vote = vote,
@@ -294,9 +314,7 @@ class CustomPostFilterMatcherTest {
         live = live,
         recommendForum = recommendForum,
         unfollowedForum = false,
-        forumKeyword = false,
-        forumKeywords = emptyList(),
-        contentKeyword = contentKeywords.isNotEmpty(),
+        forumKeywords = KeywordRules.EMPTY,
         contentKeywords = contentKeywords,
         userId = userIds.isNotEmpty(),
         userIds = userIds,

@@ -13,10 +13,8 @@ internal data class CustomPostFilterRules(
     val live: Boolean,
     val recommendForum: Boolean,
     val unfollowedForum: Boolean,
-    val forumKeyword: Boolean,
-    val forumKeywords: List<String>,
-    val contentKeyword: Boolean = false,
-    val contentKeywords: List<String> = emptyList(),
+    val forumKeywords: KeywordRules,
+    val contentKeywords: KeywordRules,
     val userId: Boolean,
     val userIds: Set<String>,
     val modelScore: Boolean,
@@ -27,6 +25,9 @@ internal data class CustomPostFilterRules(
         HOME,
         FORUM,
     }
+
+    val forumKeyword: Boolean = forumKeywords.active
+    val contentKeyword: Boolean = contentKeywords.active
 
     val needsTemplateKeyCheck: Boolean =
         vote ||
@@ -76,17 +77,13 @@ internal data class CustomPostFilterRules(
         Scope.HOME -> copy(
             scope = Scope.FORUM,
             unfollowedForum = false,
-            forumKeyword = false,
+            forumKeywords = KeywordRules.EMPTY,
         ).takeIf { it.hasAnyRule }
     }
 
     companion object {
         fun from(settings: SettingsSnapshot): CustomPostFilterRules? {
             if (!settings.isCustomPostFilterEnabled) return null
-            val forumKeyword =
-                settings.isPostForumKeywordFilterEnabled && settings.postForumKeywordList.isNotEmpty()
-            val contentKeyword =
-                settings.isPostContentKeywordFilterEnabled && settings.postContentKeywordList.isNotEmpty()
             val rules = CustomPostFilterRules(
                 vote = settings.isPostVoteFilterEnabled,
                 video = settings.isPostVideoFilterEnabled,
@@ -100,10 +97,8 @@ internal data class CustomPostFilterRules(
                 live = settings.isPostLiveFilterEnabled,
                 recommendForum = settings.isPostRecommendForumFilterEnabled,
                 unfollowedForum = settings.isPostUnfollowedForumFilterEnabled,
-                forumKeyword = forumKeyword,
-                forumKeywords = settings.postForumKeywordList,
-                contentKeyword = contentKeyword,
-                contentKeywords = settings.postContentKeywordList,
+                forumKeywords = if (settings.isPostForumKeywordFilterEnabled) settings.postForumKeywordList else KeywordRules.EMPTY,
+                contentKeywords = if (settings.isPostContentKeywordFilterEnabled) settings.postContentKeywordList else KeywordRules.EMPTY,
                 userId = settings.isPostUserIdFilterEnabled && settings.postUserIdList.isNotEmpty(),
                 userIds = settings.postUserIdList,
                 modelScore = settings.isPostModelScoreFilterEnabled,

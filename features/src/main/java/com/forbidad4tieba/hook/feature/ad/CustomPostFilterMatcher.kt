@@ -2,6 +2,7 @@ package com.forbidad4tieba.hook.feature.ad
 
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.CustomPostFilterRules
+import com.forbidad4tieba.hook.config.KeywordRules
 import com.forbidad4tieba.hook.config.PostFilterPreferences
 import org.json.JSONObject
 
@@ -157,13 +158,8 @@ internal object CustomPostFilterMatcher {
             )
         }
         val forumName = if (rules.forumKeyword) params.stringValue("forum_name") else null
-        if (rules.forumKeyword &&
-            !forumName.isNullOrBlank()
-        ) {
-            val forumLower = forumName.lowercase()
-            val hit = rules.forumKeywords.firstOrNull { keyword ->
-                forumLower.contains(keyword)
-            }
+        if (forumName != null) {
+            val hit = rules.forumKeywords.firstHit(forumName, forumName = true)
             if (hit != null) {
                 return Decision(
                     blocked = true,
@@ -192,15 +188,15 @@ internal object CustomPostFilterMatcher {
         return decideByModelScoreThreshold(params, rules)
     }
 
-    private fun findContentKeywordHit(params: Map<*, *>, keywords: List<String>): Pair<String, String>? {
+    private fun findContentKeywordHit(params: Map<*, *>, keywords: KeywordRules): Pair<String, String>? {
         val title = params.stringValue("title")
-        if (!title.isNullOrBlank()) {
-            val hit = keywords.firstOrNull { title.contains(it, ignoreCase = true) }
+        if (title != null) {
+            val hit = keywords.firstHit(title)
             if (hit != null) return "title" to hit
         }
         val abstractText = params.stringValue("abstract")
-        if (!abstractText.isNullOrBlank()) {
-            val hit = keywords.firstOrNull { abstractText.contains(it, ignoreCase = true) }
+        if (abstractText != null) {
+            val hit = keywords.firstHit(abstractText)
             if (hit != null) return "abstract" to hit
         }
         return null

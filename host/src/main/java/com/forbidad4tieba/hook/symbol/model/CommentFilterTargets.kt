@@ -8,7 +8,17 @@ import java.lang.reflect.Modifier
 class CommentFilterTargets(
     val parsers: List<Pair<Method, Boolean>>,
     val protocol: CommentProtocol,
+    val nestMore: NestMoreTarget?,
 )
+
+class NestMoreTarget(val method: Method, val protocol: NestMoreProtocol)
+
+class NestMoreProtocol(cl: ClassLoader) {
+    val response = CommentProtoType("tbclient.NestMore.NestMoreResIdl", cl)
+    val data = CommentProtoType("tbclient.NestMore.DataRes", cl)
+    val payload = response.member("data", data.type)
+    val children = data.member("post_list", List::class.java)
+}
 
 /** Stable Wire protocol access, fully restored before installing callbacks. */
 class CommentProtocol(cl: ClassLoader) {

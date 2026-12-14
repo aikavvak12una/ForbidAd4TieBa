@@ -1,7 +1,9 @@
 package com.forbidad4tieba.hook.feature.comment
 
 import com.forbidad4tieba.hook.config.CommentLevelFilterSettings
+import com.forbidad4tieba.hook.config.KeywordRules
 import com.forbidad4tieba.hook.symbol.model.CommentProtocol
+import com.forbidad4tieba.hook.symbol.model.NestMoreProtocol
 import java.util.Collections
 import java.util.LinkedList
 import org.junit.Assert.assertEquals
@@ -9,6 +11,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tbclient.NestMore.NestMoreResIdl
 import tbclient.PbContent
 import tbclient.PbPage.DataRes
 import tbclient.Post
@@ -160,7 +163,7 @@ class CommentLevelFilterTest {
             minimumLevel = 5,
             keepWithReplies = true,
             skipNested = true,
-            contentKeywords = listOf("spam"),
+            contentKeywords = KeywordRules.parse("spam"),
             blockedUserIds = setOf(99L),
         )
         val data = DataRes.Builder(page(firstFloor, keywordWithReplies, blockedUserWithReplies, cleanPost)).apply {
@@ -180,7 +183,7 @@ class CommentLevelFilterTest {
             minimumLevel = 5,
             keepWithReplies = true,
             skipNested = true,
-            contentKeywords = listOf("spam"),
+            contentKeywords = KeywordRules.parse("spam"),
             blockedUserIds = setOf(99L),
         )
         val expanded = tbclient.PbFloor.DataRes.Builder().apply {
@@ -192,6 +195,43 @@ class CommentLevelFilterTest {
         val expandedResult = filter.filter(expanded, true, userOnlySettings) as tbclient.PbFloor.DataRes
         assertEquals(listOf(21L), expandedResult.subpost_list!!.map { it.author_id })
         assertEquals(listOf(21L), expandedResult.post!!.sub_post_list!!.sub_post_list!!.map { it.author_id })
+    }
+
+    @Test
+    fun anchorsReferToTheWholeCommentAndInlineOrExpandedReply() {
+        val rules = settings.copy(enabled = false, skipNested = true,
+            contentKeywords = KeywordRules.parse("字面", "^加[ .]{1,2}群$"))
+        val hit = child(10, texts = listOf("加", " .群"))
+        val keep = child(10, texts = listOf("禁止", "加 群"))
+        val body = post(10, id = 1, floor = 1, texts = listOf("加 群"), children = listOf(hit, keep))
+        val data = page(body, post(10, id = 2, texts = listOf("加 ", "群")),
+            post(10, id = 3, texts = listOf("加 群", "是什么意思")), post(10, id = 4, texts = listOf("字", "面")))
+        val filtered = apply(data, rules)
+        assertEquals(listOf(1L, 3L), filtered.post_list!!.map { it.id })
+        assertEquals(listOf(keep), filtered.post_list!!.first().sub_post_list!!.sub_post_list)
+        val expanded = tbclient.PbFloor.DataRes.Builder().apply {
+            subpost_list = listOf(hit, keep)
+        }.build(false)
+        val result = filter.filter(expanded, true, rules) as tbclient.PbFloor.DataRes
+        assertEquals(listOf(keep), result.subpost_list)
+    }
+
+    @Test
+    fun expandingMoreRepliesFiltersBothModesWithoutChangingThePageOrTheOriginalList() {
+        val protocol = NestMoreProtocol(javaClass.classLoader!!)
+        val literal = child(10, texts = listOf("推广"))
+        val regex = child(10, texts = listOf("加", " .群"))
+        val keep = child(1, texts = listOf("正常回复"))
+        val page = Any()
+        val response = NestMoreResIdl(tbclient.NestMore.DataRes(listOf(literal, regex, keep), page, 7))
+        assertSame(response, filter.filterNestMore(response, protocol, KeywordRules.EMPTY))
+        val rules = KeywordRules.parse("推广", "^加[ .]{1,2}群$")
+        val filtered = filter.filterNestMore(response, protocol, rules) as NestMoreResIdl
+        assertEquals(listOf(keep), filtered.data!!.post_list)
+        assertSame(page, filtered.data.page)
+        assertEquals(7, filtered.data.remaining)
+        assertEquals(listOf(literal, regex, keep), response.data!!.post_list)
+        assertSame(filtered, filter.filterNestMore(filtered, protocol, rules))
     }
 
     private fun pbTexts(texts: List<String>): List<PbContent> =

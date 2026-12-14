@@ -1,6 +1,7 @@
 package com.forbidad4tieba.hook.feature.ad
 
 import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.config.KeywordRules
 import com.forbidad4tieba.hook.config.SettingsSnapshot
 import com.forbidad4tieba.hook.config.ModelScoreSettings
 import com.forbidad4tieba.hook.symbol.model.CustomPostCardFilterSymbols
@@ -136,7 +137,7 @@ class FeedAdHookTest {
             isCustomPostFilterEnabled = true,
             isPostUnfollowedForumFilterEnabled = true,
             isPostForumKeywordFilterEnabled = true,
-            postForumKeywordList = listOf("测试"),
+            postForumKeywordList = KeywordRules.parse("测试"),
         )) {
             val post = headCard(mapOf("forum_name" to "测试吧", "forum_is_liked" to "0", "page_from" to "recommend"))
             val input = listOf(post)
@@ -246,7 +247,7 @@ class FeedAdHookTest {
             isPostModelScoreFilterEnabled = true,
             postModelScoreThresholds = listOf(ModelScoreSettings.ModelScoreThreshold("msd_score", 0.5)),
             isPostForumKeywordFilterEnabled = true,
-            postForumKeywordList = listOf("测试"),
+            postForumKeywordList = KeywordRules.parse("测试"),
         )) {
             val blockedUser = headCard(mapOf("user_id" to "123"))
             val lowScore = headCard(mapOf("user_id" to "456", "extra" to "msd_score:0.2"))

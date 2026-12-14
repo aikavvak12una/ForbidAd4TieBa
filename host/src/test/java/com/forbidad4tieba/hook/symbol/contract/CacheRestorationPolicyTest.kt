@@ -29,6 +29,7 @@ class CacheRestorationPolicyTest {
             CommentShortcutContract to listOf("commentShortcutTargets"),
             CommentFilterContract to listOf("commentFilterPageNative", "commentFilterPageJson", "commentFilterFloorNative",
                 "commentFilterFloorJson", "commentFilterProtocol"),
+            CommentFilterContract to listOf("commentFilterNestMore"),
             LzlSortContract to listOf("lzlDefaultSortSetter"),
             AiImageCreationContract to listOf("aiImageCreation.INPUT_AI_VISIBLE"),
         )

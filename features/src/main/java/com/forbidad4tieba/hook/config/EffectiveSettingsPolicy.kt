@@ -17,7 +17,12 @@ import com.forbidad4tieba.hook.config.TabPreferences.readHomeTopTabDisabledKeys
 
 /** Derives runtime state without reading storage, publishing settings, or applying policy effects. */
 internal object EffectiveSettingsPolicy {
-    fun derive(p: UserSettings, capabilities: HostCapabilities, remote: RemoteSettingsPolicy): SettingsEvaluation {
+    fun derive(
+        p: UserSettings,
+        capabilities: HostCapabilities,
+        remote: RemoteSettingsPolicy,
+        previous: SettingsSnapshot? = null,
+    ): SettingsEvaluation {
         val restrictedUnlocked =
             AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.read(p) && !remote.restrictedFeaturesLocked
 
@@ -226,15 +231,15 @@ internal object EffectiveSettingsPolicy {
             isPostUnfollowedForumFilterEnabled = customPostFilterChildBoolean(PostFilterPreferences.FILTER_POST_UNFOLLOWED_FORUM),
             isPostForumKeywordFilterEnabled = postForumKeywordFilterEnabled,
             postForumKeywordList = if (postForumKeywordFilterEnabled) {
-                PostFilterPreferences.parseKeywordList(PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST.read(p))
+                PostFilterPreferences.forumRules.read(p, previous?.postForumKeywordList)
             } else {
-                emptyList()
+                KeywordRules.EMPTY
             },
             isPostContentKeywordFilterEnabled = postContentKeywordFilterEnabled,
             postContentKeywordList = if (postContentKeywordFilterEnabled) {
-                PostFilterPreferences.parseKeywordList(PostFilterPreferences.FILTER_POST_CONTENT_KEYWORD_LIST.read(p))
+                PostFilterPreferences.contentRules.read(p, previous?.postContentKeywordList)
             } else {
-                emptyList()
+                KeywordRules.EMPTY
             },
             isPostModelScoreFilterEnabled = postModelScoreFilterEnabled,
             isPostUserIdFilterEnabled = postUserIdFilterEnabled,
@@ -258,9 +263,9 @@ internal object EffectiveSettingsPolicy {
                 keepWithReplies = CommentFilterPreferences.KEEP_WITH_REPLIES.read(p),
                 skipNested = CommentFilterPreferences.SKIP_NESTED.read(p),
                 contentKeywords = if (commentKeywordFilterEnabled) {
-                    PostFilterPreferences.parseKeywordList(CommentFilterPreferences.CONTENT_KEYWORD_LIST.read(p))
+                    CommentFilterPreferences.contentRules.read(p, previous?.commentLevelFilter?.contentKeywords)
                 } else {
-                    emptyList()
+                    KeywordRules.EMPTY
                 },
                 blockedUserIds = commentBlockedUserIds,
             ),

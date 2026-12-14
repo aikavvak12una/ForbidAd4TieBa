@@ -1,14 +1,28 @@
 package com.forbidad4tieba.hook.feature.comment
 
 import com.forbidad4tieba.hook.config.CommentLevelFilterSettings
+import com.forbidad4tieba.hook.config.KeywordRules
 import com.forbidad4tieba.hook.symbol.model.CommentProtoField
 import com.forbidad4tieba.hook.symbol.model.CommentProtocol
+import com.forbidad4tieba.hook.symbol.model.NestMoreProtocol
 
 /** One response-local pass. Original counts/cursors survive; only changed branches are copied. */
 internal class CommentLevelFilter(private val p: CommentProtocol) {
     fun filter(response: Any, nestedPage: Boolean, settings: CommentLevelFilterSettings): Any {
         if (!settings.isActive || (nestedPage && !settings.hasNestedRule)) return response
         return if (nestedPage) floor(response, settings) else page(response, settings)
+    }
+
+    fun filterNestMore(response: Any, protocol: NestMoreProtocol, rules: KeywordRules): Any {
+        if (!rules.active) return response
+        val payload = protocol.payload.get(response) ?: return response
+        val children = protocol.children.list(payload) ?: return response
+        val filtered = filterList(children) { child ->
+            if (p.child.type.isInstance(child) && matchesKeyword(child, true, rules)) null else child
+        }
+        if (filtered === children) return response
+        val updated = protocol.data.copy(payload, mapOf(protocol.children to filtered))
+        return protocol.response.copy(response, mapOf(protocol.payload to updated))
     }
 
     private fun floor(response: Any, settings: CommentLevelFilterSettings): Any {
@@ -110,10 +124,7 @@ internal class CommentLevelFilter(private val p: CommentProtocol) {
         if (settings.enabled && settings.hides(level(value, nested, users), nested, hasReplies)) {
             return true
         }
-        if (settings.contentKeywords.isNotEmpty() && matchesKeyword(value, nested, settings.contentKeywords)) {
-            return true
-        }
-        return false
+        return settings.contentKeywords.active && matchesKeyword(value, nested, settings.contentKeywords)
     }
 
     private fun authorId(value: Any, nested: Boolean): Long? {
@@ -125,30 +136,24 @@ internal class CommentLevelFilter(private val p: CommentProtocol) {
         return p.userId.number(author)?.takeIf { it > 0 }
     }
 
-    private fun matchesKeyword(value: Any, nested: Boolean, keywords: List<String>): Boolean {
+    private fun matchesKeyword(value: Any, nested: Boolean, keywords: KeywordRules): Boolean {
         val contentField = if (nested) p.childContent else p.postContent
         val parts = contentField.list(value) ?: return false
-        if (parts.isEmpty()) return false
-        var nonEmptyCount = 0
+        var first: String? = null
+        var combined: StringBuilder? = null
         for (part in parts) {
-            if (part != null && p.content.type.isInstance(part)) {
-                val text = p.contentText.text(part)
-                if (!text.isNullOrEmpty()) {
-                    nonEmptyCount++
-                    if (keywords.any { text.contains(it, ignoreCase = true) }) return true
-                }
+            if (part == null || !p.content.type.isInstance(part)) continue
+            val text = p.contentText.text(part)
+            if (text.isNullOrEmpty()) continue
+            if (first == null) {
+                first = text
+            } else {
+                if (combined == null) combined = StringBuilder(first)
+                combined.append(text)
             }
         }
-        if (nonEmptyCount <= 1) return false
-        val sb = StringBuilder()
-        for (part in parts) {
-            if (part != null && p.content.type.isInstance(part)) {
-                val text = p.contentText.text(part)
-                if (!text.isNullOrEmpty()) sb.append(text)
-            }
-        }
-        val combined = sb.toString()
-        return keywords.any { combined.contains(it, ignoreCase = true) }
+        val text = combined?.toString() ?: first ?: return false
+        return keywords.firstHit(text) != null
     }
 
     private fun level(value: Any, nested: Boolean, users: Map<Long, Any>): Int? {

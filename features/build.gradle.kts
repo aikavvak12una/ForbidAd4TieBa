@@ -15,6 +15,7 @@ dependencies {
     implementation(project(":contracts"))
     implementation(project(":host"))
     implementation(project(":runtime"))
+    implementation(libs.re2j)
     compileOnly(libs.xposed.api)
     compileOnly(libs.androidx.annotation)
     testImplementation(libs.xposed.api)

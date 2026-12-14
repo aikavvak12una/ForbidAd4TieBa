@@ -2,6 +2,7 @@
 agp = "9.2.1"
 junit = "4.13.2"
 json = "20260814"
+re2j = "1.9"
 dexkit = "2.3.1"
 kotlin = "2.2.10"
 konsist = "0.18.1"
@@ -10,6 +11,7 @@ androidx-annotation = "1.11.0"
 [libraries]
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 json = { group = "org.json", name = "json", version.ref = "json" }
+re2j = { group = "com.google.re2j", name = "re2j", version.ref = "re2j" }
 xposed-api = { group = "io.github.libxposed", name = "api", version = "102.0.0" }
 dexkit = { group = "org.luckypray", name = "dexkit", version.ref = "dexkit" }
 konsist = { group = "com.lemonappdev", name = "konsist", version.ref = "konsist" }

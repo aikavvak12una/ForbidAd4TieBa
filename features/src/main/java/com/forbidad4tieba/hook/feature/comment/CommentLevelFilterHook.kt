@@ -50,6 +50,29 @@ internal object CommentLevelFilterHook {
                     }
                 }
             }
+            targets.nestMore?.let { target ->
+                val disabled = AtomicBoolean(false)
+                try {
+                    hooks.install(target.method) {
+                        RuntimeHooks.builder(module, target.method, "CommentLevelFilter", "NestMore").intercept { chain ->
+                            if (activeInstallation !== installation || failed.get() || disabled.get()) return@intercept chain.proceed()
+                            val original = chain.args.firstOrNull() ?: return@intercept chain.proceed()
+                            val rules = ConfigManager.snapshot().commentLevelFilter.contentKeywords
+                            val filtered = try {
+                                filter.filterNestMore(original, target.protocol, rules)
+                            } catch (failure: Throwable) {
+                                if (disabled.compareAndSet(false, true)) {
+                                    XposedCompat.logW("[CommentLevelFilter] NestMore disabled: ${failure.message}")
+                                }
+                                original
+                            }
+                            if (filtered === original) chain.proceed() else chain.proceed(arrayOf<Any?>(filtered))
+                        }
+                    }
+                } catch (failure: Throwable) {
+                    XposedCompat.logW("[CommentLevelFilter] optional NestMore hook failed: ${failure.message}")
+                }
+            }
             activeInstallation = installation
             XposedCompat.log("[CommentLevelFilter] INSTALLED handles=${hooks.size()}")
             return InstallOutcome(InstallState.INSTALLED, hooks.size())
