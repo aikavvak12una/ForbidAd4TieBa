@@ -6,6 +6,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -183,6 +184,47 @@ class AboutPolicyTest {
         assertFalse(RemoteUpdatePolicy.shouldAutoPromptForState(54, ignoredVersionCode = 0, snoozedVersionCode = 54, snoozedUntilMs = now + 1000L, nowMs = now))
         assertTrue(RemoteUpdatePolicy.shouldAutoPromptForState(54, ignoredVersionCode = 0, snoozedVersionCode = 54, snoozedUntilMs = now, nowMs = now))
         assertTrue(RemoteUpdatePolicy.shouldAutoPromptForState(55, ignoredVersionCode = 0, snoozedVersionCode = 54, snoozedUntilMs = now + 1000L, nowMs = now))
+    }
+
+    @Test
+    fun lateResponseCannotReplaceANewerVerifiedManifest() {
+        val cache = AboutStartupCache()
+        val initial = AboutPayload(2026120801L, emptyList(), null, emptyList(), RemoteControls.DEFAULT)
+        val earlier = initial.copy(revision = 2026120802L)
+        val latest = initial.copy(revision = 2026120803L)
+        assertSame(initial, cache.getOrRead { initial })
+        assertSame(latest, cache.publish(latest) { advanced -> advanced })
+        assertSame(latest, cache.publish(earlier) { error("late response wrote disk or metadata") })
+        assertSame(latest, cache.publish(initial) { error("late 304 restored obsolete metadata") })
+        assertSame(latest, cache.publish(latest.copy()) { advanced -> !advanced })
+        assertSame(latest, cache.getOrRead { error("unexpected disk read") })
+        assertFalse(cache.applyIfCurrent(initial) { fail("applied stale controls after account resolution") })
+        assertTrue(cache.applyIfCurrent(latest) { assertSame(latest, cache.current) })
+    }
+
+    @Test
+    fun cachedMissDoesNotOutliveTheFirstVerifiedResponse() {
+        val cache = AboutStartupCache()
+        assertNull(cache.getOrRead { null })
+        assertNull(cache.getOrRead { error("repeated disk miss") })
+        assertTrue(cache.applyIfCurrent(null) {})
+        val verified = AboutPayload(2026120801L, emptyList(), null, emptyList(), RemoteControls.DEFAULT)
+        assertSame(verified, cache.publish(verified) { advanced -> advanced })
+        assertFalse(cache.applyIfCurrent(null) { fail("defaults superseded verified controls") })
+        assertSame(verified, cache.current)
+    }
+
+    @Test
+    fun failedManifestWriteKeepsVerifiedControlsAndAllowsRetry() {
+        val cache = AboutStartupCache()
+        val previous = AboutPayload(2026120801L, emptyList(), null, emptyList(), RemoteControls.DEFAULT)
+        val next = previous.copy(revision = previous.revision + 1)
+        cache.getOrRead { previous }
+        assertNull(cache.publish(next) { false })
+        assertSame(previous, cache.current)
+        assertFalse(cache.applyIfCurrent(next) { fail("applied unpersisted payload") })
+        assertSame(next, cache.publish(next) { advanced -> advanced })
+        assertSame(next, cache.current)
     }
 
     @Test

@@ -7,11 +7,9 @@ import android.widget.Toast
 import com.forbidad4tieba.hook.config.FeatureFailureStore
 import com.forbidad4tieba.hook.contracts.BuildIdentity
 import com.forbidad4tieba.hook.core.XposedCompat
-import com.forbidad4tieba.hook.ui.about.AboutDocument
 import com.forbidad4tieba.hook.ui.about.AboutInfoRepository
 import com.forbidad4tieba.hook.ui.about.AboutItem
 import com.forbidad4tieba.hook.ui.about.AboutTelemetry
-import com.forbidad4tieba.hook.ui.about.ManifestSyncResult
 import com.forbidad4tieba.hook.ui.about.RemoteControlPolicy
 import com.forbidad4tieba.hook.ui.about.RemoteControls
 import com.forbidad4tieba.hook.ui.about.RemoteControlsController
@@ -31,7 +29,6 @@ object AboutInfoManager {
     private const val ACCOUNT_ID_MAX_ATTEMPTS = 3
     private const val ACCOUNT_ID_RETRY_INTERVAL_MS = 2000L
 
-    @Volatile private var cachedRemoteItems: List<AboutItem>? = null
     private val startupSyncScheduled = AtomicBoolean(false)
     private val manualCheckRunning = AtomicBoolean(false)
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -42,12 +39,9 @@ object AboutInfoManager {
         RemoteCustomDialogs.acknowledge(context, dialog)
 
     fun loadCachedItemsForSettings(context: Context? = null): List<AboutItem> {
-        cachedRemoteItems?.let { return it }
-        if (context == null) return emptyList()
-        val app = context.applicationContext ?: context
-        val items = AboutInfoRepository.cached(app)?.payload?.items.orEmpty()
-        cachedRemoteItems = items
-        return items
+        val payload = if (context == null) AboutInfoRepository.current else
+            AboutInfoRepository.cached(context.applicationContext ?: context)
+        return payload?.items.orEmpty()
     }
 
     fun runtimeEnvironmentJsonForSettings(context: Context): String {
@@ -85,32 +79,23 @@ object AboutInfoManager {
         Toast.makeText(app, UiText.Settings.CHECK_UPDATE_CHECKING, Toast.LENGTH_SHORT).show()
         thread(name = "tbhook-manual-update-check", isDaemon = true) {
             try {
-                val syncResult = AboutInfoRepository.sync(app)
-                val document = when (syncResult) {
-                    is ManifestSyncResult.Updated -> syncResult.document
-                    is ManifestSyncResult.NotModified -> syncResult.document
-                    is ManifestSyncResult.Failed -> null
-                }
-                if (document == null) {
+                val verified = AboutInfoRepository.sync(app)
+                if (verified == null) {
                     mainHandler.post {
                         Toast.makeText(app, UiText.Settings.CHECK_UPDATE_FAILED, Toast.LENGTH_SHORT).show()
                     }
                     return@thread
                 }
 
-                val payload = document.payload
-                cachedRemoteItems = payload.items
                 val environment = RuntimeEnvironmentProvider.get(app)
                 val accountId = TiebaAccountIdentity.currentAccountId(app)
-                RemoteControlsController.apply(app, payload.controls, environment, accountId)
-
-                val current = BuildIdentity.current
-                val notice = RemoteUpdatePolicy.resolveNotice(
-                    update = payload.update,
-                    currentVersionCode = current.versionCode,
-                    currentVersionName = current.versionName,
-                )
+                AboutInfoRepository.applyIfCurrent(verified) {
+                    RemoteControlsController.apply(app, verified.controls, environment, accountId)
+                }
                 mainHandler.post {
+                    val payload = AboutInfoRepository.current ?: return@post
+                    val current = BuildIdentity.current
+                    val notice = RemoteUpdatePolicy.resolveNotice(payload.update, current.versionCode, current.versionName)
                     onAboutItemsUpdated?.invoke(payload.items)
                     if (notice != null) {
                         val hostActivity = activityRef.get()
@@ -143,48 +128,25 @@ object AboutInfoManager {
 
     private fun runStartupSync(app: Context) {
         try {
-            val syncResult = AboutInfoRepository.sync(app)
-            val activeDocument: AboutDocument? = when (syncResult) {
-                is ManifestSyncResult.Updated -> {
-                    XposedCompat.logD {
-                        "[AboutInfo] manifest updated: url=${syncResult.document.url} " +
-                            "revision=${syncResult.document.payload.revision} " +
-                            "bytes=${syncResult.document.bytes} elapsedMs=${syncResult.document.elapsedMs}"
-                    }
-                    syncResult.document
-                }
-                is ManifestSyncResult.NotModified -> syncResult.document
-                is ManifestSyncResult.Failed -> {
-                    XposedCompat.logW("[AboutInfo] manifest sync failed across all sources; using verified cache=${syncResult.cached != null}")
-                    syncResult.cached
-                }
+            if (AboutInfoRepository.sync(app) == null) {
+                XposedCompat.logW("[AboutInfo] manifest sync failed; using verified cache=${AboutInfoRepository.current != null}")
             }
 
             val environment = RuntimeEnvironmentProvider.get(app)
-            if (activeDocument == null) {
-                RemoteControlsController.apply(app, RemoteControls.DEFAULT, environment, accountId = null)
-                return
-            }
-
-            val payload = activeDocument.payload
-            cachedRemoteItems = payload.items
-
-            val needsAccountId = RemoteControlPolicy.dependsOnAccountId(payload.controls) ||
-                payload.telemetry.isNotEmpty()
+            val payload = AboutInfoRepository.current
+            val controls = payload?.controls ?: RemoteControls.DEFAULT
+            val needsAccountId = RemoteControlPolicy.dependsOnAccountId(controls) || !payload?.telemetry.isNullOrEmpty()
             val accountId = if (needsAccountId) resolveAccountIdBounded(app) else null
-
-            RemoteControlsController.apply(app, payload.controls, environment, accountId)
-
-            val current = BuildIdentity.current
-            RemoteUpdatePolicy.resolveNotice(
-                update = payload.update,
-                currentVersionCode = current.versionCode,
-                currentVersionName = current.versionName,
-            )?.let { notice ->
-                RemoteCustomDialogs.enqueueAutoUpdateNotice(app, notice)
+            val applied = AboutInfoRepository.applyIfCurrent(payload) {
+                RemoteControlsController.apply(app, controls, environment, accountId)
+                val current = BuildIdentity.current
+                RemoteUpdatePolicy.resolveNotice(payload?.update, current.versionCode, current.versionName)?.let { notice ->
+                    RemoteCustomDialogs.enqueueAutoUpdateNotice(app, notice)
+                }
             }
-
-            AboutTelemetry.reportSync(app, payload.telemetry, environment, accountId)
+            if (applied && payload != null) {
+                AboutTelemetry.reportSync(app, payload.telemetry, environment, accountId)
+            }
         } catch (failure: Throwable) {
             XposedCompat.logW("[AboutInfo] startup sync crashed: ${failure.message}")
             XposedCompat.log(failure)

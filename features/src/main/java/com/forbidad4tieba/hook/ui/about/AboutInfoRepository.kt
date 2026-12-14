@@ -12,21 +12,6 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 
-internal data class AboutDocument(
-    val payload: AboutPayload,
-    val source: String,
-    val url: String,
-    val bytes: Int,
-    val elapsedMs: Long,
-    val cacheAgeMs: Long,
-)
-
-internal sealed class ManifestSyncResult {
-    data class Updated(val document: AboutDocument) : ManifestSyncResult()
-    data class NotModified(val document: AboutDocument, val url: String, val elapsedMs: Long) : ManifestSyncResult()
-    data class Failed(val cached: AboutDocument?) : ManifestSyncResult()
-}
-
 internal data class ManifestCacheMeta(
     val preferredSourceIndex: Int = 0,
     val cachedRevision: Long = 0L,
@@ -92,17 +77,33 @@ internal object ManifestSourceSelection {
 
 /** Includes a cached miss so startup reads and settings opens share one verified disk read. */
 internal class AboutStartupCache {
-    private class Loaded(val document: AboutDocument?)
+    private class Loaded(val payload: AboutPayload?)
     @Volatile private var loaded: Loaded? = null
+    val current: AboutPayload? get() = loaded?.payload
 
-    fun getOrRead(read: () -> AboutDocument?): AboutDocument? {
-        loaded?.let { return it.document }
+    fun getOrRead(read: () -> AboutPayload?): AboutPayload? {
+        loaded?.let { return it.payload }
         return synchronized(this) {
-            (loaded ?: Loaded(read()).also { loaded = it }).document
+            (loaded ?: Loaded(read()).also { loaded = it }).payload
         }
     }
 
-    fun publish(document: AboutDocument) = synchronized(this) { loaded = Loaded(document) }
+    @Synchronized
+    fun publish(payload: AboutPayload, persist: (advanced: Boolean) -> Boolean): AboutPayload? {
+        val previous = current
+        if (previous != null && payload.revision < previous.revision) return previous
+        val advanced = payload.revision != previous?.revision
+        if (!persist(advanced)) return null
+        if (advanced) loaded = Loaded(payload)
+        return current
+    }
+
+    @Synchronized
+    fun applyIfCurrent(expected: AboutPayload?, action: () -> Unit): Boolean {
+        if (current !== expected) return false
+        action()
+        return true
+    }
 }
 
 internal object AboutPayloadReader {
@@ -142,10 +143,15 @@ internal object AboutInfoRepository {
         "https://fa4tb.1937773.xyz/manifest.json",
     )
 
-    fun cached(context: Context): AboutDocument? = startupCache.getOrRead { readDisk(context) }
+    val current: AboutPayload? get() = startupCache.current
 
-    fun sync(context: Context): ManifestSyncResult {
-        val cachedDoc = cached(context)
+    fun cached(context: Context): AboutPayload? = startupCache.getOrRead { readDisk(context) }
+
+    fun applyIfCurrent(expected: AboutPayload?, action: () -> Unit): Boolean =
+        startupCache.applyIfCurrent(expected, action)
+
+    fun sync(context: Context): AboutPayload? {
+        val cachedPayload = cached(context)
         val meta = readMeta(context)
         val order = ManifestSourceSelection.attemptOrder(
             sourceCount = sourceUrls.size,
@@ -157,7 +163,9 @@ internal object AboutInfoRepository {
             val start = System.currentTimeMillis()
             var connection: HttpURLConnection? = null
             try {
-                val storedEtag = if (cachedDoc != null) meta.etags[url]?.takeIf { it.isNotBlank() } else null
+                val storedEtag = meta.etags[url]?.takeIf {
+                    it.isNotBlank() && meta.cachedRevision == cachedPayload?.revision
+                }
                 connection = (URL(url).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
                     connectTimeout = CONNECT_TIMEOUT_MS
@@ -172,20 +180,9 @@ internal object AboutInfoRepository {
                 val code = connection.responseCode
                 val elapsedMs = System.currentTimeMillis() - start
 
-                if (code == HttpURLConnection.HTTP_NOT_MODIFIED && cachedDoc != null) {
-                    val refreshedEtag = connection.getHeaderField("ETag")?.trim()?.ifEmpty { null }
-                    val updatedMeta = updatedMetaForSuccess(
-                        previous = meta,
-                        sourceIndex = index,
-                        url = url,
-                        etag = refreshedEtag ?: storedEtag,
-                        revision = cachedDoc.payload.revision,
-                    )
-                    if (updatedMeta != meta) {
-                        writeMeta(context, updatedMeta)
-                    }
-                    XposedCompat.logD { "[AboutInfo] manifest 304 Not Modified: url=$url elapsedMs=$elapsedMs" }
-                    return ManifestSyncResult.NotModified(cachedDoc, url, elapsedMs)
+                val responseEtag = connection.getHeaderField("ETag")?.trim()?.ifEmpty { null }
+                if (code == HttpURLConnection.HTTP_NOT_MODIFIED && cachedPayload != null && storedEtag != null) {
+                    return publishVerified(context, cachedPayload, null, index, responseEtag ?: storedEtag)
                 }
 
                 if (code !in 200..299) {
@@ -200,53 +197,15 @@ internal object AboutInfoRepository {
                 val verifiedPayloadJson = ManifestSignatureVerifier.verifyEnvelope(text.value) ?: continue
                 val payload = AboutPayloadParser.parse(verifiedPayloadJson) ?: continue
 
-                val responseEtag = connection.getHeaderField("ETag")?.trim()?.ifEmpty { null }
-                if (cachedDoc != null) {
-                    if (payload.revision < cachedDoc.payload.revision) {
-                        XposedCompat.logW(
-                            "[AboutInfo] manifest mirror stale: url=$url revision=${payload.revision} " +
-                                "< cached=${cachedDoc.payload.revision}, trying next source",
-                        )
-                        continue
-                    }
-                    if (payload.revision == cachedDoc.payload.revision) {
-                        val updatedMeta = updatedMetaForSuccess(
-                            previous = meta,
-                            sourceIndex = index,
-                            url = url,
-                            etag = responseEtag ?: storedEtag,
-                            revision = cachedDoc.payload.revision,
-                        )
-                        if (updatedMeta != meta) {
-                            writeMeta(context, updatedMeta)
-                        }
-                        val totalElapsedMs = System.currentTimeMillis() - start
-                        XposedCompat.logD {
-                            "[AboutInfo] manifest unchanged revision=${payload.revision}: url=$url elapsedMs=$totalElapsedMs"
-                        }
-                        return ManifestSyncResult.NotModified(cachedDoc, url, totalElapsedMs)
-                    }
+                if (cachedPayload != null && payload.revision < cachedPayload.revision) {
+                    XposedCompat.logW(
+                        "[AboutInfo] manifest mirror stale: url=$url revision=${payload.revision} " +
+                            "< cached=${cachedPayload.revision}, trying next source",
+                    )
+                    continue
                 }
-
-                val document = AboutDocument(
-                    payload = payload,
-                    source = "remote",
-                    url = url,
-                    bytes = text.bytes,
-                    elapsedMs = System.currentTimeMillis() - start,
-                    cacheAgeMs = -1L,
-                )
-                writeDiskAtomic(cacheFile(context), text.value, "manifest cache ($url)")
-                val updatedMeta = updatedMetaForSuccess(
-                    previous = meta,
-                    sourceIndex = index,
-                    url = url,
-                    etag = responseEtag,
-                    revision = payload.revision,
-                )
-                writeMeta(context, updatedMeta)
-                startupCache.publish(document)
-                return ManifestSyncResult.Updated(document)
+                val etag = responseEtag ?: storedEtag?.takeIf { payload.revision == meta.cachedRevision }
+                return publishVerified(context, payload, text.value, index, etag)
             } catch (failure: Throwable) {
                 XposedCompat.logW(
                     "[AboutInfo] manifest fetch exception: url=$url elapsedMs=${System.currentTimeMillis() - start} " +
@@ -256,8 +215,22 @@ internal object AboutInfoRepository {
                 connection?.disconnect()
             }
         }
-        return ManifestSyncResult.Failed(cachedDoc)
+        return null
     }
+
+    private fun publishVerified(context: Context, payload: AboutPayload, envelope: String?, index: Int, etag: String?): AboutPayload? =
+        startupCache.publish(payload) { advanced ->
+            val url = sourceUrls[index]
+            if (advanced) {
+                if (envelope == null || !writeDiskAtomic(cacheFile(context), envelope, "manifest cache ($url)")) {
+                    return@publish false
+                }
+            }
+            val previous = readMeta(context)
+            val next = updatedMetaForSuccess(previous, index, url, etag, payload.revision)
+            if (next != previous) writeDiskAtomic(metaFile(context), next.toJson().toString(), "manifest meta")
+            true
+        }
 
     internal fun updatedMetaForSuccess(
         previous: ManifestCacheMeta,
@@ -281,23 +254,14 @@ internal object AboutInfoRepository {
         )
     }
 
-    private fun readDisk(context: Context): AboutDocument? {
-        val start = System.currentTimeMillis()
+    private fun readDisk(context: Context): AboutPayload? {
         return try {
             val file = cacheFile(context)
             if (!file.isFile) return null
             if (file.length() > AboutPayloadReader.MAX_BYTES) throw IOException("manifest cache exceeds byte limit")
             val text = file.inputStream().use { AboutPayloadReader.read(it) }
             val verifiedPayloadJson = ManifestSignatureVerifier.verifyEnvelope(text.value) ?: return null
-            val payload = AboutPayloadParser.parse(verifiedPayloadJson) ?: return null
-            AboutDocument(
-                payload = payload,
-                source = "cache",
-                url = "cache",
-                bytes = text.bytes,
-                elapsedMs = System.currentTimeMillis() - start,
-                cacheAgeMs = (System.currentTimeMillis() - file.lastModified()).coerceAtLeast(0L),
-            )
+            AboutPayloadParser.parse(verifiedPayloadJson)
         } catch (failure: Throwable) {
             XposedCompat.logW("[AboutInfo] manifest cache read exception: ${failure.message}")
             null
@@ -314,11 +278,7 @@ internal object AboutInfoRepository {
         }
     }
 
-    private fun writeMeta(context: Context, meta: ManifestCacheMeta) {
-        writeDiskAtomic(metaFile(context), meta.toJson().toString(), "manifest meta")
-    }
-
-    private fun writeDiskAtomic(file: File, text: String, label: String) {
+    private fun writeDiskAtomic(file: File, text: String, label: String): Boolean {
         var temporary: File? = null
         try {
             val parent = file.parentFile
@@ -332,11 +292,13 @@ internal object AboutInfoRepository {
                 throw IOException("rename")
             }
             XposedCompat.logD { "[AboutInfo] updated $label" }
+            return true
         } catch (failure: Throwable) {
             runCatching { temporary?.delete() }.onFailure { cleanup ->
                 XposedCompat.logD { "[AboutInfo] temporary cleanup failed ($label): ${cleanup.message}" }
             }
             XposedCompat.logW("[AboutInfo] write failed ($label): ${failure.message}")
+            return false
         }
     }
 
