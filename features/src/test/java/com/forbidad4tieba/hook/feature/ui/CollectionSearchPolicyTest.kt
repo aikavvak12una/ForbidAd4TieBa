@@ -11,6 +11,13 @@ import org.junit.rules.TemporaryFolder
 class CollectionSearchPolicyTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun onlyAnExplicitlyEmptyThreadListSignalsAnEmptyPage() {
+        assertEquals(0, extractStoreThreadSize("""{"store_thread":[]}"""))
+        assertEquals(2, extractStoreThreadSize("""{"store_thread":[{},{}]}"""))
+        assertEquals(-1, extractStoreThreadSize("""{"errno":1}"""))
+        assertEquals(-1, extractStoreThreadSize("{"))
+    }
+
     @Test fun failedWritesPreserveCompleteDataAndDoNotPublishPartialContent() {
         val file = temporary.newFile().apply { writeText("old") }
         assertThrows(IOException::class.java) {

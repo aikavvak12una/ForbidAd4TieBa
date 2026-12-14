@@ -15,7 +15,6 @@ import com.forbidad4tieba.hook.config.ModuleUserDataCleaner
 import com.forbidad4tieba.hook.config.SettingsSnapshot
 import com.forbidad4tieba.hook.config.backup.SettingsBackup
 import com.forbidad4tieba.hook.core.Constants
-import com.forbidad4tieba.hook.core.TitanRuntimeState
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.feature.ad.CustomPostModelScoreStats
 import com.forbidad4tieba.hook.feature.perf.CloudHotUpdateCleaner
@@ -40,7 +39,6 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
     @Volatile private var sStaticHooksInstalled = false
     @Volatile private var sPostAttachStaticHooksInstalled = false
     @Volatile private var sSymbolHooksInstalled = false
-    @Volatile private var sTitanStartupLogged = false
     private var sResetChecked = false
     private var sPendingReset: ModuleUserDataCleaner.Result? = null
     private var sPendingRestore: SettingsBackup.RestoreResult? = null
@@ -398,14 +396,6 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             sSymbolHooksInstalled = true
             return true
         }
-    }
-
-    private fun logTitanStartupIfNeeded(context: Context, cl: ClassLoader) {
-        synchronized(this) {
-            if (sTitanStartupLogged) return
-            sTitanStartupLogged = true
-        }
-        TitanRuntimeState.logStartup(context, cl)
     }
 
     private fun shouldMaintainCustomPostModelScoreStats(settings: SettingsSnapshot): Boolean {

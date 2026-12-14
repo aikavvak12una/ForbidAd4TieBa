@@ -88,15 +88,6 @@ object CollectionSearchHook {
     private val sDiskIoExecutor by lazy { lazySingleThreadExecutor("tbhook-collect-cache-io") }
     private val sNetExecutor by lazy { lazySingleThreadExecutor("tbhook-collect-search-net") }
 
-    private inline fun dbg(message: () -> String) = Unit
-
-    private fun dbg(message: String) = Unit
-
-    private fun methodName(method: Method?): String {
-        if (method == null) return "null"
-        return "${method.name}(${method.parameterTypes.joinToString(",") { it.simpleName }})"
-    }
-
     @Volatile
     private var sRuntimeTargets: CollectionSearchSymbols? = null
 
@@ -166,10 +157,6 @@ object CollectionSearchHook {
                 val result = chain.proceed()
                 val fragment = chain.thisObject ?: return@intercept result
                 val state = ensureFragmentState(fragment)
-                dbg {
-                    "onResume fullReady=${state.fullDataReady} fetchingAll=${state.fetchingAll} " +
-                        "requested=${state.fullLoadRequested} active=${state.active} query='${state.query}'"
-                }
                 if (!state.fullDataReady && state.shouldRestoreFullDataOnResume()) {
                     val restoredFull = restoreFullDataFromCache(fragment, state)
                     if (!restoredFull) {
@@ -225,7 +212,6 @@ object CollectionSearchHook {
                 val fragment = chain.thisObject
                 val index = (chain.args.getOrNull(2) as? Int) ?: return@intercept chain.proceed()
                 if (fragment != null && isSyncFooterClick(fragment, index)) {
-                    dbg { "onItemClick sync footer clicked index=$index" }
                     triggerManualFullSync(fragment, userVisible = true)
                     return@intercept null
                 }
@@ -318,14 +304,10 @@ object CollectionSearchHook {
         applyFilter(fragment, state.query, fromUser = false)
     }
 
-    private fun isMemoryCacheTrustedFull(cache: CollectionSearchMemoryCache.Snapshot): Boolean {
-        return cache.fullReady
-    }
-
     private fun getTrustedFullCacheItems(fragment: Any, state: CollectionSearchPageSession): List<Any>? {
         if (!isSessionCurrent(fragment, state)) return null
         val cache = getFullDataCache(state.sourceAccount ?: return null) ?: return null
-        if (!isMemoryCacheTrustedFull(cache)) return null
+        if (!cache.fullReady) return null
         return cache.items
     }
 
@@ -343,12 +325,6 @@ object CollectionSearchHook {
         if (pageSizes.any { it in 1 until PAGE_SIZE }) return true
         val uniqueEstimate = estimateSnapshotUniqueCount(snapshot.rawPages)
         return firstSize >= PAGE_SIZE && uniqueEstimate > PAGE_SIZE
-    }
-
-    private fun extractStoreThreadSize(raw: String): Int {
-        return runCatching {
-            JSONObject(raw).optJSONArray("store_thread")?.length() ?: -1
-        }.getOrDefault(-1)
     }
 
     private fun estimateSnapshotUniqueCount(rawPages: List<String>): Int {
@@ -376,11 +352,7 @@ object CollectionSearchHook {
     private fun isSyncFooterClick(fragment: Any, index: Int): Boolean {
         val state = sSessions[fragment] ?: return false
         if (!state.active || !state.syncFooterVisible || index < 0) return false
-        val isFooter = index >= state.indexMap.size
-        if (isFooter) {
-            dbg { "isSyncFooterClick=true index=$index filteredSize=${state.indexMap.size}" }
-        }
-        return isFooter
+        return index >= state.indexMap.size
     }
 
     private fun syncFirstPageEveryEntry(fragment: Any, force: Boolean = false) {
@@ -388,7 +360,6 @@ object CollectionSearchHook {
         val accountKey = CollectionSearchPageSession.accountKey(userId)
         val state = ensureFragmentState(fragment, accountKey)
         val request = state.beginFirstPage(userId, force) ?: return
-        dbg { "syncFirstPageEveryEntry start force=$force fetchingAll=${state.fetchingAll}" }
         sNetExecutor.execute {
             val result = fetchFirstPage(fragment, request)
             val host = findHostActivity(fragment)
@@ -398,7 +369,6 @@ object CollectionSearchHook {
                     return@runOnUiThread
                 }
                 val firstPage = result?.items.orEmpty()
-                dbg { "syncFirstPageEveryEntry done size=${firstPage.size} rawLen=${result?.rawPage?.length ?: 0}" }
                 if (result != null && accountKey != null && result.rawPage.isNotBlank()) {
                     if (!mergeFirstPageIntoCache(fragment, current, firstPage)) return@runOnUiThread
                     persistFirstPageSnapshot(fragment, accountKey, result.rawPage)
@@ -428,7 +398,6 @@ object CollectionSearchHook {
         val server = runCatching { bridge.serverAddressField.get(null)?.toString().orEmpty() }.getOrDefault("")
         val path = runCatching { bridge.markGetStoreField.get(null)?.toString().orEmpty() }.getOrDefault("")
         if (server.isBlank() || path.isBlank() || userId.isNullOrBlank()) {
-            dbg("fetchFirstPage abort invalid params server/path/userId")
             return null
         }
         if (!isRequestCurrent(fragment, request)) return null
@@ -444,10 +413,8 @@ object CollectionSearchHook {
         if (page.isEmpty()) {
             val size = extractStoreThreadSize(raw)
             if (size == 0) {
-                dbg("fetchFirstPage parsed empty but trusted by store_thread=0")
                 return FirstPageSyncResult(items = emptyList(), rawPage = raw)
             }
-            dbg("fetchFirstPage parsed empty page")
             return null
         }
         return FirstPageSyncResult(items = page, rawPage = raw)
@@ -470,22 +437,17 @@ object CollectionSearchHook {
         }
 
         if (firstPage.isEmpty()) {
-            dbg { "mergeFirstPageIntoCache clear all by empty first page" }
             replaceModelDataset(fragment, emptyList())
             putFullDataCache(accountKey, emptyList(), fullReady = true)
             state.fullDataReady = true
             return true
         }
 
-        val trustedCache = getFullDataCache(accountKey)?.takeIf(::isMemoryCacheTrustedFull)?.items
+        val trustedCache = getFullDataCache(accountKey)?.takeIf { it.fullReady }?.items
         val fullList = if (trustedCache != null && trustedCache.size >= firstPage.size) {
             trustedCache
         } else {
             getFullModelList(fragment)
-        }
-        dbg {
-            "mergeFirstPageIntoCache first=${firstPage.size} base=${fullList.size} " +
-                "trustedCache=${trustedCache?.size ?: 0} fullReady=${state.fullDataReady}"
         }
         if (fullList.isEmpty()) {
             replaceModelDataset(fragment, firstPage)
@@ -521,11 +483,9 @@ object CollectionSearchHook {
         val state = ensureFragmentState(fragment)
         if (state.fetchingAll) {
             if (userVisible) showToast(findHostActivity(fragment), UiText.CollectionSearch.TOAST_SYNC_IN_PROGRESS)
-            dbg { "triggerManualFullSync ignored: fetchingAll=true" }
             return
         }
         state.fullLoadRequested = true
-        dbg { "triggerManualFullSync start userVisible=$userVisible" }
         startFetchAllCollections(fragment, userVisible = userVisible)
     }
 
@@ -534,9 +494,7 @@ object CollectionSearchHook {
         val accountKey = CollectionSearchPageSession.accountKey(userId)
         val state = ensureFragmentState(fragment, accountKey)
         val request = state.beginFullLoad(userId) ?: return
-        val token = request.token
         val cacheContext = resolveAppContext(fragment)
-        dbg { "startFetchAllCollections token=$token userVisible=$userVisible" }
 
         sNetExecutor.execute {
             val allResult = loadAllCollections(fragment, request)
@@ -555,10 +513,6 @@ object CollectionSearchHook {
                     return@runOnUiThread
                 }
                 val allItems = allResult?.items.orEmpty()
-                dbg {
-                    "startFetchAllCollections finish token=$token items=${allItems.size} " +
-                        "complete=${allResult?.complete} pages=${allResult?.rawPages?.size ?: 0}"
-                }
                 if (allResult != null && accountKey != null) {
                     val complete = allResult.complete
                     current.fullDataReady = complete
@@ -600,7 +554,6 @@ object CollectionSearchHook {
         val server = runCatching { bridge.serverAddressField.get(null)?.toString().orEmpty() }.getOrDefault("")
         val path = runCatching { bridge.markGetStoreField.get(null)?.toString().orEmpty() }.getOrDefault("")
         if (server.isBlank() || path.isBlank() || userId.isNullOrBlank()) {
-            dbg { "loadAllCollections abort invalid params server/path/userId" }
             return null
         }
 
@@ -610,20 +563,15 @@ object CollectionSearchHook {
         var offset = 0
         val dedupe = LinkedHashMap<String, Any>(1024)
         val rawPages = ArrayList<String>(64)
-        dbg { "loadAllCollections begin rn=$rn maxPages=$maxPages" }
 
-        repeat(maxPages) { pageIndex ->
+        repeat(maxPages) {
             if (!isRequestCurrent(fragment, request)) return null
             val raw = postCollectionPage(bridge, url, userId, offset, rn)
-                ?: run {
-                    dbg { "loadAllCollections stop: network null at page=$pageIndex offset=$offset" }
-                    return dedupe.values.takeIf { it.isNotEmpty() }?.let { LoadAllResult(ArrayList(it), rawPages, false) }
-                }
+                ?: return dedupe.values.takeIf { it.isNotEmpty() }?.let { LoadAllResult(ArrayList(it), rawPages, false) }
             if (raw.isNotBlank()) rawPages.add(raw)
             val page = parseCollectionPage(model, parseMethod, raw)
             if (page.isEmpty()) {
                 val storeSize = extractStoreThreadSize(raw)
-                dbg { "loadAllCollections stop: empty page at page=$pageIndex offset=$offset storeSize=$storeSize" }
                 if (storeSize == 0) {
                     return LoadAllResult(ArrayList(dedupe.values), rawPages, true)
                 }
@@ -634,21 +582,14 @@ object CollectionSearchHook {
                 dedupe[resolveMarkStableKey(item)] = item
             }
             val appended = dedupe.size - beforeSize
-            dbg {
-                "loadAllCollections page=$pageIndex offset=$offset size=${page.size} " +
-                    "appended=$appended total=${dedupe.size}"
-            }
             if (offset > 0 && page.size >= rn && appended <= 0) {
-                dbg { "loadAllCollections stop: repeated page detected at page=$pageIndex" }
                 return dedupe.values.takeIf { it.isNotEmpty() }?.let { LoadAllResult(ArrayList(it), rawPages, false) }
             }
             offset += page.size
             if (page.size < rn) {
-                dbg { "loadAllCollections stop: last page size=${page.size} < rn=$rn" }
                 return LoadAllResult(ArrayList(dedupe.values), rawPages, true)
             }
         }
-        dbg { "loadAllCollections stop: reached maxPages with total=${dedupe.size}" }
         return dedupe.values.takeIf { it.isNotEmpty() }?.let { LoadAllResult(ArrayList(it), rawPages, false) }
     }
 
@@ -669,8 +610,7 @@ object CollectionSearchHook {
             bridge.addPostDataMethod.invoke(net, "offset", offset.toString())
             bridge.addPostDataMethod.invoke(net, "rn", rn.toString())
             bridge.postNetDataMethod.invoke(net) as? String
-        } catch (t: Throwable) {
-            dbg { "postCollectionPage failed offset=$offset rn=$rn err=${t.message}" }
+        } catch (_: Throwable) {
             null
         }
     }
@@ -690,17 +630,12 @@ object CollectionSearchHook {
     private fun restoreFullDataFromCache(fragment: Any, state: CollectionSearchPageSession): Boolean {
         if (!isSessionCurrent(fragment, state)) return false
         val cached = getFullDataCache(state.sourceAccount ?: return false) ?: return false
-        val trustedFull = isMemoryCacheTrustedFull(cached)
-        dbg {
-            "restoreFullDataFromCache size=${cached.items.size} fullReady=${cached.fullReady} " +
-                "trusted=$trustedFull"
-        }
         replaceModelDataset(fragment, cached.items)
-        state.fullDataReady = trustedFull
+        state.fullDataReady = cached.fullReady
         if (state.fullDataReady) {
             suppressLoadingFooter(fragment)
         }
-        return trustedFull
+        return cached.fullReady
     }
 
     private fun restoreFullDataFromDiskAsync(
@@ -736,13 +671,7 @@ object CollectionSearchHook {
         parseMethod: Method,
     ): DiskRestoreResult? {
         val snapshot = CollectionSearchCacheStore.read(context, accountKey) ?: return null
-        if (!snapshot.fullReady || snapshot.rawPages.isEmpty()) {
-            dbg {
-                "restoreFullDataFromDisk skip fullReady=${snapshot.fullReady} " +
-                    "pages=${snapshot.rawPages.size}"
-            }
-            return null
-        }
+        if (!snapshot.fullReady || snapshot.rawPages.isEmpty()) return null
 
         val dedupe = LinkedHashMap<String, Any>(1024)
         snapshot.rawPages.forEach { raw ->
@@ -754,10 +683,6 @@ object CollectionSearchHook {
         val trustedFull = isTrustedFullSnapshot(snapshot)
         val restored = dedupe.values.toList()
         if (restored.isEmpty() && !trustedFull) return null
-        dbg {
-            "restoreFullDataFromDisk restored=${restored.size} pages=${snapshot.rawPages.size} " +
-                "trustedFull=$trustedFull"
-        }
         return DiskRestoreResult(restored, trustedFull)
     }
 
@@ -820,22 +745,13 @@ object CollectionSearchHook {
 
     private fun persistFullSnapshot(context: Context?, request: CollectionSearchRequest, result: LoadAllResult?) {
         val data = result ?: return
-        if (!data.complete || data.rawPages.isEmpty()) {
-            dbg {
-                "persistFullSnapshot skip complete=${data.complete} " +
-                    "items=${data.items.size} pages=${data.rawPages.size}"
-            }
-            return
-        }
         context ?: return
         val accountKey = request.completeCacheAccount(data.complete, data.rawPages.isNotEmpty()) ?: return
         sDiskIoExecutor.execute {
-            dbg { "persistFullSnapshot write pages=${data.rawPages.size} account=$accountKey" }
             CollectionSearchCacheStore.write(
                 context = context,
                 accountKey = accountKey,
                 rawPages = data.rawPages,
-                dirty = false,
                 fullReady = data.complete,
             )
         }
@@ -845,7 +761,6 @@ object CollectionSearchHook {
         if (rawPage.isNullOrBlank()) return
         val context = resolveAppContext(fragment) ?: return
         sDiskIoExecutor.execute {
-            dbg { "persistFirstPageSnapshot write rawLen=${rawPage.length} account=$accountKey" }
             CollectionSearchCacheStore.updateFirstPage(
                 context = context,
                 accountKey = accountKey,
@@ -872,7 +787,6 @@ object CollectionSearchHook {
     private fun installAdapterFooterHook(adapterClass: Class<*>) {
         if (!sHookedAdapterClasses.add(adapterClass)) return
         val mod = XposedCompat.module ?: return
-        dbg { "installAdapterFooterHook class=${adapterClass.name}" }
 
         val targets = sRuntimeTargets?.adapter ?: return
         val getCount = targets.countMethod
@@ -886,7 +800,6 @@ object CollectionSearchHook {
                 val state = sSessions[fragment] ?: return@intercept rawCount
                 if (!state.active || !state.syncFooterVisible) return@intercept rawCount
                 if (rawCount > 0) return@intercept rawCount
-                dbg { "force getCount=1 for empty filtered result" }
                 1
             }
         }
@@ -904,7 +817,6 @@ object CollectionSearchHook {
                 val index = (chain.args.getOrNull(0) as? Int) ?: return@intercept enabled
                 if (index < 0) return@intercept enabled
                 if (index >= state.indexMap.size) {
-                    dbg { "force isEnabled=true for sync footer index=$index filteredSize=${state.indexMap.size}" }
                     return@intercept true
                 }
                 enabled
@@ -930,7 +842,6 @@ object CollectionSearchHook {
                 tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             }
             hideFooterProgress(root)
-            dbg { "footer getView patched index=$index filteredSize=${state.indexMap.size}" }
             result
         }
     }
@@ -984,11 +895,6 @@ object CollectionSearchHook {
         sSessions.bindAdapter(adapter, fragment)
         installAdapterFooterHook(adapter.javaClass)
         val footerAccess = sRuntimeTargets?.adapter ?: return
-        dbg {
-            "updateSyncActionFooter show=$show showFooter=${methodName(footerAccess.showFooterMethod)} " +
-                "showArg=true/false " +
-                "loading=${methodName(footerAccess.loadingMethod)} hasMore=${methodName(footerAccess.hasMoreMethod)}"
-        }
         runCatching { footerAccess.loadingMethod?.invoke(adapter, false) }
         runCatching { footerAccess.hasMoreMethod?.invoke(adapter, show) }
         runCatching { footerAccess.showFooterMethod?.invoke(adapter, show) }
@@ -1002,7 +908,6 @@ object CollectionSearchHook {
         installAdapterFooterHook(adapter.javaClass)
         ensureFragmentState(fragment).syncFooterVisible = false
         val footerAccess = sRuntimeTargets?.adapter ?: return
-        dbg { "suppressLoadingFooter showFooter=${methodName(footerAccess.showFooterMethod)}" }
         runCatching { footerAccess.loadingMethod?.invoke(adapter, false) }
         runCatching { footerAccess.hasMoreMethod?.invoke(adapter, false) }
         runCatching { footerAccess.showFooterMethod?.invoke(adapter, false) }
@@ -1095,7 +1000,6 @@ object CollectionSearchHook {
         parent.removeViewAt(buttonIndex)
         val safeIndex = desired.coerceIn(0, parent.childCount)
         parent.addView(button, safeIndex, lp)
-        dbg { "reposition search button parent=${parent.javaClass.simpleName} button=$buttonIndex->$safeIndex target=$targetIndex" }
     }
 
     private fun hasImageDescendant(root: View): Boolean {
@@ -1136,10 +1040,6 @@ object CollectionSearchHook {
 
     private fun applyFilter(fragment: Any, query: String, fromUser: Boolean) {
         val state = ensureFragmentState(fragment)
-        dbg {
-            "applyFilter query='${query.trim()}' fromUser=$fromUser " +
-                "fullReady=${state.fullDataReady} fetchingAll=${state.fetchingAll} requested=${state.fullLoadRequested}"
-        }
         if (!state.fullDataReady) {
             val restoredFull = restoreFullDataFromCache(fragment, state)
             val waitingForDisk = if (restoredFull) {
@@ -1170,14 +1070,12 @@ object CollectionSearchHook {
         if (trustedCacheItems != null) {
             val modelNow = getFullModelList(fragment)
             if (modelNow.size < trustedCacheItems.size) {
-                dbg { "applyFilter rehydrate model from cache model=${modelNow.size} cache=${trustedCacheItems.size}" }
                 replaceModelDataset(fragment, trustedCacheItems)
             }
         }
 
         val fullList = trustedCacheItems ?: getFullModelList(fragment)
         if (!state.fullDataReady) {
-            dbg { "applyFilter fallback partialListSize=${fullList.size}" }
             val identityMap = IntArray(fullList.size) { it }
             state.query = query.trim()
             state.active = true
@@ -1212,7 +1110,6 @@ object CollectionSearchHook {
         state.indexMap = matches.positions
         applyAdapterList(fragment, filtered)
         updateSyncActionFooter(fragment, true)
-        dbg { "applyFilter matched=${filtered.size} fullSize=${fullList.size} tokens=${tokens.size}" }
 
         if (fromUser) {
             showToast(findHostActivity(fragment), UiText.CollectionSearch.toastMatched(filtered.size, fullList.size))

@@ -80,8 +80,8 @@ internal class DeferredHookQueue(
 }
 
 /**
- * Drains secondary-page hooks on main-thread idle windows after the first homepage frame,
- * with a synchronous pre-create barrier before any non-homepage Activity starts.
+ * Runs secondary-page hooks on main-thread idle or timeout, which can precede the first home frame.
+ * Flushes pending work synchronously when an activity other than the launcher or home is created.
  */
 internal object DeferredHookScheduler {
     private const val INITIAL_FALLBACK_DELAY_MS = 350L

@@ -1,6 +1,5 @@
 package com.forbidad4tieba.hook.core
 
-import com.forbidad4tieba.hook.contracts.Diagnostics
 import android.content.Context
 import org.json.JSONObject
 import java.io.File
@@ -13,23 +12,12 @@ object TitanRuntimeState {
     private const val PATCHES_DIR = "patches"
     private const val PATCH_FILE = "patch.apk"
     private const val PATCH_INFO_PATH = "assets/patchinfo"
-    private const val LOADER_MANAGER_CLASS = "com.baidu.titan.sdk.loader.LoaderManager"
 
     @Volatile
     private var cachedPatchMeta: CachedPatchMeta? = null
 
     fun buildFingerprint(context: Context): String {
         return snapshot(context).fingerprint()
-    }
-
-    fun logStartup(context: Context, cl: ClassLoader) {
-        try {
-            val snapshot = snapshot(context)
-            val loaderState = readLoaderState(cl)
-            logAlways("[TitanRuntime] startup: ${loaderState.describeForLog()}, ${snapshot.describeForLog()}")
-        } catch (t: Throwable) {
-            logAlways("[TitanRuntime] startup: unavailable, error=${t.javaClass.simpleName}")
-        }
     }
 
     private fun snapshot(context: Context): Snapshot {
@@ -85,7 +73,6 @@ object TitanRuntimeState {
             head = head,
             patchFileLength = patchFileLength,
             patchFileLastModified = patchFileLastModified,
-            patchStatusExists = patchFile.parentFile?.let { File(it, "status").isFile } ?: false,
             patchMeta = patchMetaResult.meta,
             patchMetaError = patchMetaResult.error,
         )
@@ -141,31 +128,7 @@ object TitanRuntimeState {
             loadPolicy = json.optIntOrNull("loadPolicy"),
             bootLoadSyncPolicy = json.optIntOrNull("bootLoadSyncPolicy"),
             patchVersionCode = versionInfo?.optLongOrNull("patchVersionCode"),
-            patchVersionName = versionInfo?.optString("patchVersionName")?.takeIf { it.isNotBlank() },
-            hostVersionCode = versionInfo?.optLongOrNull("hostVersionCode"),
-            hostVersionName = versionInfo?.optString("hostVersionName")?.takeIf { it.isNotBlank() },
         )
-    }
-
-    private fun readLoaderState(cl: ClassLoader): LoaderState {
-        return try {
-            val managerClass = Class.forName(LOADER_MANAGER_CLASS, false, cl)
-            val getInstance = managerClass.getDeclaredMethod("getInstance").apply { isAccessible = true }
-            val manager = getInstance.invoke(null)
-            val loadState = managerClass.getDeclaredMethod("getLoadState")
-                .apply { isAccessible = true }
-                .invoke(manager) as? Int
-            val patchInfo = managerClass.getDeclaredMethod("getCurrentPatchInfo")
-                .apply { isAccessible = true }
-                .invoke(manager)
-            val currentPatchId = patchInfo?.javaClass
-                ?.getDeclaredMethod("getId")
-                ?.apply { isAccessible = true }
-                ?.invoke(patchInfo) as? String
-            LoaderState(loadState = loadState, currentPatchId = currentPatchId)
-        } catch (t: Throwable) {
-            LoaderState(error = t.javaClass.simpleName)
-        }
     }
 
     private fun sha256(value: String): String {
@@ -187,14 +150,6 @@ object TitanRuntimeState {
         return if (has(name)) optLong(name) else null
     }
 
-    private fun logAlways(message: String) {
-        try {
-            Diagnostics.log(message)
-        } catch (t: Throwable) {
-            Diagnostics.logD("TitanRuntimeState: ${t.message}")
-        }
-    }
-
     private data class Snapshot(
         val headExists: Boolean,
         val headLength: Long,
@@ -204,7 +159,6 @@ object TitanRuntimeState {
         val headError: String? = null,
         val patchFileLength: Long = -1L,
         val patchFileLastModified: Long = -1L,
-        val patchStatusExists: Boolean = false,
         val patchMeta: PatchMeta? = null,
         val patchMetaError: String? = null,
     ) {
@@ -224,30 +178,6 @@ object TitanRuntimeState {
             if (headError != null) append(":headError=").append(headError)
             if (patchMetaError != null) append(":patchMetaError=").append(patchMetaError)
         }
-
-        fun describeForLog(): String = buildString {
-            append("headExists=").append(headExists)
-            append(", headPatchHash=").append(head?.patchHash ?: "none")
-            append(", headTargetId=").append(head?.targetId ?: "none")
-            append(", headCrashCount=").append(head?.crashCount ?: -1)
-            append(", patchStatusExists=").append(patchStatusExists)
-            append(", patchMeta=")
-            if (patchMeta == null) {
-                append("none")
-            } else {
-                append("{targetId=").append(patchMeta.targetId ?: "none")
-                append(", status=").append(patchMeta.status ?: "none")
-                append(", loadPolicy=").append(patchMeta.loadPolicy ?: "none")
-                append(", bootLoadSyncPolicy=").append(patchMeta.bootLoadSyncPolicy ?: "none")
-                append(", patchVersionCode=").append(patchMeta.patchVersionCode ?: "none")
-                append(", patchVersionName=").append(patchMeta.patchVersionName ?: "none")
-                append(", hostVersionCode=").append(patchMeta.hostVersionCode ?: "none")
-                append(", hostVersionName=").append(patchMeta.hostVersionName ?: "none")
-                append('}')
-            }
-            if (headError != null) append(", headError=").append(headError)
-            if (patchMetaError != null) append(", patchMetaError=").append(patchMetaError)
-        }
     }
 
     private data class Head(
@@ -262,9 +192,6 @@ object TitanRuntimeState {
         val loadPolicy: Int?,
         val bootLoadSyncPolicy: Int?,
         val patchVersionCode: Long?,
-        val patchVersionName: String?,
-        val hostVersionCode: Long?,
-        val hostVersionName: String?,
     )
 
     private data class PatchMetaResult(
@@ -278,18 +205,6 @@ object TitanRuntimeState {
         val lastModified: Long,
         val result: PatchMetaResult,
     )
-
-    private data class LoaderState(
-        val loadState: Int? = null,
-        val currentPatchId: String? = null,
-        val error: String? = null,
-    ) {
-        fun describeForLog(): String = buildString {
-            append("loaderState=").append(loadState ?: "unavailable")
-            append(", currentPatchId=").append(currentPatchId ?: "none")
-            if (error != null) append(", loaderError=").append(error)
-        }
-    }
 
     private val HEX = charArrayOf(
         '0', '1', '2', '3', '4', '5', '6', '7',

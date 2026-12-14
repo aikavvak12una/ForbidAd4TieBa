@@ -55,7 +55,6 @@ internal object CollectionSearchCacheStore {
         context: Context,
         accountKey: String,
         rawPages: List<String>,
-        dirty: Boolean,
         fullReady: Boolean,
     ): Boolean {
         if (System.currentTimeMillis() < writeBackoffUntilMs) return false
@@ -65,7 +64,7 @@ internal object CollectionSearchCacheStore {
             put(KEY_VERSION, CACHE_VERSION)
             put(KEY_ACCOUNT, accountKey)
             put(KEY_UPDATED_AT, System.currentTimeMillis())
-            put(KEY_DIRTY, dirty)
+            put(KEY_DIRTY, false)
             put(KEY_FULL_READY, fullReady)
             put(KEY_PAGES, JSONArray().apply { rawPages.forEach(::put) })
         }
@@ -91,25 +90,8 @@ internal object CollectionSearchCacheStore {
             context = context,
             accountKey = accountKey,
             rawPages = pages,
-            dirty = false,
             fullReady = if (firstPageSize == 0) true else snapshot?.fullReady == true,
         )
-    }
-
-    fun markDirty(context: Context, accountKey: String, dirty: Boolean): Boolean {
-        val file = cacheFile(context, accountKey)
-        if (!file.exists()) return false
-        val snapshot = readSnapshot(file) ?: return false
-        if (snapshot.accountKey != accountKey || snapshot.dirty == dirty || snapshot.rawPages.isEmpty()) return true
-        val payload = JSONObject().apply {
-            put(KEY_VERSION, CACHE_VERSION)
-            put(KEY_ACCOUNT, accountKey)
-            put(KEY_UPDATED_AT, if (dirty) snapshot.updatedAtMs else System.currentTimeMillis())
-            put(KEY_DIRTY, dirty)
-            put(KEY_FULL_READY, snapshot.fullReady)
-            put(KEY_PAGES, JSONArray().apply { snapshot.rawPages.forEach(::put) })
-        }
-        return writeAtomically(file, payload.toString())
     }
 
     private fun readSnapshot(file: File): Snapshot? {
@@ -141,12 +123,6 @@ internal object CollectionSearchCacheStore {
             XposedCompat.logW("[CollectionSearchCacheStore] read failed: ${t.message}")
             null
         }
-    }
-
-    private fun extractStoreThreadSize(raw: String): Int {
-        return runCatching {
-            JSONObject(raw).optJSONArray("store_thread")?.length() ?: -1
-        }.getOrDefault(-1)
     }
 
     private fun writeAtomically(file: File, text: String): Boolean {
@@ -197,3 +173,7 @@ internal object CollectionSearchCacheStore {
 
     private val UNSAFE_KEY_REGEX = Regex("[^a-zA-Z0-9._-]")
 }
+
+internal fun extractStoreThreadSize(raw: String): Int = runCatching {
+    JSONObject(raw).optJSONArray("store_thread")?.length() ?: -1
+}.getOrDefault(-1)

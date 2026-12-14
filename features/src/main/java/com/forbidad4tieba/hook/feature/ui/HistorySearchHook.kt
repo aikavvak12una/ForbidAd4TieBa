@@ -42,10 +42,6 @@ object HistorySearchHook {
     @Volatile
     private var sRuntimeTargets: HistorySearchSymbols? = null
 
-    private inline fun dbg(message: () -> String) = Unit
-
-    private fun dbg(message: String) = Unit
-
     internal fun hook(symbols: HistorySearchSymbols) {
         val mod = XposedCompat.module ?: return
         sRuntimeTargets = symbols
@@ -136,7 +132,6 @@ object HistorySearchHook {
         state.allItems = ArrayList(incoming)
         // Host items are mutable; their text belongs to this published page snapshot.
         state.searchText.clear()
-        dbg { "updateAllItems size=${state.allItems.size} active=${state.active} query='${state.query}'" }
         if (state.active && state.query.isNotBlank()) {
             applyFilter(activity, state.query, fromUser = false)
         } else if (!state.active) {
@@ -200,7 +195,6 @@ object HistorySearchHook {
         parent.removeViewAt(buttonIndex)
         val safeIndex = desired.coerceIn(0, parent.childCount)
         parent.addView(button, safeIndex, lp)
-        dbg { "reposition search button parent=${parent.javaClass.simpleName} button=$buttonIndex->$safeIndex clear=$targetIndex" }
     }
 
     private fun findClearTextButtonContainer(root: View, searchButton: View): View? {
@@ -273,7 +267,6 @@ object HistorySearchHook {
         state.active = true
         applyAdapterList(activity, filtered)
         updateSearchButtonVisual(activity)
-        dbg { "applyFilter query='${state.query}' matched=${filtered.size} full=${fullList.size} tokens=${tokens.size}" }
         if (fromUser) {
             showToast(activity, UiText.HistorySearch.toastMatched(filtered.size, fullList.size))
         }

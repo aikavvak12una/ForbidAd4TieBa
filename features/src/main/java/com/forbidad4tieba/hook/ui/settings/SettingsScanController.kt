@@ -385,6 +385,8 @@ internal object SettingsScanController {
                     UiText.Settings.scanException(t.message ?: UiText.Settings.UNKNOWN)
                 }
                 appendScanLog("${UiText.Settings.RUNTIME_ENVIRONMENT}:\n$runtimeEnvironmentJson")
+                val failedLines = HookSymbolResolver.formatUnavailableHookPointStatusLines(scanSymbols)
+                val hasScanErrors = HookSymbolResolver.hasScanErrors(scanSymbols, failedLines)
                 ui.post {
                     finished = true
                     stopScanPulse()
@@ -400,9 +402,6 @@ internal object SettingsScanController {
 
                     val versionInfo = SettingsVersionInfoProvider.build(activity, scanSymbols)
 
-                    // Failed hook points decide the result severity color.
-                    val failedLines = HookSymbolResolver.formatUnavailableHookPointStatusLines(scanSymbols)
-                    val hasScanErrors = HookSymbolResolver.hasScanErrors(scanSymbols, failedLines)
                     val versionWarning = ScanMessages.versionWarning(scanSymbols)
                     val resultWarning = versionWarning ?: if (hasScanErrors) {
                         ScanMessages.featureWarning()

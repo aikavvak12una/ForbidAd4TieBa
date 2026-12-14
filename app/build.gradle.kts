@@ -136,8 +136,6 @@ dependencies {
     implementation(project(":runtime"))
     implementation(project(":features"))
     compileOnly(libs.xposed.api)
-    testImplementation(libs.json)
-    testImplementation(libs.junit)
 }
 
 androidComponents {
