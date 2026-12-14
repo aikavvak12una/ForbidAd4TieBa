@@ -23,6 +23,9 @@ internal data class CapturedFailure(
 ) {
     fun dedupKey(): String = "$source|$owner|${prefKey.orEmpty()}|$message"
 
+    fun markToastSeen(seen: MutableSet<String>): Boolean =
+        (source == "install" || source == "runtime") && seen.add("$owner|$message")
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("source", source)
         put("owner", owner)
@@ -52,7 +55,7 @@ internal object FeatureFailureStore {
     private const val MAX_MESSAGE_LENGTH = 400
 
     private val unavailableKeys = ConcurrentHashMap.newKeySet<String>()
-    private val toastedKeys = ConcurrentHashMap.newKeySet<String>()
+    private val toastedKeys = HashSet<String>()
     private val lock = Any()
     private val failures = LinkedHashMap<String, CapturedFailure>()
 
@@ -169,20 +172,21 @@ internal object FeatureFailureStore {
     ) {
         val cleanMessage = boundMessage(message).ifBlank { "unknown failure" }
         val key = prefKey?.takeIf { it.isNotBlank() }
+        val record = CapturedFailure(source, owner, key, cleanMessage)
+        val notify: Boolean
         val availabilityChanged = synchronized(lock) {
             val ctx = appContext
             if (ctx != null && !initialized) init(ctx)
             val disabled = key != null && unavailableKeys.add(key)
-            val added = addFailureLocked(CapturedFailure(source, owner, key, cleanMessage))
+            val added = addFailureLocked(record)
             if ((disabled || added) && ctx != null) persistLocked(prefs(ctx))
+            notify = showToast && ctx != null && record.markToastSeen(toastedKeys)
             disabled
         }
         if (availabilityChanged) {
             ConfigManager.refreshAvailabilityFromFailures()
         }
-        if (showToast) {
-            maybeShowToast(owner, cleanMessage)
-        }
+        if (notify) postToast(owner, cleanMessage)
     }
 
     internal fun resetForTest() {
@@ -195,10 +199,8 @@ internal object FeatureFailureStore {
         }
     }
 
-    private fun maybeShowToast(owner: String, message: String) {
+    private fun postToast(owner: String, message: String) {
         val ctx = appContext ?: return
-        val toastKey = "$owner|$message"
-        if (!toastedKeys.add(toastKey)) return
         val text = UiText.Settings.runtimeFailureToast(owner, message)
         runCatching {
             val mainLooper = Looper.getMainLooper() ?: return
@@ -224,6 +226,7 @@ internal object FeatureFailureStore {
     private fun loadFromPrefsLocked(sp: SharedPreferences) {
         unavailableKeys.clear()
         failures.clear()
+        toastedKeys.clear()
         val storedKeys = sp.getStringSet(PREF_UNAVAILABLE_KEYS, null).orEmpty()
         for (key in storedKeys) {
             if (key.isNotBlank()) unavailableKeys.add(key)
@@ -239,6 +242,7 @@ internal object FeatureFailureStore {
             }.onFailure { failure ->
                 Diagnostics.logW("[FeatureFailureStore] load failed: ${failure.message}")
             }
+            failures.values.forEach { it.markToastSeen(toastedKeys) }
         }
     }
 

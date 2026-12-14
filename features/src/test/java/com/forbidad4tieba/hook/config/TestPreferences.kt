@@ -42,7 +42,7 @@ internal class TestPreferences<V>(
             arrayOf(SharedPreferences.Editor::class.java)) { proxy, method, args ->
             check(method.name in editorMethods) { "Unexpected editor call: ${method.name}" }
             when (method.name) {
-                "putBoolean", "putInt", "putLong", "putString" -> {
+                "putBoolean", "putInt", "putLong", "putString", "putStringSet" -> {
                     @Suppress("UNCHECKED_CAST")
                     pending[args!![0] as String] = args[1] as V?
                     proxy
@@ -73,12 +73,13 @@ internal class TestPreferences<V>(
                 check(method.name in readMethods) { "Unexpected preferences call: ${method.name}" }
                 when (method.name) {
                     "getAll" -> values
-                    "getBoolean", "getInt", "getLong", "getString" -> {
+                    "getBoolean", "getInt", "getLong", "getString", "getStringSet" -> {
                         val value = values[args!![0]]
                         val typed = when (method.name) {
                             "getBoolean" -> value as? Boolean
                             "getInt" -> value as? Int
                             "getLong" -> value as? Long
+                            "getStringSet" -> value as? Set<*>
                             else -> value as? String
                         }
                         (if (typedDefaults) typed else value) ?: args[1]

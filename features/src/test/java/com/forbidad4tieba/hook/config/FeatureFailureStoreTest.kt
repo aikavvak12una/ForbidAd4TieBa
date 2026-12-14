@@ -1,9 +1,14 @@
 package com.forbidad4tieba.hook.config
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.os.Handler
 import com.forbidad4tieba.hook.FeatureFailureReporter
 import com.forbidad4tieba.hook.HookInstallContext
 import com.forbidad4tieba.hook.HookInstaller
 import com.forbidad4tieba.hook.InstallState
+import com.forbidad4tieba.hook.contracts.ModuleDataPaths
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.feature.ui.RecommendSearchBoxFeature
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
@@ -24,6 +29,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import sun.misc.Unsafe
 
 class FeatureFailureStoreTest {
     @Before
@@ -127,6 +133,57 @@ class FeatureFailureStoreTest {
             ),
         )
         assertNull(clearedParentWarning)
+    }
+
+    @Test
+    fun reloadSuppressesRepeatedToastPostsWithoutSuppressingNewFailuresOrDisablingOtherKeys() {
+        val storage = TestPreferences<Any>(
+            mutableMapOf(), readMethods = setOf("getStringSet", "getString"),
+            editorMethods = setOf("putStringSet", "putString", "apply", "clear", "commit"),
+        )
+        val unsafe = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val context = (unsafe.get(null) as Unsafe).allocateInstance(FailureContext::class.java) as FailureContext
+        context.preferences = storage.prefs
+        val store = FeatureFailureStore
+        val key = AdPreferences.KEY_BLOCK_AD_FEED
+        Handler.beginTest()
+        try {
+            store.init(context)
+            store.recordRuntimeFailure("install", "FeedAdHook", null, "missing")
+            store.recordRuntimeFailure("runtime", "OtherHook", null, "missing")
+            store.recordRuntimeFailure("scan", "ScanHook", null, "missing", showToast = false)
+            assertEquals(2, Handler.pendingCount())
+            Handler.runCurrent()
+
+            store.resetForTest()
+            store.init(context)
+            store.recordRuntimeFailure("install", "FeedAdHook", null, "missing")
+            store.recordRuntimeFailure("runtime", "OtherHook", null, " missing ")
+            assertEquals(3, storage.writes)
+            store.recordRuntimeFailure("runtime", "FeedAdHook", key, "missing")
+            assertEquals(4, store.snapshot().size)
+            assertEquals(setOf(key), store.unavailableKeySnapshot())
+            assertEquals(0, Handler.pendingCount())
+
+            store.recordRuntimeFailure("runtime", "ScanHook", null, "missing")
+            repeat(2) { store.recordRuntimeFailure("runtime", "OtherHook", null, "changed") }
+            assertEquals(2, Handler.pendingCount())
+            Handler.runCurrent()
+            store.clear()
+            store.recordRuntimeFailure("install", "FeedAdHook", null, "missing")
+            assertEquals(1, Handler.pendingCount())
+        } finally {
+            Handler.endTest()
+        }
+    }
+
+    private class FailureContext : ContextWrapper(null) {
+        lateinit var preferences: SharedPreferences
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            check(name == ModuleDataPaths.FEATURE_FAILURES)
+            return preferences
+        }
     }
 
     @Test

@@ -30,6 +30,7 @@ public final class Handler {
         CURRENT.set(new Queue());
     }
     public static void endTest() { CURRENT.remove(); }
+    public static int pendingCount() { return queue().work.size(); }
     public boolean post(Runnable action) { return postDelayed(action, 0L); }
     public boolean postDelayed(Runnable action, long delay) {
         Queue queue = queue();
