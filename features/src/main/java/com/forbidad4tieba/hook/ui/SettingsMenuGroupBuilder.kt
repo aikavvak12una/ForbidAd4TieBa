@@ -126,7 +126,8 @@ internal object SettingsMenuGroupBuilder {
         customPostFilterItems: List<SwitchItem>,
     ): List<SwitchItem> {
         val items = mutableListOf<SwitchItem>()
-        val commentLevelChildren = listOf(
+        val commentChildren = listOf(
+            SwitchItem(CommentFilterPreferences.LEVEL_ENABLE),
             SwitchItem(CommentFilterPreferences.KEEP_WITH_REPLIES),
             SwitchItem(CommentFilterPreferences.SKIP_NESTED),
             SwitchItem(CommentFilterPreferences.SHORTCUT),
@@ -140,9 +141,9 @@ internal object SettingsMenuGroupBuilder {
             SwitchItem(
                 CommentFilterPreferences.ENABLE,
                 actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
-                childPrefKeys = commentLevelChildren.map { it.prefKey },
+                childPrefKeys = commentChildren.map { it.prefKey },
             ) {
-                actions.onCommentLevelFilter(commentLevelChildren)
+                actions.onCommentLevelFilter(commentChildren)
             },
         )
         if (restrictedFeaturesUnlocked) {

@@ -133,6 +133,21 @@ class SettingsBackupTest {
         assertEquals(true, stored.values[autoSignIn])
     }
 
+    @Test fun commentRestoreDistinguishesOldMasterFromExplicitLevelChoiceAndRollsBackBoth() {
+        val master = CommentFilterPreferences.KEY_ENABLE
+        val level = CommentFilterPreferences.KEY_LEVEL_ENABLE
+        val original = mapOf(master to false, level to false)
+        val store = TestPreferences(original.toMutableMap(), readMethods = setOf("getAll"),
+            editorMethods = setOf("putBoolean", "remove", "commit"))
+        for (backup in listOf(mapOf(master to true), mapOf(master to true, level to false))) {
+            val (replacement, rollback) = BackupPreferences.prepareReplace(store.prefs, backup)
+            assertTrue(replacement.commit())
+            assertEquals(mapOf(master to true, level to (level !in backup)), store.values)
+            assertTrue(rollback.commit())
+            assertEquals(original, store.values)
+        }
+    }
+
     @Test fun sharedAndIndependentFloorChoicesRestoreOverExistingSettingsAndRollBackTogether() {
         val ui = ExtensionPreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS
         val performance = PerformancePreferences.KEY_DISABLE_PB_FLOOR_DECORATIONS

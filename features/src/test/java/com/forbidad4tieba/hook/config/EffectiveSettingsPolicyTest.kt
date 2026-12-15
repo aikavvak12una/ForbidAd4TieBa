@@ -89,28 +89,56 @@ class EffectiveSettingsPolicyTest {
     }
 
     @Test
-    fun independentControlsDoNotSilentlyEnableTheirLegacyMasters() {
+    fun commentMasterGatesLevelContentAndShortcutIndependently() {
         val host = HostCapabilities(mapOf(
             HookFeatureKey.COMMENT_LEVEL_FILTER to ScanFeatureAvailabilityState.AVAILABLE,
             HookFeatureKey.COMMENT_SHORTCUT to ScanFeatureAvailabilityState.AVAILABLE,
         ))
+        val choices = mapOf(
+            CommentFilterPreferences.KEY_ENABLE to true,
+            CommentFilterPreferences.KEY_LEVEL_ENABLE to false,
+            CommentFilterPreferences.KEY_MINIMUM_LEVEL to 8,
+            CommentFilterPreferences.KEY_CONTENT_KEYWORD_ENABLE to true,
+            CommentFilterPreferences.KEY_CONTENT_KEYWORD_LIST to "广告",
+        )
+        fun derive(values: Map<String, Any>) = EffectiveSettingsPolicy.derive(
+            UserSettings(values), host, RemoteSettingsPolicy(false),
+        ).snapshot
+
+        val contentOnly = derive(choices)
+        assertFalse(contentOnly.commentLevelFilter.hides(1, false, false))
+        assertNotNull(contentOnly.commentLevelFilter.contentKeywords.firstHit("广告"))
+        assertFalse(contentOnly.isCommentShortcutEnabled)
+
+        val withShortcut = choices + (CommentFilterPreferences.KEY_SHORTCUT to true)
+        val shortcut = derive(withShortcut)
+        assertTrue(shortcut.isCommentShortcutEnabled)
+        assertFalse(shortcut.commentLevelFilter.enabled)
+        assertEquals(8, shortcut.commentLevelFilter.minimumLevel)
+
+        val all = withShortcut + (CommentFilterPreferences.KEY_LEVEL_ENABLE to true)
+        val disabled = derive(all + (CommentFilterPreferences.KEY_ENABLE to false))
+        assertFalse(disabled.commentLevelFilter.isActive)
+        assertFalse(disabled.isCommentShortcutEnabled)
+        val restored = derive(all)
+        assertTrue(restored.commentLevelFilter.hides(1, false, false))
+        assertTrue(restored.commentLevelFilter.contentKeywords.active)
+        assertTrue(restored.isCommentShortcutEnabled)
+    }
+
+    @Test
+    fun floatingBarDoesNotSilentlyEnableTabCustomization() {
         val snapshot = EffectiveSettingsPolicy.derive(
             UserSettings(mapOf(
-                CommentFilterPreferences.KEY_ENABLE to false,
-                CommentFilterPreferences.KEY_SHORTCUT to true,
-                CommentFilterPreferences.KEY_MINIMUM_LEVEL to 8,
                 TabPreferences.KEY_ENABLE_TAB_CUSTOMIZATION to false,
                 TabPreferences.KEY_BOTTOM_TAB_LIQUID_GLASS to false,
                 BottomTabLiquidGlassPreferences.POST_REPLY_BAR to false,
                 BottomTabLiquidGlassPreferences.ENABLED to true,
                 BottomTabLiquidGlassPreferences.POSITION_ADJUSTMENT to 24,
             )),
-            host,
+            HostCapabilities(emptyMap()),
             RemoteSettingsPolicy(true),
         ).snapshot
-        assertFalse(snapshot.commentLevelFilter.enabled)
-        assertEquals(8, snapshot.commentLevelFilter.minimumLevel)
-        assertTrue(snapshot.isCommentShortcutEnabled)
         assertFalse(snapshot.isBottomTabsCustomEnabled)
         assertTrue(snapshot.isFloatingBottomBarEnabled)
         assertEquals(24, snapshot.bottomTabLiquidGlass.positionAdjustment)

@@ -60,6 +60,7 @@ object ConfigManager {
             ensureUserSettingsVersion(localPrefs)
             PerformancePreferences.removeRetiredSettings(localPrefs)
             PerformancePreferences.initializeFloorDecorations(localPrefs)
+            CommentFilterPreferences.initializeLevelFilter(localPrefs)
             BottomTabLiquidGlassPreferences.ensureInitialized(localPrefs)
             TabCustomizationPreferences.ensureInitialized(localPrefs)
 

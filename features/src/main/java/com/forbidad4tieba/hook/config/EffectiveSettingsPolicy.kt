@@ -75,7 +75,9 @@ internal object EffectiveSettingsPolicy {
             emptySet()
         }
         val commentFilterEnabled = featureBoolean(CommentFilterPreferences.ENABLE)
-        val commentKeywordFilterEnabled = commentFilterEnabled && featureBoolean(CommentFilterPreferences.CONTENT_KEYWORD_ENABLE)
+        fun commentFilterChildBoolean(setting: BooleanPreference): Boolean =
+            commentFilterEnabled && featureBoolean(setting)
+
         val commentBlockedUserIds = if (postUserIdFilterEnabled &&
             featureBoolean(PostFilterPreferences.FILTER_POST_USER_ID_COMMENTS)
         ) {
@@ -256,21 +258,20 @@ internal object EffectiveSettingsPolicy {
             },
             postModelScoreStatsPostLimit = PostFilterPreferences.FILTER_POST_MODEL_SCORE_STATS_POST_LIMIT.read(p).coerceAtLeast(MIN_MODEL_SCORE_STATS_POST_LIMIT),
             commentLevelFilter = CommentLevelFilterSettings(
-                enabled = commentFilterEnabled,
+                enabled = commentFilterChildBoolean(CommentFilterPreferences.LEVEL_ENABLE),
                 minimumLevel = CommentFilterPreferences.MINIMUM_LEVEL.read(p).coerceIn(
                     CommentFilterPreferences.MIN_LEVEL, CommentFilterPreferences.MAX_LEVEL,
                 ),
                 keepWithReplies = CommentFilterPreferences.KEEP_WITH_REPLIES.read(p),
                 skipNested = CommentFilterPreferences.SKIP_NESTED.read(p),
-                contentKeywords = if (commentKeywordFilterEnabled) {
+                contentKeywords = if (commentFilterChildBoolean(CommentFilterPreferences.CONTENT_KEYWORD_ENABLE)) {
                     CommentFilterPreferences.contentRules.read(p, previous?.commentLevelFilter?.contentKeywords)
                 } else {
                     KeywordRules.EMPTY
                 },
                 blockedUserIds = commentBlockedUserIds,
             ),
-            isCommentShortcutEnabled = featureBoolean(CommentFilterPreferences.SHORTCUT) &&
-                capabilities.isAvailable(CommentFilterPreferences.KEY_ENABLE),
+            isCommentShortcutEnabled = commentFilterChildBoolean(CommentFilterPreferences.SHORTCUT),
             isPbTopEnterBarHidden = featureBoolean(ExtensionPreferences.HIDE_PB_TOP_ENTER_BAR),
             isPbSimilarRecommendFilterEnabled =
                 (adBlockEnabled || performanceOptimizationEnabled) &&

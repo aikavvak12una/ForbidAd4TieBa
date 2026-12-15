@@ -36,6 +36,13 @@ internal object BackupPreferences {
         val stored = prefs.all
         val replacement = values.toMutableMap()
         reconcilePartialModelScoreRestore(replacement, UserSettings(stored))
+        val commentLevel = CommentFilterPreferences.LEVEL_ENABLE
+        if (CommentFilterPreferences.KEY_ENABLE in replacement && commentLevel.key !in replacement) {
+            replacement[commentLevel.key] = replacement[CommentFilterPreferences.KEY_ENABLE]
+        }
+        if (commentLevel.key in replacement && replacement[commentLevel.key] == null) {
+            replacement[commentLevel.key] = commentLevel.defaultValue
+        }
         // Older backups used the UI key for both controls. Record the performance choice
         // before initialization so an explicit reset to its new default also survives restore.
         val performanceFloor = PerformancePreferences.DISABLE_PB_FLOOR_DECORATIONS

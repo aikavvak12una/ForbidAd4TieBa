@@ -1,10 +1,12 @@
 package com.forbidad4tieba.hook.config
 
+import android.content.SharedPreferences
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.ui.UiText
 
 object CommentFilterPreferences {
     const val KEY_ENABLE = "enable_comment_level_filter"
+    const val KEY_LEVEL_ENABLE = "comment_filter_level_enabled"
     const val KEY_MINIMUM_LEVEL = "comment_filter_minimum_level"
     const val KEY_KEEP_WITH_REPLIES = "comment_filter_keep_with_replies"
     const val KEY_SKIP_NESTED = "comment_filter_skip_nested"
@@ -18,6 +20,10 @@ object CommentFilterPreferences {
 
     internal val ENABLE = BooleanPreference(
         KEY_ENABLE, false, PreferenceUse.SWITCH, HookFeatureKey.COMMENT_LEVEL_FILTER,
+        SwitchPresentation(UiText.Settings.COMMENT_FILTER_LABEL, UiText.Settings.COMMENT_FILTER_DESC),
+    )
+    internal val LEVEL_ENABLE = BooleanPreference(
+        KEY_LEVEL_ENABLE, false, PreferenceUse.SWITCH, HookFeatureKey.COMMENT_LEVEL_FILTER,
         SwitchPresentation(UiText.Settings.COMMENT_LEVEL_FILTER_LABEL, UiText.Settings.COMMENT_LEVEL_FILTER_DESC),
     )
     internal val MINIMUM_LEVEL = IntPreference(
@@ -48,6 +54,7 @@ object CommentFilterPreferences {
     internal val contentRules = KeywordRulePreferences(CONTENT_KEYWORD_LIST, CONTENT_REGEX_LIST)
     internal val preferences: List<Preference<*>> = listOf(
         ENABLE,
+        LEVEL_ENABLE,
         MINIMUM_LEVEL,
         KEEP_WITH_REPLIES,
         SKIP_NESTED,
@@ -56,6 +63,11 @@ object CommentFilterPreferences {
         CONTENT_KEYWORD_LIST,
         CONTENT_REGEX_LIST,
     )
+
+    internal fun initializeLevelFilter(prefs: SharedPreferences) {
+        if (prefs.contains(KEY_LEVEL_ENABLE)) return
+        prefs.edit().putBoolean(KEY_LEVEL_ENABLE, ENABLE.read(prefs)).apply()
+    }
 }
 
 data class CommentLevelFilterSettings(

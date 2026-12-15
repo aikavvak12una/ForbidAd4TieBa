@@ -10,6 +10,22 @@ import org.junit.Test
 
 class SettingsMigrationTest {
     @Test
+    fun commentLevelChoiceInheritsTheOldMasterOnlyOnce() {
+        val master = CommentFilterPreferences.KEY_ENABLE
+        val level = CommentFilterPreferences.KEY_LEVEL_ENABLE
+        for (previous in listOf(null, true)) {
+            val values = mutableMapOf<String, Any>()
+            if (previous != null) values[master] = previous
+            val store = preferences(values)
+            CommentFilterPreferences.initializeLevelFilter(store.prefs)
+            values[master] = previous != true
+            CommentFilterPreferences.initializeLevelFilter(store.prefs)
+            assertEquals(previous == true, values[level])
+            assertEquals(1, store.writes)
+        }
+    }
+
+    @Test
     fun tabCustomizationMigrationRunsOnceAndNeverDerivesTheMasterFromNewGlassChildren() {
         for (key in listOf(
             TabPreferences.KEY_CUSTOM_HOME_TOP_TABS,
