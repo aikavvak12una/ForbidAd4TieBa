@@ -28,6 +28,7 @@ import com.forbidad4tieba.hook.ui.UiText.NativeOfflineTrial as Text
 import com.forbidad4tieba.hook.ui.dialogThemeFor
 import com.forbidad4tieba.hook.ui.showSettingsDialog
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.MaxHeightScrollView
 import com.forbidad4tieba.hook.ui.applySettingsMessageStyle
@@ -60,6 +61,7 @@ internal object NativeOfflineTrialActions {
         fun dp(value: Int) = (value * density).toInt()
         val summary = TextView(activity).apply {
             applySettingsRowTitleStyle(tokens, density)
+            applyTabularNumerals()
             text = Text.LOADING
             setPadding(dp(24), dp(8), dp(24), dp(6))
         }
@@ -131,8 +133,8 @@ internal object NativeOfflineTrialActions {
                             ellipsize = TextUtils.TruncateAt.END
                         })
                         addView(TextView(activity).apply { applySettingsRowDescriptionStyle(tokens, density); maxLines = 1; ellipsize = TextUtils.TruncateAt.END })
-                        addView(TextView(activity).apply { applySettingsRowDescriptionStyle(tokens, density) })
-                        addView(TextView(activity).apply { applySettingsRowDescriptionStyle(tokens, density) })
+                        addView(TextView(activity).apply { applySettingsRowDescriptionStyle(tokens, density); applyTabularNumerals() })
+                        addView(TextView(activity).apply { applySettingsRowDescriptionStyle(tokens, density); applyTabularNumerals() })
                     }
                     addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
                     addView(TextView(activity).apply {

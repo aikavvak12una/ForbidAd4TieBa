@@ -4,7 +4,6 @@ import com.forbidad4tieba.hook.config.ModelScoreSettings
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -16,6 +15,7 @@ import com.forbidad4tieba.hook.ui.ModelScoreUiItem
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_DESC_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_TITLE_SP
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.applySettingsMessageStyle
 import com.forbidad4tieba.hook.ui.applySettingsRowTitleStyle
@@ -42,7 +42,7 @@ internal object ModelScoreStatsViews {
         val tokens = UiStyle.tokens(context)
         return LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = createModelScoreExpandedStatsBackground(context, density)
+            background = UiStyle.createStatsCardBackground(tokens, density)
             setPadding(padding, padding, padding, padding)
 
             if (summary.sampleCount <= 0) {
@@ -163,6 +163,7 @@ internal object ModelScoreStatsViews {
                 (6 * density).toInt(),
             )
             if (interactive) {
+                minimumHeight = (UiStyle.MIN_TOUCH_TARGET_DP * density).toInt()
                 background = UiStyle.createMetricCellBackground(tokens, density, active)
                 isClickable = true
                 isFocusable = true
@@ -180,6 +181,7 @@ internal object ModelScoreStatsViews {
                 setTextColor(if (active) tokens.accent else tokens.textSecondary)
                 gravity = Gravity.CENTER
                 includeFontPadding = false
+                applyTabularNumerals()
             })
             addView(TextView(context).apply {
                 text = value
@@ -188,6 +190,7 @@ internal object ModelScoreStatsViews {
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 includeFontPadding = false
+                applyTabularNumerals()
                 setPadding(0, (4 * context.resources.displayMetrics.density).toInt(), 0, 0)
             })
         }
@@ -227,6 +230,9 @@ internal object ModelScoreStatsViews {
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     isClickable = true
                     isFocusable = true
+                    minimumHeight = (UiStyle.MIN_TOUCH_TARGET_DP * density).toInt()
+                    UiStyle.applyBorderlessRipple(this)
+                    applyTabularNumerals()
                     setPadding(0, settingsRowVerticalPadding(density), 0, settingsRowVerticalPadding(density))
                     setOnClickListener {
                         val value = summary.percentileValue(percentile)
@@ -248,14 +254,5 @@ internal object ModelScoreStatsViews {
             .setPositiveButton(UiText.Settings.DONE, null)
             .create()
         dialog.showSettingsDialog(density)
-    }
-
-    private fun createModelScoreExpandedStatsBackground(context: Context, density: Float): GradientDrawable {
-        val tokens = UiStyle.tokens(context)
-        return GradientDrawable().apply {
-            setColor(tokens.surfaceAlt)
-            cornerRadius = 10f * density
-            setStroke((1 * density).toInt().coerceAtLeast(1), tokens.divider)
-        }
     }
 }

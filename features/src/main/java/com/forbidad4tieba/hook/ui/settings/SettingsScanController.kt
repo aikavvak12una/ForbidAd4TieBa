@@ -258,6 +258,8 @@ internal object SettingsScanController {
         }
         buttonRow.addView(copyLogBtn)
         buttonRow.addView(restartBtn)
+        UiStyle.expandTouchTarget(copyLogBtn)
+        UiStyle.expandTouchTarget(restartBtn)
         root.addView(buttonRow)
 
         val dialog = AlertDialog.Builder(activity, dialogThemeFor(activity))
@@ -516,6 +518,8 @@ internal object SettingsScanController {
                     gravity = Gravity.START or Gravity.CENTER_VERTICAL
                     isClickable = true
                     isFocusable = true
+                    minimumHeight = (UiStyle.MIN_TOUCH_TARGET_DP * density).toInt()
+                    UiStyle.applyBorderlessRipple(this)
                     setPadding(0, settingsRowVerticalPadding(density), 0, settingsRowVerticalPadding(density))
                     setOnClickListener {
                         UiStyle.animateActionPress(this)

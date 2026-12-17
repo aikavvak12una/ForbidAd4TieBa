@@ -15,6 +15,7 @@ import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.ui.SettingsSwitchSupportResolver
 import com.forbidad4tieba.hook.ui.SwitchItem
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.applySettingsRowDescriptionStyle
 import com.forbidad4tieba.hook.ui.applySettingsRowTitleStyle
@@ -45,6 +46,7 @@ internal object CommentLevelFilterForm {
             }
             val levelLabel = TextView(context).apply {
                 applySettingsRowTitleStyle(tokens, density)
+                applyTabularNumerals()
             }
             levelOptions.addView(levelLabel)
             levelOptions.addView(TextView(context).apply {
@@ -63,7 +65,7 @@ internal object CommentLevelFilterForm {
                 )
                 progressTintList = activeTint
                 thumbTintList = activeTint
-                progressBackgroundTintList = ColorStateList.valueOf(tokens.divider)
+                progressBackgroundTintList = ColorStateList.valueOf(tokens.progressTrack)
                 contentDescription = UiText.Settings.COMMENT_MINIMUM_LEVEL_LABEL
             }
             levelLabel.text = UiText.Settings.commentMinimumLevel(slider.progress)

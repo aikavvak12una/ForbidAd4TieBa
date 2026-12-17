@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import com.forbidad4tieba.hook.feature.ad.CustomPostModelScoreStats
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import java.util.Locale
 import kotlin.math.max
 
@@ -47,12 +48,14 @@ internal class ModelScoreDistributionView(
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = tokens.textSecondary
         textSize = 10.5f * context.resources.displayMetrics.density * context.resources.configuration.fontScale
+        applyTabularNumerals()
     }
     private val selectedLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = tokens.accent
         textSize = 11f * context.resources.displayMetrics.density * context.resources.configuration.fontScale
         typeface = Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.CENTER
+        applyTabularNumerals()
     }
     private val cardRect = RectF()
     private val plotRect = RectF()

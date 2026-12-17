@@ -15,6 +15,7 @@ import com.forbidad4tieba.hook.config.BottomTabLiquidGlassConfig
 import com.forbidad4tieba.hook.config.BottomTabLiquidGlassPreferences
 import com.forbidad4tieba.hook.config.BooleanPreference
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.settings.SettingsSliderChangeListener
 
 /** Saves switches immediately and slider values after the user releases them. */
@@ -184,6 +185,7 @@ internal object BottomTabLiquidGlassDialog {
             setTextColor(tokens.accent)
             typeface = Typeface.DEFAULT_BOLD
             includeFontPadding = false
+            applyTabularNumerals()
         }
         header.addView(valueText)
         row.addView(header)
@@ -197,7 +199,7 @@ internal object BottomTabLiquidGlassDialog {
             splitTrack = false
             progressTintList = ColorStateList.valueOf(tokens.accent)
             thumbTintList = ColorStateList.valueOf(tokens.accent)
-            progressBackgroundTintList = ColorStateList.valueOf(tokens.divider)
+            progressBackgroundTintList = ColorStateList.valueOf(tokens.progressTrack)
             contentDescription = label
         }
         fun update(progress: Int) { valueText.text = format(progress + min) }

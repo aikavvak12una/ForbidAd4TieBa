@@ -19,6 +19,7 @@ import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.ui.SwitchItem
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.applySettingsRowDescriptionStyle
 import com.forbidad4tieba.hook.ui.applySettingsRowTitleStyle
@@ -89,6 +90,7 @@ internal object LzlStyleForm {
 
             val fontScaleLabel = TextView(context).apply {
                 applySettingsRowTitleStyle(tokens, density, enabled = fontScaleSupported)
+                applyTabularNumerals()
                 text = UiText.Settings.lzlFontScaleTitle(currentPercent)
                 setPadding(0, settingsRowVerticalPadding(density), 0, 0)
             }
@@ -106,7 +108,7 @@ internal object LzlStyleForm {
                 val tint = if (fontScaleSupported) tokens.accent else tokens.textMuted
                 progressTintList = ColorStateList.valueOf(tint)
                 thumbTintList = ColorStateList.valueOf(tint)
-                progressBackgroundTintList = ColorStateList.valueOf(tokens.divider)
+                progressBackgroundTintList = ColorStateList.valueOf(tokens.progressTrack)
                 contentDescription = UiText.Settings.LZL_FONT_SCALE_LABEL
                 setOnSeekBarChangeListener(SettingsSliderChangeListener(
                     onValueChanged = { step ->

@@ -18,6 +18,7 @@ import com.forbidad4tieba.hook.ui.CustomPostModelScoreUiCatalog
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_DESC_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_VALUE_TEXT_SP
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.applySettingsRowDescriptionStyle
 import com.forbidad4tieba.hook.ui.applySettingsRowTitleStyle
@@ -139,7 +140,9 @@ internal object ModelScoreForm {
                 gravity = Gravity.CENTER
                 setTextColor(tokens.danger)
                 typeface = Typeface.DEFAULT_BOLD
+                UiStyle.applyBorderlessRipple(this)
                 setOnClickListener {
+                    UiStyle.animateActionPress(this)
                     CustomPostModelScoreStats.clear()
                     statsRefreshers.forEach { refresh -> refresh() }
                     Toast.makeText(
@@ -155,6 +158,7 @@ internal object ModelScoreForm {
                     rightMargin = (6 * density).toInt()
                 }
             )
+            UiStyle.expandTouchTarget(clearStatsButton)
             val statsLimitInput = android.widget.EditText(context).apply {
                 setSingleLine(true)
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -167,6 +171,7 @@ internal object ModelScoreForm {
                 setTextColor(tokens.textPrimary)
                 setHintTextColor(tokens.textMuted)
                 includeFontPadding = false
+                applyTabularNumerals()
                 background = createSettingsInputBackground(context, density)
                 setPadding(
                     (4 * density).toInt(),
@@ -326,6 +331,7 @@ internal object ModelScoreForm {
                     gravity = Gravity.CENTER
                     setTextColor(tokens.accent)
                     typeface = Typeface.DEFAULT_BOLD
+                    UiStyle.applyBorderlessRipple(this)
                     setOnClickListener {
                         expanded = !expanded
                         UiStyle.animateExpandArrow(this, expanded)
@@ -345,6 +351,7 @@ internal object ModelScoreForm {
                         rightMargin = (6 * density).toInt()
                     }
                 )
+                UiStyle.expandTouchTarget(expandButton)
 
                 input = android.widget.EditText(context).apply {
                     setSingleLine(true)
@@ -358,6 +365,7 @@ internal object ModelScoreForm {
                     setTextColor(tokens.textPrimary)
                     setHintTextColor(tokens.textMuted)
                     includeFontPadding = false
+                    applyTabularNumerals()
                     background = createSettingsInputBackground(context, density)
                     setPadding(
                         (4 * density).toInt(),

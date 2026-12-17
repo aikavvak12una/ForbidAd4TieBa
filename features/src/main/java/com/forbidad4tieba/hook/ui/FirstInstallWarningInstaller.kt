@@ -11,6 +11,7 @@ import com.forbidad4tieba.hook.config.FirstInstallWarningState
 import com.forbidad4tieba.hook.core.Constants
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 
 /**
  * Presents the one-time first-install disclaimer dialog on MainTabActivity via
@@ -118,6 +119,7 @@ internal object FirstInstallWarningInstaller {
             dialog.setOnShowListener {
                 val confirmButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
                 confirmButton.setTextColor(tokens.danger)
+                confirmButton.applyTabularNumerals()
                 var secondsLeft = CONFIRM_DELAY_SECONDS
                 confirmButton.updateButtonEnabledState(false)
 

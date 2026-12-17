@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import com.forbidad4tieba.hook.ui.UiStyle
 
 object ClearableInputRow {
     fun create(
@@ -20,6 +21,7 @@ object ClearableInputRow {
         onClear: () -> Unit,
     ): View {
         val density = activity.resources.displayMetrics.density
+        val tokens = UiStyle.tokens(activity)
         val clearTouchSize = (28 * density).toInt().coerceAtLeast(24)
 
         val clearButton = TextView(activity).apply {
@@ -28,7 +30,8 @@ object ClearableInputRow {
             gravity = Gravity.CENTER
             minWidth = clearTouchSize
             minHeight = clearTouchSize
-            setTextColor(0xFF8FA1BA.toInt())
+            setTextColor(tokens.textMuted)
+            UiStyle.applyBorderlessRipple(this)
             setPadding((4 * density).toInt(), verticalPadding, (2 * density).toInt(), verticalPadding)
             visibility = if (initialText.isBlank()) View.INVISIBLE else View.VISIBLE
             setOnClickListener {
@@ -70,6 +73,7 @@ object ClearableInputRow {
                     Gravity.END or Gravity.CENTER_VERTICAL
                 )
             )
+            UiStyle.expandTouchTarget(clearButton)
         }
     }
 }

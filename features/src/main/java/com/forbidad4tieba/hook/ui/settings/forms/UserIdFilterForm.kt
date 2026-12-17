@@ -25,6 +25,7 @@ import com.forbidad4tieba.hook.ui.SETTINGS_ROW_TITLE_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_SECTION_TITLE_SP
 import com.forbidad4tieba.hook.ui.SwitchItem
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.createDialogScrollContainer
 import com.forbidad4tieba.hook.ui.createDivider
@@ -108,6 +109,7 @@ internal object UserIdFilterForm {
             }
             val listTitle = label("", SETTINGS_SECTION_TITLE_SP, tokens.textPrimary).apply {
                 typeface = Typeface.DEFAULT_BOLD
+                applyTabularNumerals()
                 setPadding(0, dp(20), 0, dp(10))
             }
             val userList = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -183,7 +185,10 @@ internal object UserIdFilterForm {
                             ellipsize = TextUtils.TruncateAt.END
                         })
                         addView(label(UiText.Settings.customPostUserId(user.profileId),
-                            SETTINGS_ROW_DESC_SP, tokens.textSecondary).apply { setPadding(0, dp(6), 0, 0) })
+                            SETTINGS_ROW_DESC_SP, tokens.textSecondary).apply {
+                            applyTabularNumerals()
+                            setPadding(0, dp(6), 0, 0)
+                        })
                     }
                     val remove = Button(context).apply {
                         UiStyle.paintScanActionButton(this, density, tokens.danger)

@@ -5,15 +5,21 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
+import android.view.MotionEvent
+import android.view.TouchDelegate
 import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.Button
+import android.widget.TextView
+import java.util.WeakHashMap
 
 /**
  * Central style entry for settings UI colors, dialog backgrounds, progress bars, and lightweight
@@ -26,6 +32,9 @@ import android.widget.Button
 internal object UiStyle {
     private const val CARD_CORNER_DP = 28f
     private const val CARD_INSET_DP = 14f
+    internal const val MIN_TOUCH_TARGET_DP = 48f
+
+    private val compositeTouchDelegates = WeakHashMap<ViewGroup, CompositeTouchDelegate>()
 
     internal class Tokens(
         val dialogInsetPx: Int,
@@ -147,7 +156,59 @@ internal object UiStyle {
         button.minHeight = 0
         button.minimumWidth = 0
         button.minimumHeight = 0
-        button.setBackgroundColor(0x00000000)
+        applyBorderlessRipple(button)
+    }
+
+    internal fun applyBorderlessRipple(view: View) {
+        val outValue = TypedValue()
+        val resolved = view.context.theme.resolveAttribute(
+            android.R.attr.selectableItemBackgroundBorderless,
+            outValue,
+            true,
+        )
+        if (resolved && outValue.resourceId != 0) {
+            view.setBackgroundResource(outValue.resourceId)
+        } else {
+            view.setBackgroundColor(0x00000000)
+        }
+    }
+
+    internal fun TextView.applyTabularNumerals() {
+        fontFeatureSettings = "tnum"
+    }
+
+    internal fun Paint.applyTabularNumerals() {
+        fontFeatureSettings = "tnum"
+    }
+
+    internal fun expandTouchTarget(target: View, minTargetDp: Float = MIN_TOUCH_TARGET_DP) {
+        val parent = target.parent as? ViewGroup ?: run {
+            target.post {
+                val attachedParent = target.parent as? ViewGroup ?: return@post
+                registerExpandedTouchTarget(attachedParent, target, minTargetDp)
+            }
+            return
+        }
+        registerExpandedTouchTarget(parent, target, minTargetDp)
+    }
+
+    private fun registerExpandedTouchTarget(
+        parent: ViewGroup,
+        target: View,
+        minTargetDp: Float,
+    ) {
+        val delegate = compositeTouchDelegates.getOrPut(parent) {
+            CompositeTouchDelegate(parent).also { parent.touchDelegate = it }
+        }
+        val minTargetPx = (minTargetDp * target.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        val updateBounds = Runnable { delegate.updateTarget(target, minTargetPx) }
+        target.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateBounds.run()
+        }
+        parent.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            updateBounds.run()
+        }
+        target.post(updateBounds)
     }
 
     internal fun setButtonEnabledState(button: Button, enabled: Boolean) {
@@ -446,5 +507,97 @@ internal object UiStyle {
 
         @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
         override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
+    }
+
+    private class CompositeTouchDelegate(
+        private val parent: ViewGroup,
+    ) : TouchDelegate(Rect(), parent) {
+        private class Entry(
+            val target: View,
+            val expandedBounds: Rect,
+            val delegate: TouchDelegate,
+        )
+
+        private val entries = LinkedHashMap<View, Entry>()
+        private val scratchRect = Rect()
+        private var activeEntry: Entry? = null
+
+        fun updateTarget(target: View, minTargetPx: Int) {
+            if (target.width <= 0 || target.height <= 0 || parent.width <= 0 || parent.height <= 0) {
+                return
+            }
+            val bounds = Rect(0, 0, target.width, target.height)
+            try {
+                parent.offsetDescendantRectToMyCoords(target, bounds)
+            } catch (_: IllegalArgumentException) {
+                entries.remove(target)
+                return
+            }
+            val extraWidth = (minTargetPx - bounds.width()).coerceAtLeast(0)
+            val extraHeight = (minTargetPx - bounds.height()).coerceAtLeast(0)
+            bounds.inset(-(extraWidth + 1) / 2, -(extraHeight + 1) / 2)
+            bounds.left = bounds.left.coerceAtLeast(0)
+            bounds.top = bounds.top.coerceAtLeast(0)
+            bounds.right = bounds.right.coerceAtMost(parent.width)
+            bounds.bottom = bounds.bottom.coerceAtMost(parent.height)
+            entries[target] = Entry(target, bounds, TouchDelegate(bounds, target))
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val touchX = event.x.toInt()
+            val touchY = event.y.toInt()
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    activeEntry = null
+                    if (hitsClickableSiblingDirectly(touchX, touchY)) {
+                        return false
+                    }
+                    val winner = selectNearestEntry(touchX, touchY) ?: return false
+                    activeEntry = winner
+                    return winner.delegate.onTouchEvent(event)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    return activeEntry?.delegate?.onTouchEvent(event) ?: false
+                }
+                MotionEvent.ACTION_UP,
+                MotionEvent.ACTION_CANCEL -> {
+                    val current = activeEntry
+                    activeEntry = null
+                    return current?.delegate?.onTouchEvent(event) ?: false
+                }
+                else -> return false
+            }
+        }
+
+        private fun hitsClickableSiblingDirectly(touchX: Int, touchY: Int): Boolean {
+            for (childIndex in 0 until parent.childCount) {
+                val child = parent.getChildAt(childIndex)
+                if (!child.isShown || !child.isEnabled) continue
+                if (!child.isClickable && !child.isLongClickable && !child.isFocusable) continue
+                child.getHitRect(scratchRect)
+                if (scratchRect.contains(touchX, touchY)) {
+                    return true
+                }
+            }
+            return false
+        }
+
+        private fun selectNearestEntry(touchX: Int, touchY: Int): Entry? {
+            var bestEntry: Entry? = null
+            var bestDistanceSq = Long.MAX_VALUE
+            for (entry in entries.values) {
+                val target = entry.target
+                if (!target.isShown || !target.isEnabled) continue
+                if (!entry.expandedBounds.contains(touchX, touchY)) continue
+                val deltaX = (touchX - entry.expandedBounds.centerX()).toLong()
+                val deltaY = (touchY - entry.expandedBounds.centerY()).toLong()
+                val distanceSq = deltaX * deltaX + deltaY * deltaY
+                if (distanceSq < bestDistanceSq) {
+                    bestDistanceSq = distanceSq
+                    bestEntry = entry
+                }
+            }
+            return bestEntry
+        }
     }
 }

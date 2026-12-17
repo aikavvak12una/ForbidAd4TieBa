@@ -56,7 +56,7 @@ internal const val SETTINGS_DESC_TOP_PADDING_DP = 3f
 internal const val SETTINGS_DESC_RIGHT_PADDING_DP = 14f
 
 private const val SETTINGS_BRAND_TAG_VIEW_TAG = "settings_brand_tag"
-private const val SETTINGS_SCROLL_FADE_DP = 20f
+private const val SETTINGS_SCROLL_FADE_DP = 48f
 
 internal fun settingsDialogPadding(density: Float): Int {
     return (SETTINGS_DIALOG_PADDING_DP * density).toInt()
@@ -600,6 +600,7 @@ internal fun createSwitchRow(
     val row = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = (UiStyle.MIN_TOUCH_TARGET_DP * density).toInt()
         setPadding(
             0,
             (padding * SETTINGS_ROW_VERTICAL_PADDING_RATIO).toInt(),
@@ -614,27 +615,14 @@ internal fun createSwitchRow(
 
     val tvLabel = TextView(context).apply {
         text = label
-        textSize = SETTINGS_ROW_TITLE_SP
-        setTextColor(if (enabled) tokens.textPrimary else tokens.textMuted)
-        typeface = Typeface.DEFAULT_BOLD
-        includeFontPadding = false
-        setLineSpacing(1.5f * density, 1f)
+        applySettingsRowTitleStyle(tokens, density, enabled = enabled)
     }
     textContainer.addView(tvLabel)
 
     if (description != null) {
         val tvDesc = TextView(context).apply {
             text = description
-            textSize = SETTINGS_ROW_DESC_SP
-            setTextColor(if (enabled) tokens.textSecondary else tokens.textMuted)
-            setPadding(
-                0,
-                (SETTINGS_DESC_TOP_PADDING_DP * density).toInt(),
-                (SETTINGS_DESC_RIGHT_PADDING_DP * density).toInt(),
-                0,
-            )
-            includeFontPadding = false
-            setLineSpacing(1f * density, 1f)
+            applySettingsRowDescriptionStyle(tokens, density, enabled = enabled)
         }
         textContainer.addView(tvDesc)
     }
@@ -659,16 +647,27 @@ internal fun createSwitchRow(
     row.addView(textContainer, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f))
 
     if (actionIcon != null && onActionClick != null) {
+        val actionWidthPx = (36 * density).toInt()
+        val actionHeightPx = (40 * density).toInt()
         val actionBtn = TextView(context).apply {
             text = actionIcon
-            textSize = 18f
+            textSize = 17f
             setTextColor(if (enabled) tokens.accent else tokens.textMuted)
             gravity = Gravity.CENTER
             contentDescription = actionContentDescription
             isEnabled = enabled
             isClickable = enabled
             isFocusable = enabled
-            setPadding((12 * density).toInt(), (6 * density).toInt(), (12 * density).toInt(), (6 * density).toInt())
+            minWidth = actionWidthPx
+            minHeight = actionHeightPx
+            minimumWidth = actionWidthPx
+            minimumHeight = actionHeightPx
+            layoutParams = LinearLayout.LayoutParams(actionWidthPx, actionHeightPx).apply {
+                marginEnd = (6 * density).toInt()
+            }
+            if (enabled) {
+                UiStyle.applyBorderlessRipple(this)
+            }
             setOnClickListener {
                 if (enabled) {
                     UiStyle.animateActionPress(this)
@@ -677,6 +676,9 @@ internal fun createSwitchRow(
             }
         }
         row.addView(actionBtn)
+        if (enabled) {
+            UiStyle.expandTouchTarget(actionBtn)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -744,18 +746,20 @@ internal fun createAboutItem(
     val tokens = UiStyle.tokens(context)
     return LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        if (onClick != null || url != null) {
+            minimumHeight = (UiStyle.MIN_TOUCH_TARGET_DP * density).toInt()
+        }
         setPadding(0, (padding * 0.4f).toInt(), 0, (padding * 0.4f).toInt())
         if (onClick != null) {
             isClickable = true
+            UiStyle.applyBorderlessRipple(this)
             setOnClickListener { onClick() }
         }
 
         addView(TextView(context).apply {
             text = title
-            textSize = 14.5f
-            setTextColor(tokens.textPrimary)
-            typeface = Typeface.DEFAULT_BOLD
-            includeFontPadding = false
+            applySettingsRowTitleStyle(tokens, density)
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
         })
 

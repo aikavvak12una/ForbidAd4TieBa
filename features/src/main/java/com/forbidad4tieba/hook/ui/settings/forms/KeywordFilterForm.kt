@@ -31,6 +31,7 @@ import com.forbidad4tieba.hook.ui.SETTINGS_ROW_DESC_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_TITLE_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_SECTION_TITLE_SP
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText.Settings as Text
 import com.forbidad4tieba.hook.ui.dialogThemeFor
 import com.forbidad4tieba.hook.ui.setSettingsTitle
@@ -131,6 +132,7 @@ internal object KeywordFilterForm {
             }
             val summary = label(SETTINGS_SECTION_TITLE_SP, tokens.textPrimary).apply {
                 typeface = Typeface.DEFAULT_BOLD
+                applyTabularNumerals()
                 setPadding(0, dp(12), 0, dp(4))
                 accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             }
@@ -240,7 +242,9 @@ internal object KeywordFilterForm {
             kind.gravity = Gravity.CENTER
             kind.setPadding(dp(7), dp(4), dp(7), dp(4))
             kind.minWidth = kind.paint.measureText(Text.KEYWORD_LITERAL).toInt() + kind.paddingLeft + kind.paddingRight
-            kind.background = GradientDrawable().apply { cornerRadius = dp(RULE_CORNER_DP).toFloat() }
+            kind.background = GradientDrawable().apply {
+                cornerRadius = dp(RULE_CORNER_DP).toFloat()
+            }
             value.textSize = SETTINGS_ROW_TITLE_SP
             value.setTextColor(tokens.textPrimary)
             value.setPadding(dp(10), dp(10), 0, dp(10))

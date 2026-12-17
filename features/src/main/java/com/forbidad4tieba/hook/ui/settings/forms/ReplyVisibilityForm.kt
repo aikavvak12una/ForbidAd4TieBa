@@ -13,6 +13,7 @@ import android.widget.TextView
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.ui.SETTINGS_VALUE_TEXT_SP
 import com.forbidad4tieba.hook.ui.UiStyle
+import com.forbidad4tieba.hook.ui.UiStyle.applyTabularNumerals
 import com.forbidad4tieba.hook.ui.UiText
 import com.forbidad4tieba.hook.ui.applySettingsRowDescriptionStyle
 import com.forbidad4tieba.hook.ui.applySettingsRowTitleStyle
@@ -77,6 +78,7 @@ internal object ReplyVisibilityForm {
                     setTextColor(tokens.textPrimary)
                     setHintTextColor(tokens.textMuted)
                     includeFontPadding = false
+                    applyTabularNumerals()
                     background = createSettingsInputBackground(context, density)
                     setPadding((4 * density).toInt(), 0, (4 * density).toInt(), 0)
                     prepareSettingsInputForKeyboard(this)
