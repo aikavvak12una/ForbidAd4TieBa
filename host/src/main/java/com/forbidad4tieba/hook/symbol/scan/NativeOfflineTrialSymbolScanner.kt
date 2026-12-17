@@ -28,7 +28,8 @@ internal object NativeOfflineTrialSymbolScanner {
         }
         val publish = one("Publish", bridge.findMethod(FindMethod.create().searchPackages("com.baidu.tieba")
             .matcher(MethodMatcher.create().addEqString("PbRequestModelManager notifyNewResult mState:"))).filter {
-                instance(it, "void") && it.paramTypeNames.isEmpty()
+                !it.isConstructor && !Modifier.isStatic(it.modifiers) && !Modifier.isAbstract(it.modifiers) &&
+                    it.returnTypeName in setOf("void", "long") && it.paramTypeNames.isEmpty()
             })
         val owner = publish.declaredClassName
         val methods = requireNotNull(bridge.getClassData(owner)).methods.toList()

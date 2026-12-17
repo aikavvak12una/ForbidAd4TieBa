@@ -7,6 +7,7 @@ internal data class SwitchItem(
     val preference: BooleanPreference,
     val actionIcon: String? = null,
     val actionContentDescription: String? = null,
+    val actionEnabledWhenUnsupported: Boolean = false,
     val descriptionOverride: String? = null,
     val childPrefKeys: List<String> = emptyList(),
     val onActionClick: (() -> Unit)? = null,

@@ -592,6 +592,7 @@ internal fun createSwitchRow(
     defaultValue: Boolean = false,
     actionIcon: String? = null,
     actionContentDescription: String? = null,
+    actionEnabled: Boolean = enabled,
     onActionClick: (() -> Unit)? = null,
     statusWarning: String? = null,
 ): View {
@@ -652,12 +653,12 @@ internal fun createSwitchRow(
         val actionBtn = TextView(context).apply {
             text = actionIcon
             textSize = 17f
-            setTextColor(if (enabled) tokens.accent else tokens.textMuted)
+            setTextColor(if (actionEnabled) tokens.accent else tokens.textMuted)
             gravity = Gravity.CENTER
             contentDescription = actionContentDescription
-            isEnabled = enabled
-            isClickable = enabled
-            isFocusable = enabled
+            isEnabled = actionEnabled
+            isClickable = actionEnabled
+            isFocusable = actionEnabled
             minWidth = actionWidthPx
             minHeight = actionHeightPx
             minimumWidth = actionWidthPx
@@ -665,18 +666,18 @@ internal fun createSwitchRow(
             layoutParams = LinearLayout.LayoutParams(actionWidthPx, actionHeightPx).apply {
                 marginEnd = (6 * density).toInt()
             }
-            if (enabled) {
+            if (actionEnabled) {
                 UiStyle.applyBorderlessRipple(this)
             }
             setOnClickListener {
-                if (enabled) {
+                if (actionEnabled) {
                     UiStyle.animateActionPress(this)
                     onActionClick()
                 }
             }
         }
         row.addView(actionBtn)
-        if (enabled) {
+        if (actionEnabled) {
             UiStyle.expandTouchTarget(actionBtn)
         }
     }

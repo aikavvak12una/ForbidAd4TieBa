@@ -203,6 +203,7 @@ internal object SettingsMenuGroupBuilder {
                         toggle.preference,
                         actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
                         actionContentDescription = UiText.NativeOfflineTrial.TITLE,
+                        actionEnabledWhenUnsupported = true,
                         onActionClick = actions.onNativeOfflineTrial,
                     )
                 } else {

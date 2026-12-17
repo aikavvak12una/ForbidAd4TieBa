@@ -371,7 +371,8 @@ internal object NativeOfflineTrialCodec {
         })
         require(request.returnType == Boolean::class.javaPrimitiveType && request.parameterCount == 2 &&
             request.parameterTypes[0] == Intent::class.java && request.parameterTypes[1].isInterface)
-        require(listOf(dispatch, publish).all { it.returnType == Void.TYPE && it.parameterCount == 0 })
+        require(dispatch.returnType == Void.TYPE && dispatch.parameterCount == 0)
+        require(publish.returnType in setOf(Void.TYPE, Long::class.javaPrimitiveType) && publish.parameterCount == 0)
         require(listOf(request, dispatch, publish, register).distinct().size == 4)
         require(Modifier.isStatic(prime.modifiers) && prime.parameterTypes.contentEquals(arrayOf(Intent::class.java)) &&
             prime.returnType in setOf(Void.TYPE, Boolean::class.javaPrimitiveType))

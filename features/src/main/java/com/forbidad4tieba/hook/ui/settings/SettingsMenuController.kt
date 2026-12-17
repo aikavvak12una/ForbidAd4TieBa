@@ -186,6 +186,7 @@ internal object SettingsMenuController {
                         defaultValue = if (support.supported) item.defaultValue else false,
                         actionIcon = item.actionIcon,
                         actionContentDescription = item.actionContentDescription,
+                        actionEnabled = support.supported || item.actionEnabledWhenUnsupported,
                         onActionClick = item.onActionClick,
                         statusWarning = statusWarning,
                     )

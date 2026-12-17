@@ -7,6 +7,7 @@ import java.lang.reflect.Method
 import java.lang.reflect.Modifier
 import org.json.JSONArray
 import org.json.JSONObject
+import org.luckypray.dexkit.result.MethodData
 
 internal object NativeOfflineTrialPhotoBindingSymbolScanner {
     private const val VIEW = "com.baidu.tbadk.widget.richText.TbRichTextView"
@@ -30,7 +31,19 @@ internal object NativeOfflineTrialPhotoBindingSymbolScanner {
         val viewUrl = getters.singleOrNull { it.methodName == URL_GETTER && it.returnTypeName == "java.lang.String" }
             ?: return@query null
         val imageInfo = getters.singleOrNull { it.declaredClassName == DATA && it.returnTypeName == INFO } ?: return@query null
-        val sourceUrls = getters.filter { it.declaredClassName == INFO && it.returnTypeName == "java.lang.String" }
+        fun urlHelperCalls(methods: List<MethodData>): List<MethodData> = methods.flatMap { it.invokes }.filter {
+            !it.isConstructor && Modifier.isStatic(it.modifiers) &&
+                it.returnTypeName == "java.lang.String" &&
+                INFO in it.paramTypeNames &&
+                it.declaredClassName.startsWith("com.baidu.")
+        }.distinctBy { it.descriptor }
+        val firstHelpers = urlHelperCalls(binders)
+        val secondHelpers = urlHelperCalls(firstHelpers)
+        val urlCallers = (binders + firstHelpers + secondHelpers).distinctBy { it.descriptor }
+        val sourceUrls = urlCallers.flatMap { it.invokes }.filter {
+            it.paramTypeNames.isEmpty() && !Modifier.isStatic(it.modifiers) &&
+                it.declaredClassName == INFO && it.returnTypeName == "java.lang.String"
+        }.distinctBy { it.descriptor }
         if (sourceUrls.isEmpty() || sourceUrls.size > 8) return@query null
         val methods = binders.map { JSONObject().put("name", it.methodName).put("arity", it.paramTypeNames.size) }
         JSONObject().put("bind", JSONArray(methods)).put("view", viewUrl.declaredClassName).put("info", imageInfo.methodName)

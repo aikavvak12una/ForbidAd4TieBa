@@ -3,6 +3,7 @@ package com.forbidad4tieba.hook.ui
 import com.forbidad4tieba.hook.config.AdPreferences
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.PerformancePreferences
+import com.forbidad4tieba.hook.config.SimpleToggle
 import com.forbidad4tieba.hook.config.TabPreferences
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
@@ -116,6 +117,39 @@ class SettingsControlPolicyTest {
         assertTrue(support.supported)
         assertTrue(support.partial)
         assertFalse(support.unknown)
+    }
+
+    @Test
+    fun offlineArchiveActionStaysEnabledWhenCaptureIsUnsupported() {
+        val actions = SettingsMenuGroupActions(
+            onAdBlock = {},
+            onCustomPostFilter = {},
+            onCommentLevelFilter = {},
+            onCustomPostModelScore = {},
+            onCustomPostFilterKeyword = {},
+            onCustomPostFilterContentKeyword = {},
+            onPbLikeAutoReply = {},
+            onCustomPostFilterUserId = {},
+            onCommentFilterKeyword = {},
+            onFreeCopy = {},
+            onPerformanceOptimization = {},
+            onAutoSignIn = {},
+            onReplyVisibilityProbe = {},
+            onTabCustomization = {},
+            onHomeTopTab = {},
+            onBottomTab = {},
+            onBottomTabLiquidGlass = {},
+            onNativeOfflineTrial = {},
+            onLzlStyle = {},
+        )
+        val rootItems = SettingsMenuGroupBuilder.build(restrictedFeaturesUnlocked = true, actions = actions)
+            .flatMap { it.items }
+        val archiveItem = rootItems.single { it.prefKey == SimpleToggle.ARCHIVE_THREAD_ON_FAVORITE.prefKey }
+        assertTrue(archiveItem.actionEnabledWhenUnsupported)
+        assertEquals(
+            listOf(SimpleToggle.ARCHIVE_THREAD_ON_FAVORITE.prefKey),
+            rootItems.filter { it.actionEnabledWhenUnsupported }.map { it.prefKey },
+        )
     }
 
     private fun withScanAvailability(
