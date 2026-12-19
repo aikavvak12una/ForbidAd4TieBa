@@ -5,12 +5,13 @@ import android.content.Context
 import android.net.Uri
 import android.os.Handler
 import android.widget.Toast
+import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.config.NativeOfflineReaderPreferences
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets
 import com.forbidad4tieba.hook.symbol.model.TiebaProfileNavigation
 import com.forbidad4tieba.hook.ui.ModuleForegroundActivityTracker
 import com.forbidad4tieba.hook.ui.UiText.NativeOfflineTrial as Text
-import java.io.File
 import java.lang.ref.WeakReference
 import java.util.concurrent.ScheduledExecutorService
 
@@ -198,10 +199,12 @@ internal class NativeOfflineArchiveActions(
                 val document = NativeOfflineThreadExporter.portableReader(
                     item.accountId, saved, NativeOfflineArchiveEmoticons.forHost(context), NativeOfflineForumLevelIcons(context)::resolve,
                 )
-                val preferences = File(context.noBackupFilesDir, NativeOfflineReaderPreferences.ROOT)
-                document to NativeOfflineReaderPreferences.read(preferences, item.accountId) { failure ->
+                val font = runCatching {
+                    NativeOfflineReaderPreferences.readFontScalePercent(ConfigManager.getPrefs(context))
+                }.onFailure { failure ->
                     XposedCompat.logW("[$TAG] reading preferences unavailable: ${failure.javaClass.simpleName}")
-                }
+                }.getOrDefault(NativeOfflineReaderPreferences.DEFAULT_FONT_SCALE_PERCENT)
+                document to font
             }
             main.post {
                 val document = loaded.getOrNull()?.first
@@ -213,7 +216,11 @@ internal class NativeOfflineArchiveActions(
                 runCatching {
                     val (document, font) = loaded.getOrThrow()
                     NativeOfflinePortableReader.show(source, document, isCurrent, io, profileNavigation(), font,
-                        saveFont = { percent -> NativeOfflineReaderPreferences.write(File(context.noBackupFilesDir, NativeOfflineReaderPreferences.ROOT), item.accountId, percent) }) {
+                        saveFont = { percent ->
+                            check(NativeOfflineReaderPreferences.writeFontScalePercent(ConfigManager.getPrefs(context), percent)) {
+                                "Unable to save reader font preference"
+                            }
+                        }) {
                         toast(source, Text.PORTABLE_FAILED)
                     }
                 }.onFailure { document?.close(); report(source, Text.PORTABLE_FAILED, it) }

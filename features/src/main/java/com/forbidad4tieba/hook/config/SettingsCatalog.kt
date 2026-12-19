@@ -12,6 +12,7 @@ internal object SettingsCatalog {
         TabPreferences.preferences,
         ExtensionPreferences.preferences,
         LzlStylePreferences.preferences,
+        NativeOfflineReaderPreferences.preferences,
         FreeCopyPreferences.preferences,
         ReplyPreferences.preferences,
         AccountPreferences.preferences,

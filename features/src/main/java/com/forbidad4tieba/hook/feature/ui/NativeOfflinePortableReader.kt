@@ -43,6 +43,7 @@ import android.widget.SeekBar
 import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
+import com.forbidad4tieba.hook.config.NativeOfflineReaderPreferences
 import com.forbidad4tieba.hook.feature.ui.NativeOfflineThreadExportArchive.ReaderScreenKind
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialLink
 import com.forbidad4tieba.hook.symbol.model.TiebaProfileNavigation
