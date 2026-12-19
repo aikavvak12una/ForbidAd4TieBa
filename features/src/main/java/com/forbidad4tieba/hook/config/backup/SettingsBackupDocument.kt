@@ -24,12 +24,16 @@ internal data class SettingsBackupDocument(
         }
         .toString(2)
 
+    fun encodeBytes(): ByteArray = encode().toByteArray(Charsets.UTF_8).also { checkSize(it.size) }
+
+    class TooLargeException : IllegalArgumentException("Backup is too large")
+
     companion object {
         private const val FORMAT = "FA4TB"
-        private const val MAX_BYTES = 2 * 1024 * 1024
+        const val MAX_BYTES = 2 * 1024 * 1024
 
         fun checkSize(bytes: Int) {
-            require(bytes <= MAX_BYTES) { "Backup is too large" }
+            if (bytes > MAX_BYTES) throw TooLargeException()
         }
 
         fun read(input: InputStream): SettingsBackupDocument {

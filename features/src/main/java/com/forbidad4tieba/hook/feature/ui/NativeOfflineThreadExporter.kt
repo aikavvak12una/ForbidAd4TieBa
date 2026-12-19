@@ -19,10 +19,9 @@ internal object NativeOfflineThreadExporter {
     ) {
         val source = checkNotNull(repository.readPortableThread(accountId, threadId, hostStamp)) { "Portable archive unavailable" }
         check(source.content.coverage.canExport) { "Portable archive incomplete" }
-        val saved = source.copy(content = NativeOfflineExportPrivacy.content(source.content))
-        val archive = projectPortable(accountId, saved, emoticons)
-        val transfer = NativeOfflineArchiveTransfer.export(saved, accountId)
-        NativeOfflineThreadExportArchive.write(archive, openOutput(), accountId, transfer)
+        val archive = projectPortable(accountId, source, emoticons)
+        val transfer = NativeOfflineArchiveTransfer.export(source)
+        NativeOfflineThreadExportArchive.write(archive, openOutput(), transfer)
     }
 
     fun projectPortable(

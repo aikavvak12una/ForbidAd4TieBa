@@ -11,17 +11,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsBackupTest {
-    @Test fun sensitiveTextRulesAndDynamicTabHashesAreExcludedFromNewExports() {
-        val sensitive = listOf(ReplyPreferences.PB_LIKE_AUTO_REPLY_TEXT, PostFilterPreferences.FILTER_POST_USER_ID_LIST,
-            PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST, PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS,
-            PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES, TabPreferences.HOME_TOP_TAB_FIXED_SELECTION_JSON)
-        val stored = sensitive.associate { it.key to "personal-marker" }.toMutableMap()
-        stored[TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key] = "private-dynamic-marker"
-        val encoded = SettingsBackupDocument(BackupPreferences.collect(UserSettings(stored)), null).encode()
-        sensitive.forEach { assertFalse(encoded.contains(it.key)) }
-        assertFalse(encoded.contains("personal-marker"))
-        assertFalse(encoded.contains("private-dynamic-marker"))
-        assertFalse(encoded.contains("blockCounts"))
+    @Test fun customRulesTextsDynamicTabsAndBlockCountsSurviveExportWhileLocalConfirmationIsExcluded() {
+        val rules = listOf(
+            ReplyPreferences.PB_LIKE_AUTO_REPLY_TEXT to "+3",
+            PostFilterPreferences.FILTER_POST_USER_ID_LIST to "1001,1002",
+            PostFilterPreferences.FILTER_POST_FORUM_KEYWORD_LIST to "水吧",
+            PostFilterPreferences.FILTER_POST_FORUM_REGEX_LIST to "^广告.*",
+            PostFilterPreferences.FILTER_POST_CONTENT_KEYWORD_LIST to "推广",
+            PostFilterPreferences.FILTER_POST_CONTENT_REGEX_LIST to "vx\\d+",
+            CommentFilterPreferences.CONTENT_KEYWORD_LIST to "代刷",
+            CommentFilterPreferences.CONTENT_REGEX_LIST to "qq\\d+",
+            PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS to "manual=0.25",
+            PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES to "automatic=10",
+            TabPreferences.HOME_TOP_TAB_FIXED_SELECTION_JSON to """[{"key":"code:tab_a","label":"动态A"}]""",
+            TabPreferences.HOME_TOP_TAB_DISABLED_KEYS to "recommend,code:dynamic_hidden",
+        )
+        val stored = rules.associate { (pref, value) -> pref.key to value as Any }.toMutableMap()
+        stored[AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key] = true
+        stored[FirstInstallWarningState.KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED] = true
+        stored[TabPreferences.HOME_TOP_TAB_CATALOG_JSON.key] = """[{"key":"code:tab_a"}]"""
+        val counts = BlockCountStats.Snapshot(120L, 45L)
+        val encoded = SettingsBackupDocument(BackupPreferences.collect(UserSettings(stored)), counts).encode()
+        val decoded = SettingsBackupDocument.decode(encoded)
+        rules.forEach { (pref, expected) ->
+            assertEquals("Expected ${pref.key} to survive export", expected, decoded.settings[pref.key])
+        }
+        assertEquals(counts, decoded.blockCounts)
+        assertFalse(AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key in decoded.settings)
+        assertFalse(FirstInstallWarningState.KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED in decoded.settings)
+        assertFalse(TabPreferences.HOME_TOP_TAB_CATALOG_JSON.key in decoded.settings)
     }
     @Test fun portableChoicesExcludeLocalConfirmationAndHostMetadataWhileLegacyCountsRemainReadable() {
         val unlock = AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key
@@ -68,10 +86,10 @@ class SettingsBackupTest {
         val stored = mapOf(thresholds to "manual=0.25\nautomatic=0.9", percentiles to "automatic=10")
 
         val exported = BackupPreferences.collect(UserSettings(stored))
-        val imported = SettingsBackupDocument.decode(SettingsBackupDocument(stored, null).encode()).settings
+        val imported = SettingsBackupDocument.decode(SettingsBackupDocument(exported, null).encode()).settings
 
-        assertFalse(thresholds in exported)
-        assertFalse(percentiles in exported)
+        assertEquals("manual=0.25", exported[thresholds])
+        assertEquals("automatic=10", exported[percentiles])
         assertEquals("manual=0.25", imported[thresholds])
         assertEquals("automatic=10", imported[percentiles])
     }

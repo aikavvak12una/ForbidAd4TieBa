@@ -21,7 +21,8 @@ internal object SettingsBackup {
     enum class RestoreResult { APPLIED, FAILED, ROLLBACK_FAILED, REQUEST_PENDING }
 
     fun snapshot(context: Context): SettingsBackupDocument = SettingsBackupDocument(
-        BackupPreferences.collect(UserSettingsReader.read(ConfigManager.getPrefs(context))), null,
+        BackupPreferences.collect(UserSettingsReader.read(ConfigManager.getPrefs(context))),
+        BlockCountStats.snapshot(context),
     )
 
     fun readSelection(context: Context, uri: Uri): SettingsBackupDocument {
@@ -36,8 +37,7 @@ internal object SettingsBackup {
         check(!hasCommittedFile(reset)) { "Module reset already pending" }
         val request = requestFile(context)
         check(!hasCommittedFile(request.baseFile)) { "Settings restore already pending" }
-        val payload = document.encode().toByteArray(Charsets.UTF_8)
-        SettingsBackupDocument.checkSize(payload.size)
+        val payload = document.encodeBytes()
         val output = request.startWrite()
         try {
             output.write(payload)

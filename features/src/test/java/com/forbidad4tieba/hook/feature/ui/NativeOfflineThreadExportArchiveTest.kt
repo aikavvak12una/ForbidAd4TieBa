@@ -581,17 +581,24 @@ class NativeOfflineThreadExportArchiveTest {
                 ),
             ),
             output,
-            accountId = "12345",
         )
 
+        val zipFile = temporary.newFile("thread-export.zip").apply { writeBytes(output.toByteArray()) }
+        java.util.zip.ZipFile(zipFile).use { zip ->
+            assertEquals(NativeOfflineThreadExportArchive.ARCHIVE_COMMENT, zip.comment)
+            val metas = zip.entries().toList()
+            assertTrue(metas.all { it.comment == null && it.time > 1_000_000_000_000L })
+        }
         val entries = unzip(output.toByteArray())
         assertEquals(setOf("manifest.json", "index.html", "assets/avatars/a1.png", "assets/images/p1.jpg"), entries.keys)
         val manifest = entries.getValue("manifest.json").toString(Charsets.UTF_8)
         assertTrue(manifest.contains("\"format\":\"native-offline-thread\""))
         assertTrue(manifest.contains("\"version\":${NativeOfflineThreadExportArchive.FORMAT_VERSION}"))
         assertFalse(manifest.contains("\"accountId\""))
-        assertEquals("5994471abb01112afcc18159f6cc74b4f511b99806da59b3caf5a9c173cacfc5",
-            org.json.JSONObject(manifest).getString("accountIdSha256"))
+        val manifestJson = org.json.JSONObject(manifest)
+        assertFalse(manifestJson.has("accountIdSha256"))
+        assertEquals(100L, manifestJson.getJSONObject("thread").getLong("savedAt"))
+        assertEquals(200L, manifestJson.getJSONObject("thread").getLong("updatedAt"))
         assertTrue(manifest.contains("\"posts\":1,\"subposts\":1,\"assets\":2"))
         assertTrue(manifest.contains("标题 \\u003c\\u0026\\u003e \\\"quoted\\\"\\n第二行"))
 
@@ -635,7 +642,6 @@ class NativeOfflineThreadExportArchiveTest {
                 ),
             ),
             output,
-            accountId = "12345",
         )
 
         val entries = unzip(output.toByteArray())
@@ -673,7 +679,7 @@ class NativeOfflineThreadExportArchiveTest {
                 ),
             )
 
-            val failure = runCatching { NativeOfflineThreadExportArchive.write(archive, output, "12345") }.exceptionOrNull()
+            val failure = runCatching { NativeOfflineThreadExportArchive.write(archive, output) }.exceptionOrNull()
             assertTrue("Expected unsafe path to fail: $path", failure is IllegalArgumentException)
             assertEquals("Invalid asset must fail before writing any ZIP bytes: $path", 0, output.size())
         }
@@ -703,7 +709,7 @@ class NativeOfflineThreadExportArchiveTest {
         )
         val output = ByteArrayOutputStream()
 
-        val failure = runCatching { NativeOfflineThreadExportArchive.write(archive, output, "12345") }.exceptionOrNull()
+        val failure = runCatching { NativeOfflineThreadExportArchive.write(archive, output) }.exceptionOrNull()
 
         assertTrue(failure is IllegalArgumentException)
         assertEquals(0, output.size())
@@ -733,7 +739,6 @@ class NativeOfflineThreadExportArchiveTest {
                 ),
             ),
             output,
-            accountId = "12345",
         )
 
         val html = unzip(output.toByteArray()).getValue("index.html").toString(Charsets.UTF_8)

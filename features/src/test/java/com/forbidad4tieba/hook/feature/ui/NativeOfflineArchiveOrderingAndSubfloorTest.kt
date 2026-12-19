@@ -218,7 +218,7 @@ class NativeOfflineArchiveOrderingAndSubfloorTest : NativeOfflineArchiveTestBase
                 assertTrue(hotHtml.contains("data-end=\"已到末尾，共保存 43 条评论\""))
             } finally { document.close() }
             val saved = requireNotNull(repo.readPortableThread("34", "1001", portableStamp))
-            val model = org.json.JSONObject(NativeOfflineArchiveTransfer.export(saved, "34").model)
+            val model = org.json.JSONObject(NativeOfflineArchiveTransfer.export(saved).model)
             val plan = NativeOfflineArchiveTransfer.prepare(model, emptyMap())
             val imported = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
             NativeOfflineArchiveTransfer.apply(imported, "34", plan) { true }

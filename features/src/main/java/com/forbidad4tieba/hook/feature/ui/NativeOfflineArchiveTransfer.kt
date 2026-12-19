@@ -2,7 +2,6 @@ package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets
 import com.forbidad4tieba.hook.core.XposedCompat
-import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
 import com.forbidad4tieba.hook.utils.toLowerHex
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -29,20 +28,20 @@ internal object NativeOfflineArchiveTransfer {
 
     data class Export(val model: String, val paths: Map<File, String>)
 
-    fun export(saved: NativeOfflineArchiveRepository.LoadedPortableThread, accountId: String): Export {
-        val accountIdSha256 = TiebaAccountIdentity.accountIdSha256(accountId)
-        val content = NativeOfflineExportPrivacy.content(saved.content)
+    fun export(saved: NativeOfflineArchiveRepository.LoadedPortableThread): Export {
+        val content = saved.content
         val paths = LinkedHashMap<File, String>()
         fun path(file: File): String = paths.getOrPut(file) { "$BLOB_PREFIX${digest(file)}.${file.extension.lowercase()}" }
         val model = JSONObject().apply {
             put("format", FORMAT)
             put("version", VERSION)
-            put("accountIdSha256", accountIdSha256)
             put("threadId", saved.thread.threadId)
             put("title", saved.thread.title)
             put("forum", saved.thread.forumName)
-            saved.thread.firstSaveInfo?.let { put("firstSaveInfo", NativeOfflineExportPrivacy.environment(it)) }
-            saved.thread.lastSaveInfo?.let { put("lastSaveInfo", NativeOfflineExportPrivacy.environment(it)) }
+            put("savedAt", saved.thread.savedAt)
+            put("updatedAt", saved.thread.updatedAt)
+            saved.thread.firstSaveInfo?.let { put("firstSaveInfo", it.toJson()) }
+            saved.thread.lastSaveInfo?.let { put("lastSaveInfo", it.toJson()) }
             put("sort", saved.thread.defaultSortType)
             put("posts", JSONArray(content.posts.map { post ->
                 JSONObject(NativeOfflinePortableArchive.encodePost(post))
@@ -146,17 +145,24 @@ internal object NativeOfflineArchiveTransfer {
         require(model.opt("format") == FORMAT && model.opt("version") == VERSION)
         val threadId = model.getString("threadId").also { require(identifier.matches(it)) }
         val now = System.currentTimeMillis()
+        fun optionalTimestamp(key: String): Long? = if (!model.has(key)) null else {
+            strictTimestamp(model.get(key)).coerceAtMost(now)
+        }
         fun environment(key: String): NativeOfflineArchiveSaveInfo? = if (model.has(key)) {
             val info = JSONObject(model.getJSONObject(key).toString())
             if (!info.has("savedAt")) info.put("savedAt", 0L)
-            NativeOfflineArchiveSaveInfo.fromJson(info)
+            NativeOfflineArchiveSaveInfo.fromJson(info).let { parsed ->
+                parsed.copy(savedAt = parsed.savedAt.coerceAtMost(now))
+            }
         } else null
+        val savedAt = optionalTimestamp("savedAt") ?: now
+        val updatedAt = maxOf(savedAt, optionalTimestamp("updatedAt") ?: savedAt)
         val firstSaveInfo = environment("firstSaveInfo")
         val lastSaveInfo = environment("lastSaveInfo")
         val header = NativeOfflineArchiveDb.ThreadHeaderWrite(
             model.getString("title"), model.getString("forum"), 0, NativeOfflinePortableArchive.STORAGE_KEY, byteArrayOf(),
             defaultSortType = model.getInt("sort").also { require(it in 0..2) },
-            savedAt = model.optLong("savedAt", now).takeIf { it > 0L }?.coerceAtMost(now) ?: now,
+            savedAt = savedAt,
         )
         val postIds = HashSet<Long>()
         val posts = model.getJSONArray("posts").mapRows { index, rows ->
@@ -219,7 +225,7 @@ internal object NativeOfflineArchiveTransfer {
             key to blobs.getValue(row.getString(1)).also { require(it.length() <= NativeOfflineArchiveMedia.MAX_SINGLE_AVATAR_BYTES) }
         }
         return ImportPlan(threadId, NativeOfflineArchiveDb.BatchWrite(
-            threadHeader = header, posts = posts, subposts = subposts, hotPages = ranks, subfloorHotPages = subfloorRanks, updatedAt = now,
+            threadHeader = header, posts = posts, subposts = subposts, hotPages = ranks, subfloorHotPages = subfloorRanks, updatedAt = updatedAt,
             firstSaveInfo = firstSaveInfo, lastSaveInfo = lastSaveInfo,
         ), media, avatars)
     }
@@ -263,6 +269,12 @@ internal object NativeOfflineArchiveTransfer {
         is Long -> value
         else -> error("Invalid archive identity")
     }.also { require(it > 0L) }
+
+    private fun strictTimestamp(value: Any): Long = when (value) {
+        is Int -> value.toLong()
+        is Long -> value
+        else -> throw IllegalArgumentException("Invalid archive timestamp")
+    }.also { require(it > 0L) { "Invalid archive timestamp" } }
 
     private fun isImage(file: File): Boolean = file.inputStream().use {
         val header = ByteArray(16)

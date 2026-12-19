@@ -1,7 +1,7 @@
 package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.config.ModuleDataFiles
-import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
+import com.forbidad4tieba.hook.config.backup.SettingsBackupDocument
 import com.forbidad4tieba.hook.utils.toLowerHex
 import java.io.Closeable
 import java.io.File
@@ -9,6 +9,9 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.file.Files
 import java.security.MessageDigest
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -18,37 +21,43 @@ import org.json.JSONObject
 
 /** Portable backups share content-addressed assets. Raw databases, native payloads and paths never leave the device. */
 internal object NativeOfflineArchiveBackup {
+    internal const val ARCHIVE_COMMENT = "FA4TB_BACKUP"
     private const val FORMAT = "fa4tb-backup"
     private const val VERSION = 1
     private const val SETTINGS = "settings.json"
     private const val BUFFER_SIZE = 32 * 1024
     private val threadPath = Regex("threads/([1-9][0-9]{0,23})\\.json")
     private val blobPath = Regex("assets/blobs/([0-9a-f]{64})\\.(jpg|png|gif|webp)")
+    private val fileTime = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT)
 
-    fun write(output: OutputStream, settings: String?, threadIds: List<String>, accountId: String?, load: (String) -> NativeOfflineArchiveRepository.LoadedPortableThread) {
+    fun defaultFileName(time: LocalDateTime = LocalDateTime.now()): String =
+        "FA4TB-backup-${time.format(fileTime)}.zip"
+
+    fun write(output: OutputStream, settings: ByteArray?, threadIds: List<String>, load: (String) -> NativeOfflineArchiveRepository.LoadedPortableThread) {
         require(settings != null || threadIds.isNotEmpty()) { "Empty backup selection" }
+        settings?.let { SettingsBackupDocument.checkSize(it.size) }
         require(threadIds.distinct().size == threadIds.size)
-        require(threadIds.isEmpty() || accountId != null) { "Backup account unavailable" }
-        val accountIdSha256 = accountId?.let(TiebaAccountIdentity::accountIdSha256)
         var total = 0L
         val assets = LinkedHashMap<String, File>()
         ZipOutputStream(output.buffered(BUFFER_SIZE)).use { zip ->
-            fun text(name: String, value: String) {
-                val bytes = value.toByteArray(Charsets.UTF_8)
+            zip.setComment(ARCHIVE_COMMENT)
+            fun writeEntry(name: String, bytes: ByteArray) {
                 total += bytes.size
                 require(total <= NativeOfflineArchiveTransfer.MAX_ARCHIVE_BYTES)
-                zip.putNextEntry(entry(name)); zip.write(bytes); zip.closeEntry()
+                zip.putNextEntry(entry(name))
+                zip.write(bytes)
+                zip.closeEntry()
             }
-            text("manifest.json", JSONObject().put("format", FORMAT).put("version", VERSION)
+            val manifest = JSONObject().put("format", FORMAT).put("version", VERSION)
                 .put("settings", settings != null).put("threads", JSONArray(threadIds))
-                .apply { accountIdSha256?.let { put("accountIdSha256", it) } }.toString())
-            settings?.let { text(SETTINGS, it) }
+            writeEntry("manifest.json", manifest.toString().toByteArray(Charsets.UTF_8))
+            settings?.let { writeEntry(SETTINGS, it) }
             threadIds.forEach { id ->
                 require(threadPath.matches("threads/$id.json"))
                 val saved = load(id)
                 check(saved.thread.threadId == id && saved.content.coverage.canExport) { "Incomplete portable thread" }
-                val exported = NativeOfflineArchiveTransfer.export(saved, requireNotNull(accountId))
-                text("threads/$id.json", exported.model)
+                val exported = NativeOfflineArchiveTransfer.export(saved)
+                writeEntry("threads/$id.json", exported.model.toByteArray(Charsets.UTF_8))
                 exported.paths.forEach { (file, path) -> assets.putIfAbsent(path, file) }
                 require(assets.size + threadIds.size + 2 <= NativeOfflineArchiveTransfer.MAX_ENTRIES)
             }
@@ -138,7 +147,7 @@ internal object NativeOfflineArchiveBackup {
                     val thread = threadPath.matchEntire(entry.name)
                     val blob = blobPath.matchEntire(entry.name)
                     val limit = when {
-                        entry.name == SETTINGS -> 2L * 1024 * 1024
+                        entry.name == SETTINGS -> SettingsBackupDocument.MAX_BYTES.toLong()
                         entry.name == "manifest.json" || thread != null -> NativeOfflineArchiveTransfer.MAX_MODEL_BYTES
                         blob != null -> NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES
                         else -> error("Unexpected backup entry")
@@ -189,5 +198,5 @@ internal object NativeOfflineArchiveBackup {
         }
     }
 
-    private fun entry(name: String): ZipEntry = ZipEntry(name).apply { time = 0L }
+    private fun entry(name: String): ZipEntry = ZipEntry(name)
 }

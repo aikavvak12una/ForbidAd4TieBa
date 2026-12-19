@@ -6,7 +6,6 @@ import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets.SortMode
 import com.forbidad4tieba.hook.symbol.model.nativeOfflineTrialSortMode
 import com.forbidad4tieba.hook.feature.ui.NativeOfflineArchiveDb.SubfloorOrder
-import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
 import com.forbidad4tieba.hook.utils.toLowerHex
 import com.forbidad4tieba.hook.ui.UiText.NativeOfflineTrial as Text
 import com.forbidad4tieba.hook.feature.ui.NativeOfflineThreadHtml.readerContent
@@ -35,6 +34,7 @@ import com.forbidad4tieba.hook.feature.ui.NativeOfflineThreadExportArchive.Reade
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets.HotOrder
 
 internal object NativeOfflineThreadExportArchive {
+    internal const val ARCHIVE_COMMENT = "FA4TB_THREAD"
     const val FORMAT_VERSION = 1
     private const val FORMAT_NAME = "native-offline-thread"
     private const val BUFFER_SIZE = 16 * 1024
@@ -138,12 +138,12 @@ internal object NativeOfflineThreadExportArchive {
         val parentId: Long, val page: Int, val totalPages: Int, val count: Int, val order: SubfloorOrder,
     )
 
-    fun write(archive: ThreadArchive, output: OutputStream, accountId: String, transfer: NativeOfflineArchiveTransfer.Export? = null) {
-        val accountIdSha256 = TiebaAccountIdentity.accountIdSha256(accountId)
+    fun write(archive: ThreadArchive, output: OutputStream, transfer: NativeOfflineArchiveTransfer.Export? = null) {
         val assets = planAssets(archive, transfer)
         ZipOutputStream(output.buffered(BUFFER_SIZE), Charsets.UTF_8).use { zip ->
+        zip.setComment(ARCHIVE_COMMENT)
         zip.putNextEntry(exportEntry("manifest.json"))
-        zip.write(manifest(archive, assets, accountIdSha256).toByteArray(Charsets.UTF_8))
+        zip.write(manifest(archive, assets).toByteArray(Charsets.UTF_8))
         zip.closeEntry()
         zip.putNextEntry(exportEntry("index.html"))
         zip.write(exportHtml(archive, assets.imageLinks).toByteArray(Charsets.UTF_8))
@@ -162,7 +162,7 @@ internal object NativeOfflineThreadExportArchive {
         }
     }
 
-    private fun exportEntry(name: String): ZipEntry = ZipEntry(name).apply { time = 0L }
+    private fun exportEntry(name: String): ZipEntry = ZipEntry(name)
 
     internal fun readerPath(mode: SortMode, onlyAuthor: Boolean, page: Int = 1): String =
         "/page/${mode.name.lowercase()}/${if (onlyAuthor) "author" else "all"}/$page.html"
@@ -424,22 +424,22 @@ internal object NativeOfflineThreadExportArchive {
 
     private fun isUsableFile(file: File): Boolean = file.isFile && file.canRead() && file.length() > 0L
 
-    private fun manifest(archive: ThreadArchive, assets: AssetPlan, accountIdSha256: String): String {
+    private fun manifest(archive: ThreadArchive, assets: AssetPlan): String {
         val subpostCount = archive.posts.sumOf { countPosts(it.subposts) }
         return buildString {
             append("{\"format\":")
             appendJsonString(this, FORMAT_NAME)
             append(",\"version\":").append(FORMAT_VERSION)
-            append(",\"accountIdSha256\":")
-            appendJsonString(this, accountIdSha256)
             append(",\"thread\":{\"threadId\":")
             appendJsonString(this, archive.metadata.threadId)
             append(",\"title\":")
             appendJsonString(this, archive.metadata.title)
             append(",\"forumName\":")
             appendJsonString(this, archive.metadata.forumName)
-            archive.metadata.firstSaveInfo?.let { append(",\"firstSaveInfo\":").append(NativeOfflineExportPrivacy.environment(it)) }
-            archive.metadata.lastSaveInfo?.let { append(",\"lastSaveInfo\":").append(NativeOfflineExportPrivacy.environment(it)) }
+            append(",\"savedAt\":").append(archive.metadata.savedAt)
+            append(",\"updatedAt\":").append(archive.metadata.updatedAt)
+            archive.metadata.firstSaveInfo?.let { append(",\"firstSaveInfo\":").append(it.toJson()) }
+            archive.metadata.lastSaveInfo?.let { append(",\"lastSaveInfo\":").append(it.toJson()) }
             append("},\"counts\":{\"posts\":").append(archive.posts.size)
             append(",\"subposts\":").append(subpostCount)
             append(",\"assets\":").append(assets.entries.size)

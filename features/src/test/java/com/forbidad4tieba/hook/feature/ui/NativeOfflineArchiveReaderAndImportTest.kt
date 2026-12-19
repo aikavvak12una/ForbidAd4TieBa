@@ -40,7 +40,7 @@ class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
     }
 
     @Test
-    fun exportedVersionsOmitSaveHistoryAndImportCannotReplaceKnownLatestSource() {
+    fun exportedVersionsPreserveTimestampsWithoutAccountDigestAndSupportIncrementalUpdatesAfterImport() {
         val source = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
         val first = NativeOfflineArchiveSaveInfo("origin-module", 51, "origin-host", 123L, 10L)
         val last = first.copy(moduleVersionName = "updated-module", savedAt = 20L)
@@ -53,46 +53,95 @@ class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
             requireNotNull(generateSequence { zip.nextEntry }.firstOrNull { it.name == "manifest.json" })
             JSONObject(zip.readBytes().toString(Charsets.UTF_8))
         }
-        val accountDigest = com.forbidad4tieba.hook.ui.TiebaAccountIdentity.accountIdSha256("34")
-        assertEquals(accountDigest, manifestRoot.getString("accountIdSha256"))
+        assertFalse(manifestRoot.has("accountIdSha256"))
         val model = ZipInputStream(output.toByteArray().inputStream()).use { zip ->
             requireNotNull(generateSequence { zip.nextEntry }.firstOrNull { it.name == "archive.json" })
             JSONObject(zip.readBytes().toString(Charsets.UTF_8))
         }
-        assertEquals(accountDigest, model.getString("accountIdSha256"))
+        assertFalse(model.has("accountIdSha256"))
         val manifest = manifestRoot.getJSONObject("thread")
         assertEquals("origin-module", manifest.getJSONObject("firstSaveInfo").getString("moduleVersionName"))
         assertEquals("updated-module", manifest.getJSONObject("lastSaveInfo").getString("moduleVersionName"))
-        assertFalse(manifest.has("savedAt"))
-        assertFalse(manifest.has("updatedAt"))
-        assertFalse(model.has("savedAt"))
-        assertFalse(model.has("updatedAt"))
-        assertFalse(manifest.getJSONObject("firstSaveInfo").has("savedAt"))
+        assertEquals(10L, manifest.getLong("savedAt"))
+        assertEquals(20L, manifest.getLong("updatedAt"))
+        assertEquals(10L, manifest.getJSONObject("firstSaveInfo").getLong("savedAt"))
+        assertEquals(20L, manifest.getJSONObject("lastSaveInfo").getLong("savedAt"))
+        assertEquals(10L, model.getLong("savedAt"))
+        assertEquals(20L, model.getLong("updatedAt"))
+        assertEquals(10L, model.getJSONObject("firstSaveInfo").getLong("savedAt"))
+        assertEquals(20L, model.getJSONObject("lastSaveInfo").getLong("savedAt"))
+
         val target = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
         fun import() = NativeOfflineArchiveTransfer.import(target, "78", output.toByteArray().inputStream(), temporary.root) { true }
-        val importStartedAt = System.currentTimeMillis()
         import()
         val original = requireNotNull(target.readPortableThread("78", "1001", portableStamp)).thread
-        assertTrue(original.savedAt in importStartedAt..System.currentTimeMillis())
-        assertEquals(original.savedAt, original.updatedAt)
-        assertEquals(first.copy(savedAt = 0L), original.firstSaveInfo)
-        assertEquals(last.copy(savedAt = 0L), original.lastSaveInfo)
+        assertEquals(10L, original.savedAt)
+        assertEquals(20L, original.updatedAt)
+        assertEquals(first, original.firstSaveInfo)
+        assertEquals(last, original.lastSaveInfo)
+        // Reader opens the imported archive without any accountIdSha256 metadata.
+        val readerArchive = requireNotNull(target.readPortableReaderArchive("78", "1001", portableStamp))
+        val document = NativeOfflineThreadExporter.portableReader("78", readerArchive)
+        try {
+            assertTrue(requireNotNull(document.render(document.startPath)).contains("body-10"))
+        } finally {
+            document.close()
+        }
+        // Re-importing the identical archive is idempotent.
         import()
         assertEquals(original, requireNotNull(target.readPortableThread("78", "1001", portableStamp)).thread)
+        // Identical live revisit does not refresh updatedAt.
+        target.applyPortableBatch("78", "1001", NativeOfflineArchiveDb.BatchWrite(
+            threadHeader = portableHeader().copy(savedAt = 25L), posts = listOf(portablePost(10, 1, 1)),
+            lastSaveInfo = last.copy(savedAt = 25L), updatedAt = 25L))
+        assertEquals(original, requireNotNull(target.readPortableThread("78", "1001", portableStamp)).thread)
+        // Incremental update after import keeps savedAt fixed and advances updatedAt.
         val recent = last.copy(moduleVersionName = "local-module", savedAt = 30L)
-        target.applyPortableBatch("78", "1001", NativeOfflineArchiveDb.BatchWrite(lastSaveInfo = recent, updatedAt = 30L))
+        target.applyPortableBatch("78", "1001", NativeOfflineArchiveDb.BatchWrite(
+            posts = listOf(portablePost(20, 2, 2)), lastSaveInfo = recent, updatedAt = 30L))
+        val updated = requireNotNull(target.readPortableThread("78", "1001", portableStamp)).thread
+        assertEquals(10L, updated.savedAt)
+        assertEquals(30L, updated.updatedAt)
+        assertEquals(first, updated.firstSaveInfo)
+        assertEquals(recent, updated.lastSaveInfo)
+        // Re-importing an older archive (even when filling a missing reply) cannot move updatedAt or lastSaveInfo backward.
         import()
-        val restored = requireNotNull(target.readPortableThread("78", "1001", portableStamp)).thread
-        assertEquals(first.copy(savedAt = 0L), restored.firstSaveInfo)
-        assertEquals(recent, restored.lastSaveInfo)
+        val gapFillModel = JSONObject(model.toString()).apply {
+            getJSONArray("posts").put(JSONObject(requireNotNull(portablePost(15, 2, 2).portable)))
+        }
+        NativeOfflineArchiveTransfer.apply(target, "78", NativeOfflineArchiveTransfer.prepare(gapFillModel, emptyMap())) { true }
+        val restored = requireNotNull(target.readPortableThread("78", "1001", portableStamp))
+        assertEquals(setOf(10L, 15L, 20L), restored.content.posts.map { it.postId }.toSet())
+        assertEquals(10L, restored.thread.savedAt)
+        assertEquals(30L, restored.thread.updatedAt)
+        assertEquals(first, restored.thread.firstSaveInfo)
+        assertEquals(recent, restored.thread.lastSaveInfo)
+        // Importing a legacy model that still carries accountIdSha256 and omits timestamps remains supported.
+        val legacyModel = JSONObject(model.toString()).apply {
+            put("accountIdSha256", com.forbidad4tieba.hook.ui.TiebaAccountIdentity.accountIdSha256("34"))
+            remove("savedAt")
+            remove("updatedAt")
+            getJSONObject("firstSaveInfo").remove("savedAt")
+            getJSONObject("lastSaveInfo").remove("savedAt")
+        }
+        val legacyTarget = NativeOfflineArchiveRepository(temporary.newFolder()) { InMemoryArchiveDb() }
+        val legacyImportStarted = System.currentTimeMillis()
+        NativeOfflineArchiveTransfer.apply(legacyTarget, "78", NativeOfflineArchiveTransfer.prepare(legacyModel, emptyMap())) { true }
+        val legacyThread = requireNotNull(legacyTarget.readPortableThread("78", "1001", portableStamp)).thread
+        assertTrue(legacyThread.savedAt in legacyImportStarted..System.currentTimeMillis())
+        assertEquals(legacyThread.savedAt, legacyThread.updatedAt)
+        assertEquals(first.copy(savedAt = 0L), legacyThread.firstSaveInfo)
+        assertEquals(last.copy(savedAt = 0L), legacyThread.lastSaveInfo)
+
         val reexported = ByteArrayOutputStream()
         NativeOfflineThreadExporter.write(target, "78", "1001", portableStamp) { reexported }
         val reexportedManifest = ZipInputStream(reexported.toByteArray().inputStream()).use { zip ->
             requireNotNull(generateSequence { zip.nextEntry }.firstOrNull { it.name == "manifest.json" })
             JSONObject(zip.readBytes().toString(Charsets.UTF_8))
         }
-        assertEquals(com.forbidad4tieba.hook.ui.TiebaAccountIdentity.accountIdSha256("78"),
-            reexportedManifest.getString("accountIdSha256"))
+        assertFalse(reexportedManifest.has("accountIdSha256"))
+        assertEquals(10L, reexportedManifest.getJSONObject("thread").getLong("savedAt"))
+        assertEquals(30L, reexportedManifest.getJSONObject("thread").getLong("updatedAt"))
     }
 
     @Test fun combinedBackupValidatesAllPostsBeforeMergeAndRepeatedRestoreKeepsExistingReplies() {
@@ -103,7 +152,7 @@ class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
         target.applyPortableBatch("78", "1001", NativeOfflineArchiveDb.BatchWrite(
             threadHeader = portableHeader(), posts = listOf(portablePost(10, 1, 1), portablePost(30, 3, 3))))
         val output = ByteArrayOutputStream()
-        NativeOfflineArchiveBackup.write(output, null, listOf("1001"), "34") {
+        NativeOfflineArchiveBackup.write(output, null, listOf("1001")) {
             requireNotNull(source.readPortableThread("34", it, portableStamp))
         }
         repeat(2) {
@@ -949,7 +998,7 @@ class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
         assertEquals(avatar.canonicalFile, children[2].author?.avatar?.file?.canonicalFile)
         assertTrue(archive.posts.single().content.last() is NativeOfflineThreadExportArchive.ContentBlock.Missing)
         val output = ByteArrayOutputStream()
-        NativeOfflineThreadExportArchive.write(archive, output, "34")
+        NativeOfflineThreadExportArchive.write(archive, output)
         val entries = LinkedHashMap<String, ByteArray>()
         ZipInputStream(ByteArrayInputStream(output.toByteArray()), Charsets.UTF_8).use { zip ->
             while (true) {

@@ -9,7 +9,7 @@ object UiText {
             "不主动加载帖子内容" to "仅保存主动打开帖子、滚动评论或展开回复时由贴吧加载的内容。模块不会自动翻页、请求未浏览的评论、展开楼中楼或下载原图，也不会重新加载帖子。收藏后，为补齐已保存回复的缺失头像，可能进行有限的头像请求",
             "楼中楼" to "收藏前的外层预览，以及收藏时仍打开、能定位到数据的楼中楼展开页可以保存。已关闭且数据不再保留的展开页无法追溯。收藏后主动展开和继续加载的楼中楼会增量保存。",
             "图片与原图" to "图片从贴吧现有缓存保存，缓存缺失时可能暂时无法保存。收藏后主动点击“查看原图”并加载成功，会尝试保存原图；收藏前查看过的原图，仅在收藏时仍能定位且缓存文件未被清理时才能保存。不会为补齐图片主动下载原图。",
-            "导出与隐私" to "单帖导出和帖子备份均不包含原始账号 ID、设备标识、本地路径和浏览设置，但包含经 SHA256 脱敏处理的 user_id；公开作者资料、正文、发帖时间和原始图片会保留；内容或图片元数据仍可能含敏感信息，分享前请检查。导出文件不是匿名文件",
+            "导出与隐私" to "单帖导出和帖子备份均不包含原始账号 ID、设备标识、本地路径和浏览设置；公开作者资料、正文、发帖时间和原始图片会保留；内容或图片元数据仍可能含敏感信息，分享前请检查。导出文件不是匿名文件",
             "存储与备份" to "副本保存在贴吧应用的私有数据目录，因此清除贴吧数据或卸载贴吧会导致副本丢失",
             "对浏览的影响" to "启用该功能后仅在帖子打开时轻量检测收藏状态；若在帖子保存完成前强制结束进程，可能造成尚未提交的增量丢失或者副本损坏",
         )
@@ -557,15 +557,25 @@ object UiText {
         const val BACKUP_EXPORT = "导出"
         const val BACKUP_SAVING = "正在导出备份"
         const val BACKUP_SAVED = "所选内容已导出"
-        const val BACKUP_SAVE_FAILED = "备份导出失败；若包含旧版或不完整副本，请先联网打开原帖补齐。未改变本地内容。"
-        const val BACKUP_PRIVACY_NOTICE = "不导出保存账号、凭据、保存时间、使用统计或自定义敏感文本与规则。帖子正文、公开作者资料、原始图片和保存版本会保留；正文链接去除查询参数与片段。"
+        const val BACKUP_SAVE_FAILED = "备份导出失败；若包含旧版或不完整副本，请先联网打开原帖补齐。未改变本地内容"
+        const val BACKUP_SETTINGS_TOO_LARGE = "模块设置超过 2 MiB，请精简自定义规则或文本后重新导出"
+
+        fun backupPrivacyNotice(settings: Boolean, posts: Boolean): String {
+            if (!settings && !posts) return "请选择要导出的内容"
+            return buildString {
+                if (settings) append("模块设置包含自定义规则、文本和屏蔽统计")
+                if (posts) append("帖子副本保留正文、公开作者资料、图片、保存时间和完整链接参数")
+                append("分享前请检查敏感信息")
+            }
+        }
+
         const val RESTORE_ACTION = "恢复备份"
         const val RESTORE_SELECTED = "恢复所选内容"
-        const val RESTORE_ARCHIVE_NOTICE = "帖子副本与已有内容合并，保留已有数据；所选模块设置覆盖对应项并重启贴吧。"
-        const val RESTORE_POSTS_FAILED = "副本恢复未完成；已合并的内容会保留，可以重试。模块设置未应用。"
+        const val RESTORE_ARCHIVE_NOTICE = "帖子副本与已有内容合并，保留已有数据；所选模块设置覆盖对应项并重启贴吧"
+        const val RESTORE_POSTS_FAILED = "副本恢复未完成；已合并的内容会保留，可以重试。模块设置未应用"
         fun restorePosts(count: Int) = "本地帖子副本（$count 个帖子）"
         const val RESTORE_PICKER_FAILED = "无法打开系统文件选择器"
-        const val RESTORE_READ_FAILED = "无法读取模块备份，或备份格式无效。未更改设置。"
+        const val RESTORE_READ_FAILED = "无法读取模块备份，或备份格式无效。未更改设置"
         const val RESTORE_CONFIRM_MESSAGE = "备份会覆盖本机对应的数据，无法识别的配置项将跳过"
         const val RESTORE_CONFIRM_ACTION = "覆盖并重启"
         const val RESTORE_APPLIED = "正在重启并应用"

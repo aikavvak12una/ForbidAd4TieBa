@@ -173,9 +173,9 @@ class KeywordRulesTest {
             assertFalse(disabled.commentLevelFilter.contentKeywords.active)
         }
         val backup = BackupPreferences.collect(UserSettings(values))
-        assertFalse(PostFilterPreferences.KEY_FILTER_POST_FORUM_REGEX_LIST in backup)
-        assertFalse(PostFilterPreferences.KEY_FILTER_POST_CONTENT_REGEX_LIST in backup)
-        assertFalse(CommentFilterPreferences.KEY_CONTENT_REGEX_LIST in backup)
+        assertEquals("^吧名$", backup[PostFilterPreferences.KEY_FILTER_POST_FORUM_REGEX_LIST])
+        assertEquals("^标题$", backup[PostFilterPreferences.KEY_FILTER_POST_CONTENT_REGEX_LIST])
+        assertEquals("^评论$", backup[CommentFilterPreferences.KEY_CONTENT_REGEX_LIST])
     }
 
     @Test

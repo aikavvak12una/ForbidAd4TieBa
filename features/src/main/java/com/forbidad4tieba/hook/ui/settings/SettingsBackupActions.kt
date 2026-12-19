@@ -26,25 +26,40 @@ internal object SettingsBackupActions {
 
     fun export(activity: Activity) {
         if (busy) return
-        selectionDialog(activity, UiText.Settings.BACKUP_ACTION,
-            listOf(UiText.Settings.BACKUP_SETTINGS, UiText.Settings.BACKUP_POSTS),
-            listOf(true, false), UiText.Settings.BACKUP_PRIVACY_NOTICE, UiText.Settings.BACKUP_EXPORT) { choices ->
-            try {
-                BackupDocumentPicker.create(activity, "FA4TB-backup.zip") { uri ->
-                    if (!busy) {
-                        busy = true
-                        Toast.makeText(activity, UiText.Settings.BACKUP_SAVING, Toast.LENGTH_SHORT).show()
-                        NativeOfflineTrial.archiveActions.exportBackup(activity, uri, choices[0], choices[1]) { result ->
-                            busy = false
-                            if (activity.isFinishing || activity.isDestroyed) return@exportBackup
-                            result.fold(
-                                onSuccess = { Toast.makeText(activity, UiText.Settings.BACKUP_SAVED, Toast.LENGTH_LONG).show() },
-                                onFailure = { report(activity, UiText.Settings.BACKUP_SAVE_FAILED, it) },
-                            )
-                        }
-                    }
+        selectionDialog(
+            activity, UiText.Settings.BACKUP_ACTION,
+            listOf(UiText.Settings.BACKUP_SETTINGS, UiText.Settings.BACKUP_POSTS), listOf(true, false),
+            { (settings, posts) -> UiText.Settings.backupPrivacyNotice(settings, posts) }, UiText.Settings.BACKUP_EXPORT,
+        ) { (settings, posts) ->
+            if (settings) {
+                // ACTION_CREATE_DOCUMENT can create an empty file before we get its URI.
+                val context = activity.applicationContext
+                runFileOperation(activity, UiText.Settings.BACKUP_SAVE_FAILED, {
+                    SettingsBackup.snapshot(context).encodeBytes()
+                }) { payload -> chooseExportFile(activity, payload, posts) }
+            } else {
+                chooseExportFile(activity, null, posts)
+            }
+        }
+    }
+
+    private fun chooseExportFile(activity: Activity, settings: ByteArray?, posts: Boolean) {
+        try {
+            BackupDocumentPicker.create(activity, NativeOfflineArchiveBackup.defaultFileName()) { uri ->
+                if (busy) return@create
+                busy = true
+                Toast.makeText(activity, UiText.Settings.BACKUP_SAVING, Toast.LENGTH_SHORT).show()
+                NativeOfflineTrial.archiveActions.exportBackup(activity, uri, settings, posts) { result ->
+                    busy = false
+                    if (activity.isFinishing || activity.isDestroyed) return@exportBackup
+                    result.fold(
+                        onSuccess = { Toast.makeText(activity, UiText.Settings.BACKUP_SAVED, Toast.LENGTH_LONG).show() },
+                        onFailure = { report(activity, UiText.Settings.BACKUP_SAVE_FAILED, it) },
+                    )
                 }
-            } catch (failure: Throwable) { report(activity, UiText.Settings.BACKUP_SAVE_FAILED, failure) }
+            }
+        } catch (failure: Throwable) {
+            report(activity, UiText.Settings.BACKUP_SAVE_FAILED, failure)
         }
     }
 
@@ -90,7 +105,7 @@ internal object SettingsBackupActions {
         }
         var transferred = false
         val dialog = selectionDialog(activity, UiText.Settings.RESTORE_ACTION, labels, labels.map { true },
-            UiText.Settings.RESTORE_ARCHIVE_NOTICE, UiText.Settings.RESTORE_SELECTED) { choices ->
+            { UiText.Settings.RESTORE_ARCHIVE_NOTICE }, UiText.Settings.RESTORE_SELECTED) { choices ->
             val settings = loaded.document?.takeIf { choices[0] }
             val posts = archive.threadCount > 0 && choices[if (loaded.document == null) 0 else 1]
             transferred = true
@@ -117,7 +132,7 @@ internal object SettingsBackupActions {
 
     private fun selectionDialog(
         activity: Activity, title: String, labels: List<String>, checked: List<Boolean>,
-        notice: String, action: String, selected: (List<Boolean>) -> Unit,
+        notice: (List<Boolean>) -> String, action: String, selected: (List<Boolean>) -> Unit,
     ): AlertDialog {
         val density = activity.resources.displayMetrics.density
         val tokens = UiStyle.tokens(activity)
@@ -129,14 +144,15 @@ internal object SettingsBackupActions {
             isChecked = checked[index]
             minHeight = (48 * density).toInt()
         } }
+        val description = TextView(activity).apply {
+            applySettingsRowDescriptionStyle(tokens, density)
+            text = notice(checked)
+        }
         val content = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding((20 * density).toInt(), 0, (24 * density).toInt(), (8 * density).toInt())
             boxes.forEach { addView(it) }
-            addView(TextView(activity).apply {
-                applySettingsRowDescriptionStyle(tokens, density)
-                text = notice
-            })
+            addView(description)
         }
         val dialog = AlertDialog.Builder(activity, dialogThemeFor(activity))
             .setSettingsTitle(activity, title).setView(content)
@@ -152,15 +168,20 @@ internal object SettingsBackupActions {
                 }
             }
         }
-        boxes.forEach { box -> box.setOnCheckedChangeListener { _, _ ->
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = boxes.any { it.isChecked }
-        } }
+        boxes.forEach { box ->
+            box.setOnCheckedChangeListener { _, _ ->
+                val choices = boxes.map { it.isChecked }
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = choices.any { it }
+                description.text = notice(choices)
+            }
+        }
         return dialog
     }
 
     private fun report(activity: Activity, error: String, failure: Throwable) {
         XposedCompat.logW("[SettingsBackup] file operation failed: ${failure.javaClass.simpleName}")
-        Toast.makeText(activity, error, Toast.LENGTH_LONG).show()
+        val message = if (failure is SettingsBackupDocument.TooLargeException) UiText.Settings.BACKUP_SETTINGS_TOO_LARGE else error
+        Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
     }
 
     private fun confirmRestore(activity: Activity, document: SettingsBackupDocument) {
@@ -187,10 +208,7 @@ internal object SettingsBackupActions {
                     (result.getOrNull() as? java.io.Closeable)?.close()
                     return@post
                 }
-                result.mapCatching(success).onFailure { failure ->
-                    XposedCompat.logW("[SettingsBackup] file operation failed: ${failure.javaClass.simpleName}")
-                    Toast.makeText(activity, error, Toast.LENGTH_LONG).show()
-                }
+                result.mapCatching(success).onFailure { report(activity, error, it) }
             }
         }
     }

@@ -39,7 +39,6 @@ internal class IntPreference(
 
 internal class StringPreference(
     key: String, defaultValue: String?, use: PreferenceUse,
-    val exportSafe: Boolean = false,
 ) : Preference<String?>(key, defaultValue, use, null) {
     override fun read(values: SettingsValues): String? = values.getString(key, defaultValue)
 }

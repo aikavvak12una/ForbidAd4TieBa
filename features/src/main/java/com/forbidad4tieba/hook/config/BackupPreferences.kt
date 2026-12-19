@@ -6,11 +6,12 @@ internal object BackupPreferences {
     private val declarations = SettingsCatalog.backupPreferences.associateBy { it.key }
 
     fun collect(values: SettingsValues): Map<String, Any?> = declarations.filterValues {
-        it.use != PreferenceUse.LOCAL_CONFIRMATION && (it !is StringPreference || it.exportSafe)
+        it.use != PreferenceUse.LOCAL_CONFIRMATION
     }.mapValuesTo(LinkedHashMap()) { (key, entry) ->
         if (values.contains(key)) entry.read(values) else null
     }.apply {
         this[TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key] = TabPreferences.backupHomeTopTabDisabledKeys(values)
+        removeDerivedThresholds(this)
     }
 
     fun recognize(keys: Sequence<String>, read: (String) -> Any?): Map<String, Any?> = buildMap {

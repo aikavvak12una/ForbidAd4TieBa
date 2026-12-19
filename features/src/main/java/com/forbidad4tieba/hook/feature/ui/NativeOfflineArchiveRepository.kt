@@ -228,7 +228,7 @@ internal class NativeOfflineArchiveRepository(
                 if (merged == saved) null else row.copy(portable = NativeOfflinePortableArchive.encodeAuthor(merged))
             }
             val existingScopes = if (importing && exists) database.readHotOrders(key).filter { it.current }.mapTo(HashSet()) { it.onlyAuthor } else emptySet()
-            val existingThread = if (exists && (header != null || batch.defaultSortType != null || batch.firstSaveInfo != null || batch.lastSaveInfo != null)) database.readThread(key) else null
+            val existingThread = if (exists && (importing || header != null || batch.defaultSortType != null || batch.firstSaveInfo != null || batch.lastSaveInfo != null)) database.readThread(key) else null
             val importedHeader = if (existingThread != null && header != null) {
                 header.copy(title = header.title.takeIf { if (importing) existingThread.title.isBlank() else it != existingThread.title }.orEmpty(),
                     forumName = header.forumName.takeIf { if (importing) existingThread.forumName.isBlank() else it != existingThread.forumName }.orEmpty(),
@@ -285,8 +285,9 @@ internal class NativeOfflineArchiveRepository(
             }
             // An old archive's first version is unknown; a revisit must not invent it.
             val first = if (!exists) batch.firstSaveInfo ?: latest?.copy(savedAt = requireNotNull(header).savedAt) else null
+            val updatedAt = if (importing && existingThread != null) maxOf(existingThread.updatedAt, batch.updatedAt) else batch.updatedAt
             if (contentChanged || first != null || latest != null) {
-                database.applyBatch(key, merged.copy(firstSaveInfo = first, lastSaveInfo = latest))
+                database.applyBatch(key, merged.copy(firstSaveInfo = first, lastSaveInfo = latest, updatedAt = updatedAt))
             }
         }
     }

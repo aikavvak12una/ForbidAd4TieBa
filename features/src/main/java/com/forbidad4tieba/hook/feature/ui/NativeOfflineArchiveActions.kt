@@ -103,7 +103,7 @@ internal class NativeOfflineArchiveActions(
     }
 
     /** Explicit backup actions share the ordered archive worker; unselected archives remain unopened. */
-    fun exportBackup(activity: Activity, uri: Uri, settings: Boolean, posts: Boolean, completed: (Result<Unit>) -> Unit) {
+    fun exportBackup(activity: Activity, uri: Uri, settings: ByteArray?, posts: Boolean, completed: (Result<Unit>) -> Unit) {
         val context = activity.applicationContext
         val account = archiveAccount(context)
         if (posts && account == null) {
@@ -112,13 +112,12 @@ internal class NativeOfflineArchiveActions(
         }
         io.execute {
             val result = runCatching {
-                val document = if (settings) com.forbidad4tieba.hook.config.backup.SettingsBackup.snapshot(context).encode() else null
                 val repository = if (posts) repository(context) else null
                 val selected = repository?.let { NativeOfflineArchiveRepository.selectLibrary(it.listThreads(requireNotNull(account))) }.orEmpty()
                 check(selected.all { it.portableCoverage.canExport }) { "Incomplete portable backup" }
                 check(archiveAccount(context) == account) { "Backup account changed" }
                 checkNotNull(context.contentResolver.openOutputStream(uri)).use { output ->
-                    NativeOfflineArchiveBackup.write(output, document, selected.map { it.threadId }, account) { id ->
+                    NativeOfflineArchiveBackup.write(output, settings, selected.map { it.threadId }) { id ->
                         check(archiveAccount(context) == account) { "Backup account changed" }
                         val item = selected.single { it.threadId == id }
                         checkNotNull(requireNotNull(repository).readPortableThread(requireNotNull(account), id, item.hostStamp))

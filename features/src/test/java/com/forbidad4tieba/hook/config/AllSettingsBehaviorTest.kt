@@ -161,8 +161,8 @@ class AllSettingsBehaviorTest {
         assertEquals(emptySet<Long>(), derive(userComments + (PostFilterPreferences.KEY_FILTER_POST_USER_ID to false)).commentLevelFilter.blockedUserIds)
 
         val backup = BackupPreferences.collect(UserSettings(postKeyword + commentKeyword))
-        assertFalse(PostFilterPreferences.KEY_FILTER_POST_CONTENT_KEYWORD_LIST in backup)
-        assertFalse(CommentFilterPreferences.KEY_CONTENT_KEYWORD_LIST in backup)
+        assertEquals("Foo, 推广；foo\n", backup[PostFilterPreferences.KEY_FILTER_POST_CONTENT_KEYWORD_LIST])
+        assertEquals("Spam;广告", backup[CommentFilterPreferences.KEY_CONTENT_KEYWORD_LIST])
     }
 
     @Test fun pbScrollPoolOptimizationRequiresPerformanceMasterUnlockAndCapability() {
