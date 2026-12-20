@@ -285,6 +285,10 @@ data class ForumPageAdBlockSymbols(
     val gameFloatingBarShowMethod: Method?,
     val gameFloatingBarField: Field?,
     val businessPromotJumpMethod: Method?,
+    val smallAppIsAiAppMethod: Method? = null,
+    val smallAppHasGuideMethod: Method? = null,
+    val smallAppGuideCategoryField: Field? = null,
+    val smallAppCardDispatchMethods: List<Method> = emptyList(),
 )
 
 data class ReplyVisibilityProbeSymbols(

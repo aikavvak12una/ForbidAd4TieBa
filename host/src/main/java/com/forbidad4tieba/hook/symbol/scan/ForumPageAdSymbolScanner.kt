@@ -82,6 +82,9 @@ internal object ForumPageAdSymbolScanner {
         val businessBiz = step("businessPromotBiz", logger, null as BusinessPromotBizPath?) {
             resolveBusinessPromotBizPath(context, protoTypes.businessPromotClass, cl, logger)
         }
+        val smallApp = step("smallApp", logger, null as ForumSmallAppSymbolScanner.ScanPath?) {
+            ForumSmallAppSymbolScanner.scan(cl, logger)
+        }
 
         output[ForumPageAdContract.forumResponseDataClass] = response?.dataClass?.name
         output[ForumPageAdContract.forumResponseParserMethod] = response?.parserMethod?.name
@@ -104,6 +107,14 @@ internal object ForumPageAdSymbolScanner {
         output[ForumPageAdContract.forumGameFloatingBarField] = floating?.floatingBarField?.name
         output[ForumPageAdContract.forumBusinessPromotBizClass] = businessBiz?.bizClass?.name
         output[ForumPageAdContract.forumBusinessPromotJumpMethod] = businessBiz?.jumpMethod?.name
+        output[ForumPageAdContract.forumSmallAppGuideClass] = smallApp?.nav?.guideClass?.name
+        output[ForumPageAdContract.forumSmallAppIsAiAppMethod] = smallApp?.nav?.isAiAppMethod?.name
+        output[ForumPageAdContract.forumSmallAppHasGuideMethod] = smallApp?.nav?.hasGuideMethod?.name
+        output[ForumPageAdContract.forumSmallAppGuideCategoryField] = smallApp?.nav?.guideCategoryField?.name
+        output[ForumPageAdContract.forumSmallAppCardFastMethod] =
+            smallApp?.card?.fastDispatchMethod?.let(ForumSmallAppSymbolScanner::descriptorOf)
+        output[ForumPageAdContract.forumSmallAppCardSlowMethod] =
+            smallApp?.card?.slowDispatchMethod?.let(ForumSmallAppSymbolScanner::descriptorOf)
     }
 
     private fun resolveResponsePath(

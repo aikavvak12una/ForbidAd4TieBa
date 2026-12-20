@@ -14,6 +14,7 @@ import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
 import com.forbidad4tieba.hook.symbol.scan.ForumPageAdSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ForumRainSymbolScanner
+import com.forbidad4tieba.hook.symbol.scan.ForumSmallAppSymbolScanner
 import com.forbidad4tieba.hook.symbol.scan.ScanReflection
 import com.forbidad4tieba.hook.symbol.status.HookPointState
 import com.forbidad4tieba.hook.symbol.status.HookPointStatus
@@ -44,6 +45,12 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
     val forumGameFloatingBarField = text("forumGameFloatingBarField")
     val forumBusinessPromotBizClass = text("forumBusinessPromotBizClass")
     val forumBusinessPromotJumpMethod = text("forumBusinessPromotJumpMethod")
+    val forumSmallAppGuideClass = text("forumSmallAppGuideClass")
+    val forumSmallAppIsAiAppMethod = text("forumSmallAppIsAiAppMethod")
+    val forumSmallAppHasGuideMethod = text("forumSmallAppHasGuideMethod")
+    val forumSmallAppGuideCategoryField = text("forumSmallAppGuideCategoryField")
+    val forumSmallAppCardFastMethod = text("forumSmallAppCardFastMethod")
+    val forumSmallAppCardSlowMethod = text("forumSmallAppCardSlowMethod")
 
     internal override fun scan(scan: SymbolScanContext, output: HookSymbolsBuilder) = with(scan) {
         runScanInto("ForumPageAdBlockHook", output) { staged ->
@@ -73,6 +80,8 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
             val businessPromotShowMethod = resolveForumPageBusinessDialogMethod(cl, resolvedSymbols)
             val floatingTargets = resolveForumPageFloatingTargets(cl, resolvedSymbols)
             val businessPromotJumpMethod = resolveForumPageBusinessPromotJumpMethod(cl, resolvedSymbols)
+            val smallAppNavTargets = resolveForumSmallAppNavTargets(cl, resolvedSymbols)
+            val smallAppCardMethods = resolveForumSmallAppCardMethods(cl, resolvedSymbols)
 
             if (
                 responseTargets == null &&
@@ -81,7 +90,9 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
                 rainMapper == null &&
                 businessPromotShowMethod == null &&
                 floatingTargets.first == null &&
-                businessPromotJumpMethod == null
+                businessPromotJumpMethod == null &&
+                smallAppNavTargets == null &&
+                smallAppCardMethods.isEmpty()
             ) {
                 Diagnostics.log("[ForumPageAdBlockHook] skipped: no resolved install targets")
                 return null
@@ -98,6 +109,10 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
                 gameFloatingBarShowMethod = floatingTargets.first,
                 gameFloatingBarField = floatingTargets.second,
                 businessPromotJumpMethod = businessPromotJumpMethod,
+                smallAppIsAiAppMethod = smallAppNavTargets?.isAiAppMethod,
+                smallAppHasGuideMethod = smallAppNavTargets?.hasGuideMethod,
+                smallAppGuideCategoryField = smallAppNavTargets?.guideCategoryField,
+                smallAppCardDispatchMethods = smallAppCardMethods,
             )
         } catch (t: Throwable) {
             Diagnostics.log("[ForumPageAdBlockHook] symbol resolve FAILED: ${t.message}")
@@ -293,6 +308,28 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
         }
     }
 
+    internal fun resolveForumSmallAppNavTargets(
+        cl: ClassLoader,
+        symbols: HookSymbols,
+    ): ForumSmallAppSymbolScanner.NavPath? = ForumSmallAppSymbolScanner.restoreNav(
+        cl = cl,
+        guideClassName = symbols[forumSmallAppGuideClass],
+        isAiAppMethodName = symbols[forumSmallAppIsAiAppMethod],
+        hasGuideMethodName = symbols[forumSmallAppHasGuideMethod],
+        guideCategoryFieldName = symbols[forumSmallAppGuideCategoryField],
+    )
+
+    internal fun resolveForumSmallAppCardMethods(
+        cl: ClassLoader,
+        symbols: HookSymbols,
+        tbWebViewClassName: String = ForumSmallAppSymbolScanner.TB_WEB_VIEW_CLASS,
+    ): List<Method> = listOf(
+        symbols[forumSmallAppCardFastMethod],
+        symbols[forumSmallAppCardSlowMethod],
+    ).mapNotNull { descriptor ->
+        ForumSmallAppSymbolScanner.restoreCardDispatch(cl, descriptor, tbWebViewClassName)
+    }.distinct()
+
     private fun findForumPageField(clazz: Class<*>, fieldName: String): Field? {
         var current: Class<*>? = clazz
         while (current != null && current != Any::class.java) {
@@ -422,6 +459,41 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
                 ForumPageAdContract.forumBusinessPromotJumpMethod.check(symbols),
             ),
         )
+        addOptional(
+            "ForumPageAdBlockHook.SmallAppNav",
+            if (
+                has(symbols[ForumPageAdContract.forumSmallAppGuideClass]) &&
+                has(symbols[ForumPageAdContract.forumSmallAppIsAiAppMethod]) &&
+                has(symbols[ForumPageAdContract.forumSmallAppHasGuideMethod]) &&
+                has(symbols[ForumPageAdContract.forumSmallAppGuideCategoryField])
+            ) {
+                "${symbols[ForumPageAdContract.forumSmallAppGuideClass]}." +
+                    "{${symbols[ForumPageAdContract.forumSmallAppIsAiAppMethod]}," +
+                    "${symbols[ForumPageAdContract.forumSmallAppHasGuideMethod]}}" +
+                    "[${symbols[ForumPageAdContract.forumSmallAppGuideCategoryField]}]"
+            } else {
+                "optional-absent"
+            },
+            listOf(
+                ForumPageAdContract.forumSmallAppGuideClass.check(symbols),
+                ForumPageAdContract.forumSmallAppIsAiAppMethod.check(symbols),
+                ForumPageAdContract.forumSmallAppHasGuideMethod.check(symbols),
+                ForumPageAdContract.forumSmallAppGuideCategoryField.check(symbols),
+            ),
+        )
+        addOptional(
+            "ForumPageAdBlockHook.SmallAppCard",
+            listOfNotNull(
+                symbols[ForumPageAdContract.forumSmallAppCardFastMethod]?.takeIf(::has),
+                symbols[ForumPageAdContract.forumSmallAppCardSlowMethod]?.takeIf(::has),
+            ).joinToString(",").ifBlank { "optional-absent" },
+            listOf(
+                "forumSmallAppCardMethod" to (
+                    has(symbols[ForumPageAdContract.forumSmallAppCardFastMethod]) ||
+                        has(symbols[ForumPageAdContract.forumSmallAppCardSlowMethod])
+                    ),
+            ),
+        )
     }.build()
 
     internal override val pointOwners = listOf(
@@ -450,7 +522,13 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
                 symbols[ForumPageAdContract.forumGameFloatingBarShowMethod] != null ||
                 symbols[ForumPageAdContract.forumGameFloatingBarField] != null ||
                 symbols[ForumPageAdContract.forumBusinessPromotBizClass] != null ||
-                symbols[ForumPageAdContract.forumBusinessPromotJumpMethod] != null
+                symbols[ForumPageAdContract.forumBusinessPromotJumpMethod] != null ||
+                symbols[ForumPageAdContract.forumSmallAppGuideClass] != null ||
+                symbols[ForumPageAdContract.forumSmallAppIsAiAppMethod] != null ||
+                symbols[ForumPageAdContract.forumSmallAppHasGuideMethod] != null ||
+                symbols[ForumPageAdContract.forumSmallAppGuideCategoryField] != null ||
+                symbols[ForumPageAdContract.forumSmallAppCardFastMethod] != null ||
+                symbols[ForumPageAdContract.forumSmallAppCardSlowMethod] != null
         if (hasForumPageAdSymbols && !isForumPageAdValid(symbols, cl)) return false
         return true
     }
@@ -486,6 +564,14 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
 
             if (readiness.biz) {
                 if (!isForumPageBusinessBizPathValid(symbols, cl)) return false
+            }
+
+            if (readiness.smallAppNav) {
+                if (resolveForumSmallAppNavTargets(cl, symbols) == null) return false
+            }
+
+            if (readiness.smallAppCard) {
+                if (!isForumPageSmallAppCardPathValid(symbols, cl)) return false
             }
 
             readiness.any
@@ -598,6 +684,21 @@ object ForumPageAdContract : SymbolContract("ForumPageAd") {
             method.name == methodName &&
                 method.returnType == Void.TYPE &&
                 method.parameterTypes.contentEquals(arrayOf(String::class.java))
+        }
+    }
+
+    internal fun isForumPageSmallAppCardPathValid(
+        symbols: HookSymbols,
+        cl: ClassLoader,
+        tbWebViewClassName: String = ForumSmallAppSymbolScanner.TB_WEB_VIEW_CLASS,
+    ): Boolean {
+        val cachedDescriptors = listOf(
+            symbols[forumSmallAppCardFastMethod],
+            symbols[forumSmallAppCardSlowMethod],
+        ).filter { !it.isNullOrBlank() }
+        if (cachedDescriptors.isEmpty()) return false
+        return cachedDescriptors.all { descriptor ->
+            ForumSmallAppSymbolScanner.restoreCardDispatch(cl, descriptor, tbWebViewClassName) != null
         }
     }
 

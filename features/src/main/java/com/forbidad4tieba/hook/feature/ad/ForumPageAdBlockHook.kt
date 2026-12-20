@@ -9,11 +9,14 @@ import com.forbidad4tieba.hook.core.OwnedHookSet
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.ForumPageAdBlockSymbols
 import io.github.libxposed.api.XposedInterface
+import org.json.JSONObject
 import java.lang.reflect.Field
 import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicBoolean
 
 object ForumPageAdBlockHook {
+    private const val SMALL_APP_GUIDE_CATEGORY = "ai_app"
+
     private val installedMethods by lazy {
         OwnedHookSet<Method, XposedInterface.HookHandle> { it.unhook() }
     }
@@ -21,6 +24,7 @@ object ForumPageAdBlockHook {
     private val responseErrorLogged = AtomicBoolean(false)
     private val bottomErrorLogged = AtomicBoolean(false)
     private val floatingErrorLogged = AtomicBoolean(false)
+    private val smallAppErrorLogged = AtomicBoolean(false)
 
     @Synchronized
     internal fun hook(targets: ForumPageAdBlockSymbols): InstallOutcome {
@@ -54,6 +58,12 @@ object ForumPageAdBlockHook {
         install("dialog") { installBusinessPromotDialogBlocker(targets) }
         install("floating") { installFloatingBarBlocker(targets) }
         install("biz") { installBusinessPromotBizBlocker(targets) }
+        install("smallAppNav") { installSmallAppNavBlocker(targets) }
+        val dispatchers = targets.smallAppCardDispatchMethods
+        if (dispatchers.isEmpty()) install("moreSection") { 0 }
+        for (method in dispatchers) {
+            install("moreSection[${method.declaringClass.name}.${method.name}]") { installMoreSectionBlocker(method) }
+        }
 
         val state = when {
             count == 0 && missing == failures.size -> InstallState.SKIPPED
@@ -186,6 +196,63 @@ object ForumPageAdBlockHook {
             }
         }
         return 1
+    }
+
+    private fun installSmallAppNavBlocker(targets: ForumPageAdBlockSymbols): Int {
+        val mod = XposedCompat.module ?: return 0
+        val isAiAppMethod = targets.smallAppIsAiAppMethod ?: return 0
+        val hasGuideMethod = targets.smallAppHasGuideMethod ?: return 0
+        val categoryField = targets.smallAppGuideCategoryField ?: return 0
+
+        installedMethods.install(isAiAppMethod) {
+            RuntimeHooks.builder(mod, isAiAppMethod, "ForumPageAdBlockHook", "installSmallAppNavBlocker:isAiApp").intercept { chain ->
+                if (ConfigManager.snapshot().isForumPageAdBlockEnabled) {
+                    false
+                } else {
+                    chain.proceed()
+                }
+            }
+        }
+        installedMethods.install(hasGuideMethod) {
+            RuntimeHooks.builder(mod, hasGuideMethod, "ForumPageAdBlockHook", "installSmallAppNavBlocker:hasGuide").intercept { chain ->
+                if (ConfigManager.snapshot().isForumPageAdBlockEnabled && isSmallAppGuideOwner(chain.thisObject, categoryField)) {
+                    false
+                } else {
+                    chain.proceed()
+                }
+            }
+        }
+        return 2
+    }
+
+    private fun installMoreSectionBlocker(method: Method): Int {
+        val mod = XposedCompat.module ?: return 0
+        installedMethods.install(method) {
+            RuntimeHooks.builder(mod, method, "ForumPageAdBlockHook", "installMoreSectionBlocker:method").intercept { chain ->
+                if (ConfigManager.snapshot().isForumPageAdBlockEnabled) {
+                    removeMoreSection(chain.args.getOrNull(2) as? JSONObject)
+                }
+                chain.proceed()
+            }
+        }
+        return 1
+    }
+
+    internal fun isSmallAppGuideOwner(owner: Any?, categoryField: Field): Boolean {
+        if (owner == null) return false
+        return try {
+            categoryField.get(owner) as? String == SMALL_APP_GUIDE_CATEGORY
+        } catch (t: Throwable) {
+            logErrorOnce(smallAppErrorLogged, "read small app guide category FAILED", t)
+            false
+        }
+    }
+
+    internal fun removeMoreSection(payload: JSONObject?) {
+        if (payload == null) return
+        // The section header, small_card offers and area_data cards share this container.
+        payload.remove("card_activity")
+        payload.optJSONObject("data")?.remove("card_activity")
     }
 
     private fun clearFields(

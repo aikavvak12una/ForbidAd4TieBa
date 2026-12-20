@@ -10,9 +10,11 @@ internal data class ForumPageAdReadiness(
     val dialog: Boolean,
     val floating: Boolean,
     val biz: Boolean,
+    val smallAppNav: Boolean,
+    val smallAppCard: Boolean,
 ) {
     val any: Boolean
-        get() = response || bottom || gameBar || rain || dialog || floating || biz
+        get() = response || bottom || gameBar || rain || dialog || floating || biz || smallAppNav || smallAppCard
 
     val readyLabels: List<String>
         get() = listOfNotNull(
@@ -23,6 +25,8 @@ internal data class ForumPageAdReadiness(
             "dialog".takeIf { dialog },
             "floating".takeIf { floating },
             "biz".takeIf { biz },
+            "smallAppNav".takeIf { smallAppNav },
+            "smallAppCard".takeIf { smallAppCard },
         )
 }
 
@@ -53,6 +57,12 @@ internal object ForumPageAdSymbolReadiness {
                 has(symbols[ForumPageAdContract.forumGameFloatingBarShowMethod]),
             biz = has(symbols[ForumPageAdContract.forumBusinessPromotBizClass]) &&
                 has(symbols[ForumPageAdContract.forumBusinessPromotJumpMethod]),
+            smallAppNav = has(symbols[ForumPageAdContract.forumSmallAppGuideClass]) &&
+                has(symbols[ForumPageAdContract.forumSmallAppIsAiAppMethod]) &&
+                has(symbols[ForumPageAdContract.forumSmallAppHasGuideMethod]) &&
+                has(symbols[ForumPageAdContract.forumSmallAppGuideCategoryField]),
+            smallAppCard = has(symbols[ForumPageAdContract.forumSmallAppCardFastMethod]) ||
+                has(symbols[ForumPageAdContract.forumSmallAppCardSlowMethod]),
         )
     }
 

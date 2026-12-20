@@ -27,7 +27,8 @@ object HomeSideBarWebBlockHook {
             rootSelector + ' .vip-box,' +
             rootSelector + ' .main-container,' +
             rootSelector + ' .exchange-task-wrapper,' +
-            rootSelector + ' .normal-box.no-foot-btn-mb';
+            rootSelector + ' .normal-box.no-foot-btn-mb,' +
+            rootSelector + ' .aiapps-wrapper';
 
           function ensureStyle() {
             if (document.getElementById(styleId)) return true;
