@@ -237,6 +237,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.detect-version-change.outputs.release_tag }}
+          BUILD_COMMIT: ${{ github.sha }}
           VERSION_NAME: ${{ needs.detect-version-change.outputs.version_name }}
           VERSION_CODE: ${{ needs.detect-version-change.outputs.version_code }}
           APK_PATH: ${{ steps.artifact.outputs.apk_path }}
@@ -249,10 +250,12 @@ jobs:
           else
             if [ "$HAS_NOTES" = "true" ]; then
               gh release create "$TAG" "$APK_PATH" "$SHA_PATH" \
+                --target "$BUILD_COMMIT" \
                 --title "v${VERSION_NAME} (${VERSION_CODE})" \
                 --notes-file "$NOTES_FILE"
             else
               gh release create "$TAG" "$APK_PATH" "$SHA_PATH" \
+                --target "$BUILD_COMMIT" \
                 --title "v${VERSION_NAME} (${VERSION_CODE})" \
                 --generate-notes
             fi

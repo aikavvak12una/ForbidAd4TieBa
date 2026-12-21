@@ -33,6 +33,12 @@ jobs:
           verifier = pathlib.Path(
               "features/src/main/java/com/forbidad4tieba/hook/ui/about/ManifestSignatureVerifier.kt"
           ).read_text(encoding="utf-8")
+          schema_match = re.search(r'\bconst\s+val\s+SUPPORTED_SCHEMA\s*=\s*(\d+)', verifier)
+          algorithm_match = re.search(r'\bconst\s+val\s+SUPPORTED_ALGORITHM\s*=\s*"([^"]+)"', verifier)
+          if not schema_match or not algorithm_match:
+              raise SystemExit("Failed to extract manifest envelope constants")
+          supported_schema = int(schema_match.group(1))
+          supported_algorithm = algorithm_match.group(1)
           m = re.search(r'DEFAULT_PUBLIC_KEY_BASE64\s*=\s*"([^"]+)"', verifier)
           if not m:
               raise SystemExit("Failed to extract DEFAULT_PUBLIC_KEY_BASE64")
@@ -40,6 +46,12 @@ jobs:
           pub_path.write_text(m.group(1) + "\n", encoding="utf-8")
 
           envelope = json.loads(pathlib.Path("manifest.json").read_text(encoding="utf-8"))
+          if envelope.get("schema") != supported_schema:
+              raise SystemExit(f"Invalid manifest envelope schema: {envelope.get('schema')}")
+          algorithm = envelope.get("alg")
+          if not isinstance(algorithm, str) or algorithm.strip() != supported_algorithm:
+              raise SystemExit(f"Invalid manifest envelope algorithm: {algorithm}")
+          print(f"Manifest envelope schema={supported_schema} alg={supported_algorithm}")
           payload = json.loads(base64.b64decode(envelope["payloadBase64"]).decode("utf-8"))
           rev = int(payload.get("revision", 0))
           if payload.get("schema") != 2 or not (2020010101 <= rev <= 2099123199):
