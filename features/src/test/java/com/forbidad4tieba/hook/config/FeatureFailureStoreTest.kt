@@ -136,6 +136,73 @@ class FeatureFailureStoreTest {
     }
 
     @Test
+    fun failureCapturedBeforeInitializationSurvivesPreferenceLoadAndRestart() {
+        val key = AdPreferences.KEY_BLOCK_AD_FEED
+        FeatureFailureStore.recordRuntimeFailure(
+            source = "install",
+            owner = "FeedAdHook",
+            prefKey = key,
+            message = "FAILED: missing target",
+            showToast = false,
+        )
+        val storage = TestPreferences<Any>(
+            mutableMapOf(),
+            readMethods = setOf("getStringSet", "getString"),
+            editorMethods = setOf("putStringSet", "putString", "apply"),
+        )
+        val unsafe = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val context = (unsafe.get(null) as Unsafe).allocateInstance(FailureContext::class.java) as FailureContext
+        context.preferences = storage.prefs
+
+        FeatureFailureStore.init(context)
+
+        assertEquals(setOf(key), FeatureFailureStore.unavailableKeySnapshot())
+        assertEquals(
+            listOf(CapturedFailure("install", "FeedAdHook", key, "FAILED: missing target")),
+            FeatureFailureStore.snapshot(),
+        )
+        assertEquals(1, storage.writes)
+
+        FeatureFailureStore.resetForTest()
+        FeatureFailureStore.init(context)
+
+        assertEquals(setOf(key), FeatureFailureStore.unavailableKeySnapshot())
+        assertEquals(
+            listOf(CapturedFailure("install", "FeedAdHook", key, "FAILED: missing target")),
+            FeatureFailureStore.snapshot(),
+        )
+    }
+
+    @Test
+    fun repeatedLinkErrorsIgnoreProcessIdentitiesButKeepLibraryAndFailureDetails() {
+        fun error(library: String, id: String, cookie: Long) =
+            "load0: UnsatisfiedLinkError: $library already opened by ClassLoader 0x$id(InMemoryDexFile[cookie=[0, $cookie]])"
+        val stored = CapturedFailure("runtime", "Loader", null, error("one.so", "af10", 1456L))
+        val previous = requireNotNull(CapturedFailure.fromJson(stored.toJson()))
+        val seen = hashSetOf<String>()
+        assertTrue(previous.markToastSeen(seen))
+        val store = FeatureFailureStore
+        for (id in listOf("bb31", "c2")) {
+            store.recordRuntimeFailure("runtime", "Loader", null, error("one.so", id, 42L))
+        }
+        assertEquals(previous, store.snapshot().single())
+        assertFalse(store.snapshot().single().markToastSeen(seen))
+        store.recordRuntimeFailure("runtime", "Loader", null, error("two.so", "c2", 42L))
+        store.recordRuntimeFailure("runtime", "Loader", null, "load0: UnsatisfiedLinkError: one.so missing symbol")
+        assertEquals(3, store.snapshot().size)
+
+        val prefix = "loadLibrary0: UnsatisfiedLinkError: ".padEnd(168, 'p')
+        for (library in listOf("one.so", "two.so")) {
+            for (cookie in listOf(1234567890L, 9876543210L)) {
+                val loader = "InMemoryDexFile[cookie=[0, $cookie]]" + "path/".repeat(60)
+                store.recordRuntimeFailure("runtime", "Loader", null, "$prefix$loader couldn't find $library")
+            }
+        }
+        assertEquals(5, store.snapshot().size)
+        assertTrue(store.snapshot().last().message.endsWith("two.so"))
+    }
+
+    @Test
     fun reloadSuppressesRepeatedToastPostsWithoutSuppressingNewFailuresOrDisablingOtherKeys() {
         val storage = TestPreferences<Any>(
             mutableMapOf(), readMethods = setOf("getStringSet", "getString"),

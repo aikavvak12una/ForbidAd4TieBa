@@ -43,7 +43,7 @@ internal object HookSymbolCachePolicy {
             symbols.dexKitRuleVersion != HookSymbols.DEXKIT_RULE_VERSION
         ) return false
         return when (symbols.source) {
-            "unsupported" -> true
+            "unsupported" -> symbols.scanErrors.isEmpty()
             "scan", "partial" -> symbols.createdAt > 0L
             else -> false
         }

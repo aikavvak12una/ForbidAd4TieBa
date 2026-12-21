@@ -34,12 +34,22 @@ internal data class CapturedFailure(
     }
 
     companion object {
+        // ART embeds process-local class loader addresses and Dex cookies in link errors.
+        private val loaderIdentity by lazy {
+            Regex("""(ClassLoader 0x)[0-9a-fA-F]+|(InMemoryDexFile\[cookie=)\[[0-9, ]+]""")
+        }
+
+        fun stableMessage(message: String): String {
+            if ("UnsatisfiedLinkError:" !in message) return message
+            return loaderIdentity.replace(message) { it.groupValues[1] + it.groupValues[2] + "*" }
+        }
+
         fun fromJson(obj: JSONObject): CapturedFailure? {
             val source = obj.optString("source").takeIf { it.isNotBlank() } ?: return null
             val owner = obj.optString("owner").takeIf { it.isNotBlank() } ?: return null
             val message = obj.optString("message").takeIf { it.isNotBlank() } ?: return null
             val prefKey = obj.optString("prefKey").takeIf { it.isNotBlank() }
-            return CapturedFailure(source, owner, prefKey, message)
+            return CapturedFailure(source, owner, prefKey, stableMessage(message))
         }
     }
 }
@@ -224,14 +234,17 @@ internal object FeatureFailureStore {
     }
 
     private fun loadFromPrefsLocked(sp: SharedPreferences) {
+        val pendingFailures = failures.values.toList()
+        val pendingUnavailableKeys = unavailableKeys.toSet()
+        val pendingToastedKeys = toastedKeys.toSet()
+        val storedKeys = sp.getStringSet(PREF_UNAVAILABLE_KEYS, null).orEmpty()
+        val raw = sp.getString(PREF_FAILURES_JSON, null)
         unavailableKeys.clear()
         failures.clear()
         toastedKeys.clear()
-        val storedKeys = sp.getStringSet(PREF_UNAVAILABLE_KEYS, null).orEmpty()
         for (key in storedKeys) {
             if (key.isNotBlank()) unavailableKeys.add(key)
         }
-        val raw = sp.getString(PREF_FAILURES_JSON, null)
         if (!raw.isNullOrBlank()) {
             runCatching {
                 val arr = JSONArray(raw)
@@ -244,6 +257,15 @@ internal object FeatureFailureStore {
             }
             failures.values.forEach { it.markToastSeen(toastedKeys) }
         }
+        var pendingStateWasAdded = false
+        for (key in pendingUnavailableKeys) {
+            if (unavailableKeys.add(key)) pendingStateWasAdded = true
+        }
+        for (failure in pendingFailures) {
+            if (addFailureLocked(failure)) pendingStateWasAdded = true
+        }
+        toastedKeys.addAll(pendingToastedKeys)
+        if (pendingStateWasAdded) persistLocked(sp)
     }
 
     private fun persistLocked(sp: SharedPreferences) {
@@ -263,11 +285,14 @@ internal object FeatureFailureStore {
         context.getSharedPreferences(ModuleDataPaths.FEATURE_FAILURES, Context.MODE_PRIVATE)
 
     private fun boundMessage(raw: String): String {
-        val trimmed = raw.trim()
-        return if (trimmed.length > MAX_MESSAGE_LENGTH) {
-            trimmed.take(MAX_MESSAGE_LENGTH) + "..."
-        } else {
-            trimmed
+        // Normalize first so the length limit cannot cut a loader identity in half.
+        val trimmed = CapturedFailure.stableMessage(raw.trim())
+        if (trimmed.length <= MAX_MESSAGE_LENGTH) return trimmed
+        // ART may put the missing library name after a long loader description.
+        if ("UnsatisfiedLinkError:" in trimmed) {
+            val half = MAX_MESSAGE_LENGTH / 2
+            return trimmed.take(half) + "..." + trimmed.takeLast(half)
         }
+        return trimmed.take(MAX_MESSAGE_LENGTH) + "..."
     }
 }

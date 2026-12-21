@@ -34,7 +34,16 @@ object HookInstaller {
             InstallState.FAILED, InstallState.PARTIAL, InstallState.ROLLED_BACK, InstallState.ROLLBACK_FAILED -> {
                 XposedCompat.logW(record.formatLine())
                 if (outcome.state != InstallState.PARTIAL) {
-                    onInstallFailure?.invoke(record, entry.failureKey)
+                    try {
+                        onInstallFailure?.invoke(record, entry.failureKey)
+                    } catch (reporterFailure: Throwable) {
+                        runCatching {
+                            XposedCompat.logW(
+                                "HookInstall[${entry.id}] failure reporter failed: " +
+                                    "${reporterFailure.javaClass.simpleName}: ${reporterFailure.message}",
+                            )
+                        }
+                    }
                 }
             }
             else -> XposedCompat.logD { record.formatLine() }

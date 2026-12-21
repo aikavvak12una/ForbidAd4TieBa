@@ -41,6 +41,16 @@ class HookSymbolCacheTest {
         assertFalse(HookSymbolCachePolicy.isUsable(buildHookSymbols { source = "scan"; createdAt = 0 }))
     }
 
+    @Test fun unsupportedSnapshotWithScanFailureIsNotReusable() {
+        val failedScan = HookSymbols.unsupported(
+            scanErrors = listOf("Scan :: temporary DexKit failure"),
+            createdAt = 1,
+        )
+
+        assertFalse(HookSymbolCachePolicy.isUsable(failedScan))
+        assertTrue(HookSymbolCachePolicy.isUsable(HookSymbols.unsupported(createdAt = 1)))
+    }
+
     @Test fun memoryCachePublishesAndInvalidatesFingerprintWithItsSymbols() {
         val cache = HookSymbolMemoryCache()
         val first = HookSymbols.unsupported(createdAt = 1)

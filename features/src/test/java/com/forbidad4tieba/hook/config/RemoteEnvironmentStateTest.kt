@@ -53,6 +53,22 @@ class RemoteEnvironmentStateTest {
     }
 
     @Test
+    fun persistedRemoteLockIsReadableBeforeInitializationWithoutPublishingOrWritingState() {
+        val fixture = fixture(unlocked = true, unlockBlocked = true)
+        prefsField.set(null, null)
+        assertFalse(ConfigManager.isInitialized())
+        assertFalse(RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote)
+
+        assertTrue(RemoteEnvironmentState.isRestrictedFeatureUnlockBlocked(fixture.context))
+
+        assertFalse(ConfigManager.isInitialized())
+        assertFalse(RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote)
+        assertEquals(true, fixture.user.values[AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED])
+        assertEquals(0, fixture.user.writes)
+        assertEquals(0, fixture.state.writes)
+    }
+
+    @Test
     fun unlockedUserRemainsUnlockedWhenRemoteLockIsInactive() {
         val fixture = fixture(unlocked = false, unlockBlocked = false)
         assertFalse(RemoteEnvironmentState.isRestrictedFeatureUnlockBlocked(fixture.context))

@@ -37,6 +37,103 @@ class ConfigManagerTest {
         .getDeclaredField("installed").apply { isAccessible = true }
 
     @Test
+    fun earlyCloudHotUpdateGateHonorsPersistedAndPublishedLocksWithoutInitialization() {
+        val previousPrefs = prefsField.get(null)
+        val previousRemoteLock = RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote
+        val choices = mapOf(
+            AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+            PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to true,
+            PerformancePreferences.KEY_BLOCK_CLOUD_HOT_UPDATE to true,
+        )
+        try {
+            prefsField.set(null, null)
+            for ((persistedLock, publishedLock) in listOf(false to false, true to false, false to true, true to true)) {
+                val user = TestPreferences(choices, readMethods = setOf("getAll"))
+                val state = TestPreferences(
+                    mapOf(RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key to persistedLock),
+                    readMethods = setOf("getBoolean"),
+                )
+                val context = earlyGateContext(user.prefs, state.prefs)
+                RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = publishedLock
+                assertFalse(ConfigManager.isInitialized())
+
+                assertEquals(
+                    !persistedLock && !publishedLock,
+                    ConfigManager.readEarlyCloudHotUpdateBlockEnabled(context),
+                )
+
+                assertFalse(ConfigManager.isInitialized())
+                assertEquals(publishedLock, RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote)
+                assertEquals(choices, user.values)
+                assertEquals(0, user.writes)
+                assertEquals(0, state.writes)
+            }
+        } finally {
+            prefsField.set(null, previousPrefs)
+            RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = previousRemoteLock
+        }
+    }
+
+    @Test
+    fun earlyCloudHotUpdateGateRequiresEveryLocalChoiceWhenRemoteLockIsAbsent() {
+        val previousPrefs = prefsField.get(null)
+        val previousRemoteLock = RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote
+        val enabledChoices = mapOf(
+            AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+            PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to true,
+            PerformancePreferences.KEY_BLOCK_CLOUD_HOT_UPDATE to true,
+        )
+        val disabledChoices = listOf(
+            emptyMap(),
+            enabledChoices - AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED,
+            enabledChoices - PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION,
+            enabledChoices - PerformancePreferences.KEY_BLOCK_CLOUD_HOT_UPDATE,
+            enabledChoices + (AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to false),
+            enabledChoices + (PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to false),
+            enabledChoices + (PerformancePreferences.KEY_BLOCK_CLOUD_HOT_UPDATE to false),
+        )
+        val state = TestPreferences(emptyMap<String, Boolean>(), readMethods = setOf("getBoolean"))
+        try {
+            prefsField.set(null, null)
+            RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = false
+            for (choices in disabledChoices) {
+                val user = TestPreferences(choices, readMethods = setOf("getAll"))
+
+                assertFalse(ConfigManager.readEarlyCloudHotUpdateBlockEnabled(earlyGateContext(user.prefs, state.prefs)))
+                assertFalse(ConfigManager.isInitialized())
+            }
+        } finally {
+            prefsField.set(null, previousPrefs)
+            RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = previousRemoteLock
+        }
+    }
+
+    @Test
+    fun earlyCloudHotUpdateGateFailsClosedWhenPersistedRemoteLockCannotBeRead() {
+        val previousPrefs = prefsField.get(null)
+        val previousRemoteLock = RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote
+        val user = TestPreferences(
+            mapOf(
+                AccountPreferences.KEY_RESTRICTED_FEATURES_UNLOCKED to true,
+                PerformancePreferences.KEY_ENABLE_PERFORMANCE_OPTIMIZATION to true,
+                PerformancePreferences.KEY_BLOCK_CLOUD_HOT_UPDATE to true,
+            ),
+            readMethods = setOf("getAll"),
+        )
+        val unreadableState = TestPreferences(emptyMap<String, Boolean>())
+        try {
+            prefsField.set(null, null)
+            RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = false
+
+            assertFalse(ConfigManager.readEarlyCloudHotUpdateBlockEnabled(earlyGateContext(user.prefs, unreadableState.prefs)))
+            assertFalse(ConfigManager.isInitialized())
+        } finally {
+            prefsField.set(null, previousPrefs)
+            RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = previousRemoteLock
+        }
+    }
+
+    @Test
     fun concurrentRuntimeUpdatesPreserveEveryChangeAndPublicationVersion() {
         val previousSnapshot = snapshotField.get(null)
         val previousVersion = versionField.getLong(null)
@@ -207,6 +304,15 @@ class ConfigManagerTest {
             RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = previousRemoteLock
             buildIdentityField.set(null, previousBuildIdentity)
         }
+    }
+
+    private fun earlyGateContext(user: SharedPreferences, moduleState: SharedPreferences): PreferencesContext {
+        val unsafe = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
+        val context = (unsafe.get(null) as Unsafe).allocateInstance(PreferencesContext::class.java)
+            as PreferencesContext
+        context.user = user
+        context.moduleState = moduleState
+        return context
     }
 
     private fun preferences(values: MutableMap<String, Any>): TestPreferences<Any> = TestPreferences(

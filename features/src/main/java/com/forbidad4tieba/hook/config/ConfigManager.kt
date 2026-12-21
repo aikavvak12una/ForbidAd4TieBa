@@ -80,7 +80,7 @@ object ConfigManager {
     internal fun readEarlyCloudHotUpdateBlockEnabled(context: Context): Boolean = runCatching {
         val localPrefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val userSettings = UserSettingsReader.read(localPrefs)
-        !restrictedFeatureUnlockBlockedByRemote &&
+        !RemoteEnvironmentState.isRestrictedFeatureUnlockBlocked(context) &&
             AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.read(userSettings) &&
             PerformancePreferences.ENABLE_PERFORMANCE_OPTIMIZATION.read(userSettings) &&
             PerformancePreferences.BLOCK_CLOUD_HOT_UPDATE.read(userSettings)
