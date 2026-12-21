@@ -228,7 +228,7 @@ object ReplyVisibilityProbeHook {
         }
 
         val result = parseAgreeResult(json)
-        if (result.code.isNullOrBlank()) {
+        if (result == null) {
             retainPendingAfterFailure(
                 targets, tag, pending,
                 AgreeResult(
@@ -243,20 +243,16 @@ object ReplyVisibilityProbeHook {
             if (!pendingByTag.remove(tag, pending)) return
             !pending.timedOut && isProbeEnabled()
         }
-        if (result.code == CODE_SUCCESS) {
-            sendCancel(targets, pending)
-            if (notify) showToast(result.code.orEmpty() + result.message.orEmpty())
-        } else if (notify) {
-            handleProbeResult(targets, pending.request, result)
-        }
+        if (result.code == CODE_SUCCESS) sendCancel(targets, pending)
+        if (notify) handleProbeResult(targets, pending.request, result)
     }
 
-    private fun parseAgreeResult(json: JSONObject): AgreeResult {
+    private fun parseAgreeResult(json: JSONObject): AgreeResult? {
         val topCode = json.optText("error_code") ?: json.optText("errno")
         val error = json.optJSONObject("error")
         val nestedCode = error?.optText("errno") ?: error?.optText("error_code")
         return AgreeResult(
-            code = topCode ?: nestedCode,
+            code = topCode ?: nestedCode ?: return null,
             message = firstText(
                 json.optText("error_msg"),
                 json.optText("errmsg"),
@@ -274,18 +270,19 @@ object ReplyVisibilityProbeHook {
         request: ProbeRequest,
         result: AgreeResult,
     ) {
-        if (result.code != CODE_NOT_EXISTS) {
-            showToast(result.code.orEmpty() + result.message.orEmpty())
-            return
-        }
-        if (request.attempt < maxAttempts()) {
+        if (result.code == CODE_NOT_EXISTS && request.attempt < maxAttempts()) {
             XposedCompat.logD {
-                "$TAG retry probe pid=${request.pid} code=${result.code.orEmpty()}"
+                "$TAG retry probe pid=${request.pid} code=${result.code}"
             }
             scheduleRetry(targets, request)
             return
         }
-        showToast(result.code.orEmpty() + result.message.orEmpty())
+        val message = when (result.code) {
+            CODE_SUCCESS -> UiText.Settings.REPLY_VISIBILITY_PROBE_SUCCESS_MESSAGE
+            CODE_NOT_EXISTS -> UiText.Settings.REPLY_VISIBILITY_PROBE_NOT_PUBLIC_MESSAGE
+            else -> result.message ?: UiText.Settings.UNKNOWN
+        }
+        showToast(UiText.Settings.replyVisibilityProbeResult(message, result.code))
     }
 
     private fun handleSendFailed(
@@ -411,7 +408,7 @@ object ReplyVisibilityProbeHook {
     }
 
     private data class AgreeResult(
-        val code: String?,
+        val code: String,
         val message: String?,
     )
 }

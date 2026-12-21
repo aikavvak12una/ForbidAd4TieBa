@@ -357,8 +357,8 @@ object UiText {
         const val PB_LIKE_AUTO_REPLY_CONTENT_HINT = "输入点赞帖子后自动发送的回复"
         const val PB_LIKE_AUTO_REPLY_CONTENT_EMPTY = "回复内容不能为空"
         const val PB_LIKE_AUTO_REPLY_CONTENT_SAVED = "自动回复内容已保存"
-        const val REPLY_VISIBILITY_PROBE_LABEL = "评论检测"
-        const val REPLY_VISIBILITY_PROBE_DESC = "发送评论后 Toast 输出评论发送状态，用于检测评论是否仅自己可见"
+        const val REPLY_VISIBILITY_PROBE_LABEL = "回复可见性检测"
+        const val REPLY_VISIBILITY_PROBE_DESC = "发送评论后探测回复可见性，用于检测评论是否仅自己可见"
         const val REPLY_VISIBILITY_PROBE_DIALOG_TITLE = REPLY_VISIBILITY_PROBE_LABEL
         const val REPLY_VISIBILITY_PROBE_GUIDE =
             "通过点赞获取评论发布后检测时间内的评论状态"
@@ -367,6 +367,8 @@ object UiText {
         const val REPLY_VISIBILITY_PROBE_INTERVAL_UNIT = "ms"
         const val REPLY_VISIBILITY_PROBE_CONFIG_SAVED = "评论检测配置已保存"
         const val REPLY_VISIBILITY_PROBE_CONFIG_INVALID = "评论检测配置无效"
+        const val REPLY_VISIBILITY_PROBE_SUCCESS_MESSAGE = "成功"
+        const val REPLY_VISIBILITY_PROBE_NOT_PUBLIC_MESSAGE = "该回复可能未公开"
         const val REPLY_VISIBILITY_PROBE_CODE_SEND_FAILED = "send_failed"
         const val REPLY_VISIBILITY_PROBE_CODE_EMPTY_RESPONSE = "empty_response"
         const val REPLY_VISIBILITY_PROBE_CODE_MISSING_RESULT = "missing_result"
@@ -376,6 +378,8 @@ object UiText {
         const val REPLY_VISIBILITY_PROBE_TIMEOUT = "评论发送验证响应超时。"
         const val REPLY_VISIBILITY_PROBE_MISSING_RESULT =
             "无法获取点赞响应 error_code/error_msg。"
+        fun replyVisibilityProbeResult(message: String, code: String): String = "$message（$code）"
+
         fun replyVisibilityProbeMaxAttemptsDesc(min: Int, max: Int, defaultValue: Int): String =
             "返回成功前最大检测的次数，范围 $min-$max"
         fun replyVisibilityProbeIntervalDesc(min: Int, max: Int, defaultValue: Int): String =

@@ -1,15 +1,13 @@
 package com.forbidad4tieba.hook.feature.diagnostic
 
 import android.os.Handler
-import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.SettingsSnapshot
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.ReplyVisibilityProbeSymbols
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.ui.UiText
+import com.forbidad4tieba.hook.testing.setTestSettings
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import org.json.JSONObject
@@ -17,6 +15,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ReplyVisibilityProbeRuntimeTest {
+    @Test fun toastUsesKnownMessagesAndKeepsOtherServerMessagesBeforeTheCode() {
+        assertEquals(
+            "成功（0）",
+            UiText.Settings.replyVisibilityProbeResult(UiText.Settings.REPLY_VISIBILITY_PROBE_SUCCESS_MESSAGE, "0"),
+        )
+        assertEquals(
+            "该回复可能未公开（3280005）",
+            UiText.Settings.replyVisibilityProbeResult(UiText.Settings.REPLY_VISIBILITY_PROBE_NOT_PUBLIC_MESSAGE, "3280005"),
+        )
+        assertEquals("操作频繁（123）", UiText.Settings.replyVisibilityProbeResult("操作频繁", "123"))
+        assertEquals("未知（123）", UiText.Settings.replyVisibilityProbeResult(UiText.Settings.UNKNOWN, "123"))
+    }
+
     @Test fun acceptedProbeIsCancelledAndDuplicateResponsesCannotCancelTwice() = withRuntime { f ->
         val probe = f.start()
         f.complete(probe)
@@ -97,8 +108,7 @@ class ReplyVisibilityProbeRuntimeTest {
         private val replyMethod = Response::class.java.getMethod("replyDecode")
         private val agreeMethod = Response::class.java.getMethod("agreeDecode", Int::class.javaPrimitiveType, JSONObject::class.java)
         fun enabled(enabled: Boolean) {
-            ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply { isAccessible = true }
-                .set(null, SettingsSnapshot.bootstrap().copy(isReplyVisibilityProbeEnabled = enabled))
+            setTestSettings(SettingsSnapshot.bootstrap().copy(isReplyVisibilityProbeEnabled = enabled))
         }
         fun reply(allowResponse: Boolean = true) {
             val message = Message(99).apply { extra = Request() }
@@ -138,19 +148,13 @@ class ReplyVisibilityProbeRuntimeTest {
         }
     }
 
-    private fun withRuntime(test: (Fixture) -> Unit) {
-        val snapshot = ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply { isAccessible = true }
-        val module = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val previousSettings = snapshot.get(null)
-        val previousModule = module.get(null)
-        val api = FakeHookApi(allowLog = true)
+    private fun withRuntime(test: (Fixture) -> Unit) = withHookRuntime { api ->
         Handler.beginTest()
         try {
             reset()
             Manager.sent.clear(); Manager.liked = false; Manager.accept = true; Manager.throwAfterAccept = false
             Response.failMetadata = false
             Core.zid = "fixture-account"
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
             val f = Fixture(api)
             f.enabled(true)
             ReplyVisibilityProbeHook.hook(targets())
@@ -158,12 +162,7 @@ class ReplyVisibilityProbeRuntimeTest {
         } finally {
             try {
                 reset()
-                val hooks = RuntimeHooks::class.java.getDeclaredField("hooks").apply { isAccessible = true }
-                    .get(null) as OwnedHookSet<*, *>
-                assertTrue(hooks.rollback().isEmpty())
             } finally {
-                snapshot.set(null, previousSettings)
-                module.set(null, previousModule)
                 Handler.endTest()
             }
         }
