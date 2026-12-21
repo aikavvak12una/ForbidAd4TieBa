@@ -384,6 +384,8 @@ object UiText {
         const val DISABLE_AUTO_REFRESH_DESC = "保留首页缓存，阻止进入推荐页和回到前台时的自动刷新"
         const val DISABLE_PB_GESTURE_FONT_SCALE_LABEL = "禁用调整字号手势"
         const val DISABLE_PB_GESTURE_FONT_SCALE_DESC = "禁用帖子页双指缩放调整字号"
+        const val DISABLE_PB_DOUBLE_CLICK_LIKE_LABEL = "禁用双击点赞"
+        const val DISABLE_PB_DOUBLE_CLICK_LIKE_DESC = "禁用帖子正文、评论和楼中楼的双击点赞手势"
         const val LZL_STYLE_TITLE = "楼中楼样式与排序"
         const val LZL_STYLE_DESC = "选择楼中楼样式与排序"
         const val LZL_STYLE_NEW = "新版"

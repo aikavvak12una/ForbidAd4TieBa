@@ -51,6 +51,7 @@ internal object SymbolContracts {
         AutoRefreshContract,
         AutoLoadMoreContract,
         PbGestureScaleContract,
+        PbDoubleClickLikeContract,
         PbLikeAutoReplyContract,
         CollectionContract,
         HistoryContract,

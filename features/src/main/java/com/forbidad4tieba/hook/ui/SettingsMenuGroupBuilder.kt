@@ -197,6 +197,7 @@ internal object SettingsMenuGroupBuilder {
             ),
             SwitchItem(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             SwitchItem(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
+            SwitchItem(ExtensionPreferences.DISABLE_PB_DOUBLE_CLICK_LIKE),
             *SimpleToggle.entries.filter { it.group == SimpleToggle.Group.EXTENSION }.map { toggle ->
                 if (toggle == SimpleToggle.ARCHIVE_THREAD_ON_FAVORITE) {
                     SwitchItem(

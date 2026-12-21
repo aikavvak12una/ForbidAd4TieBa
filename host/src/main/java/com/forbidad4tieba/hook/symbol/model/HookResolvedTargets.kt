@@ -338,6 +338,21 @@ data class PbGestureScaleSymbols(
     val dispatchMethod: Method,
 )
 
+data class PbDoubleClickLikeSymbols(
+    val nativeDoubleClickMethods: List<Method>,
+    val legacyCommentDoubleClickMethods: List<Method>,
+    val pageBrowserDoubleClickMethods: List<Method>,
+    val pageBrowserImageDoubleClickMethods: List<Method> = emptyList(),
+    val webPageFinishedMethod: Method?,
+    val webListenerBinding: PbWebListenerBinding? = null,
+)
+
+data class PbWebListenerBinding(
+    val listenerClass: Class<*>,
+    val setListener: Method,
+    val getInnerWebView: Method,
+)
+
 data class PbBottomEnterBarStableSymbols(
     val bottomEnterBarViewClass: Class<*>?,
     val bottomEnterBarRefreshMethods: List<Method>,

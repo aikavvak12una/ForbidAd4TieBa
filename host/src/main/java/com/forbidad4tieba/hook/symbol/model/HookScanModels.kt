@@ -83,6 +83,11 @@ internal data class DexPbLikeAgreeClickMatch(
     val evidence: String,
 )
 
+internal data class DexPbDoubleClickMethodMatch(
+    val ownerClassName: String,
+    val methodName: String,
+)
+
 internal data class DexGameFloatingBarMatch(
     val controllerClassName: String,
     val showMethodName: String,

@@ -178,6 +178,7 @@ internal object EffectiveSettingsPolicy {
             isOpenWebLinkInSystemBrowserEnabled = featureBoolean(ExtensionPreferences.OPEN_WEB_LINK_IN_SYSTEM_BROWSER),
             isAutoRefreshDisabled = featureBoolean(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             isPbGestureFontScaleDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
+            isPbDoubleClickLikeDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_DOUBLE_CLICK_LIKE),
             lzlStyle = lzlStyle,
             isDefaultLzlEarliestEnabled = lzlStyle == LzlStyle.OLD && featureBoolean(LzlStylePreferences.DEFAULT_EARLIEST),
             lzlFontScalePercent = lzlFontScalePercent,

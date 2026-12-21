@@ -58,6 +58,7 @@ object HookFeatureKey {
     const val DISABLE_SWAN_PRELOAD = "disable_swan_preload"
     const val OPTIMIZE_PB_SCROLL_POOL = "optimize_pb_scroll_pool"
     const val DISABLE_PB_GESTURE_FONT_SCALE = "disable_pb_gesture_font_scale"
+    const val DISABLE_PB_DOUBLE_CLICK_LIKE = "disable_pb_double_click_like"
     const val DISABLE_FORUM_NATIVE_TOP_SHIFT = "disable_forum_native_top_shift"
     const val FREE_COPY = "enable_free_copy"
     const val FREE_COPY_POST_BODY = "free_copy_post_body"
@@ -118,6 +119,7 @@ object HookFeatureKey {
         DISABLE_SWAN_PRELOAD,
         OPTIMIZE_PB_SCROLL_POOL,
         DISABLE_PB_GESTURE_FONT_SCALE,
+        DISABLE_PB_DOUBLE_CLICK_LIKE,
         DISABLE_FORUM_NATIVE_TOP_SHIFT,
         FREE_COPY,
         FREE_COPY_POST_BODY,

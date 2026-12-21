@@ -101,6 +101,32 @@ class AllSettingsBehaviorTest {
         assertTrue(enabled(childOff + enabledChoice))
     }
 
+    @Test fun pbDoubleClickLikeDisableIsIndependentAndRespectsCapability() {
+        fun enabled(values: Map<String, Any?>, available: Boolean = true, locked: Boolean = false): Boolean =
+            EffectiveSettingsPolicy.derive(
+                UserSettings(values),
+                HostCapabilities(
+                    mapOf(
+                        HookFeatureKey.DISABLE_PB_DOUBLE_CLICK_LIKE to if (available) {
+                            ConfigManager.ScanFeatureAvailabilityState.AVAILABLE
+                        } else {
+                            ConfigManager.ScanFeatureAvailabilityState.DISABLED
+                        },
+                    ),
+                ),
+                RemoteSettingsPolicy(locked),
+            ).snapshot.isPbDoubleClickLikeDisabled
+
+        val enabledChoice = mapOf<String, Any?>(
+            ExtensionPreferences.KEY_DISABLE_PB_DOUBLE_CLICK_LIKE to true,
+        )
+        assertFalse(enabled(emptyMap()))
+        assertTrue(enabled(enabledChoice))
+        assertTrue(enabled(enabledChoice, locked = true))
+        assertFalse(enabled(enabledChoice, available = false))
+        assertFalse(enabled(mapOf(ExtensionPreferences.KEY_DISABLE_PB_DOUBLE_CLICK_LIKE to false)))
+    }
+
     @Test fun contentKeywordAndUserIdCommentFiltersRespectMasterAndCapabilities() {
         fun derive(
             values: Map<String, Any?>,
@@ -416,6 +442,7 @@ class AllSettingsBehaviorTest {
                     .replace(", isPerformanceOptimizationEnabled=", "$retiredBeforePerformanceMaster, isPerformanceOptimizationEnabled=")
                     .replace(", isPrivateReadReceiptInvisibleEnabled=", "$retiredBeforePrivateReceipt, isPrivateReadReceiptInvisibleEnabled=")
                     .replace(", isAutoRefreshDisabled=", "$retiredBackgroundProjection, isAutoRefreshDisabled=")
+                    .replace(Regex(", isPbDoubleClickLikeDisabled=(?:true|false)"), "")
                 val retiredDetailedLogging =
                     ", isDetailedLoggingEnabled=${result.snapshot.areRestrictedFeaturesUnlocked && values["enable_detailed_logging"] == true}"
                 val legacySnapshot = performanceProjection.substringBefore(", commentLevelFilter=")

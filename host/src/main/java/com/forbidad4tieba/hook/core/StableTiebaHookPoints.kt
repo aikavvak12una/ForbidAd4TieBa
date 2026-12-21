@@ -52,6 +52,8 @@ object StableTiebaHookPoints {
         "com.baidu.tieba.pb.widget.adapter.PbFirstFloorRecommendAdapter"
     const val PB_FIRST_FLOOR_RECOMMEND_DATA_CLASS =
         "com.baidu.tieba.pb.data.PbFirstFloorRecommendData"
+    const val PB_FIRST_FLOOR_DOUBLE_CLICK_ANIMATION_CLASS =
+        "com.baidu.tieba.pb.PbFirstFloorDoubleClickAnimation"
     const val PB_LEGACY_HEADER_BUSINESS_KT_CLASS =
         "com.baidu.tieba.pb.legacy.header.LegacyHeaderBusinessKt"
     const val PB_POST_DATA_CLASS = "com.baidu.tieba.tbadkcore.data.PostData"
@@ -78,6 +80,13 @@ object StableTiebaHookPoints {
         "com.baidu.tieba.pb.pagebrowser.comment.floor.user.CommentFloorUserView"
     const val PB_COMMENT_FLOOR_CONTENT_VIEW_CLASS =
         "com.baidu.tieba.pb.pagebrowser.comment.floor.content.CommentFloorContentView"
+    const val PB_COMMENT_FLOOR_SUB_FULL_VIEW_CLASS =
+        "com.baidu.tieba.pb.pagebrowser.comment.floor.sub.subfloor.CommentFloorSubFloorFullView"
+    val PB_PAGE_BROWSER_DOUBLE_CLICK_OWNERS = listOf(
+        PB_COMMENT_FLOOR_VIEW_CLASS,
+        PB_COMMENT_FLOOR_CONTENT_VIEW_CLASS,
+        PB_COMMENT_FLOOR_SUB_FULL_VIEW_CLASS,
+    )
     const val PB_COMMENT_FLOOR_SUB_VIEW_CLASS =
         "com.baidu.tieba.pb.pagebrowser.comment.floor.sub.CommentFloorSubView"
     const val PB_THREAD_SKIN_VIEW_CLASS = "com.baidu.tieba.pb.ThreadSkinView"
@@ -91,6 +100,7 @@ object StableTiebaHookPoints {
     // tbadk core widgets and utilities that are referenced by public package/class names.
     const val AGREE_VIEW_CLASS = "com.baidu.tbadk.core.view.AgreeView"
     const val AGREE_DATA_CLASS = "com.baidu.tieba.tbadkcore.data.AgreeData"
+    const val METHOD_SET_AGREE_SOURCE = "setAgreeSource"
     const val PB_NEW_INPUT_CONTAINER_CLASS = "com.baidu.tbadk.editortools.pb.PbNewInputContainerV2"
     const val MESSAGE_RED_DOT_VIEW_CLASS = "com.baidu.tbadk.core.view.MessageRedDotView"
     const val SUB_PB_REPLY_ADAPTER_CLASS =

@@ -68,6 +68,7 @@ import com.forbidad4tieba.hook.feature.ui.PbTopEnterBarBlockFeature
 import com.forbidad4tieba.hook.feature.ui.PbFloorDecorationsFeature
 import com.forbidad4tieba.hook.feature.ui.PbCommentAutoLoadFeature
 import com.forbidad4tieba.hook.feature.ui.PbDisableGestureFontScaleFeature
+import com.forbidad4tieba.hook.feature.web.PbDisableDoubleClickLikeFeature
 import com.forbidad4tieba.hook.feature.ui.PbLikeAutoReplyFeature
 import com.forbidad4tieba.hook.feature.ui.UpgradePopWindowBlockFeature
 import com.forbidad4tieba.hook.feature.ui.SystemSplashFeature
@@ -158,6 +159,7 @@ internal object FeatureCatalog {
         AutoLoadMoreFeature,
         PbCommentAutoLoadFeature,
         PbDisableGestureFontScaleFeature,
+        PbDisableDoubleClickLikeFeature,
         PbLikeAutoReplyFeature,
         InputMemeBarBlockFeature,
         MsgTabDefaultNotifyFeature,

@@ -18,6 +18,8 @@ object ExtensionPreferences {
 
     const val KEY_DISABLE_PB_GESTURE_FONT_SCALE = "disable_pb_gesture_font_scale"
 
+    const val KEY_DISABLE_PB_DOUBLE_CLICK_LIKE = "disable_pb_double_click_like"
+
     const val KEY_ENABLE_AUTO_LOAD_MORE = "enable_auto_load_more"
 
     const val KEY_DEFAULT_NOTIFY_TAB = "default_notify_tab"
@@ -52,6 +54,10 @@ object ExtensionPreferences {
         KEY_DISABLE_PB_GESTURE_FONT_SCALE, false, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_PB_GESTURE_FONT_SCALE,
         SwitchPresentation(UiText.Settings.DISABLE_PB_GESTURE_FONT_SCALE_LABEL, UiText.Settings.DISABLE_PB_GESTURE_FONT_SCALE_DESC),
     )
+    internal val DISABLE_PB_DOUBLE_CLICK_LIKE = BooleanPreference(
+        KEY_DISABLE_PB_DOUBLE_CLICK_LIKE, false, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_PB_DOUBLE_CLICK_LIKE,
+        SwitchPresentation(UiText.Settings.DISABLE_PB_DOUBLE_CLICK_LIKE_LABEL, UiText.Settings.DISABLE_PB_DOUBLE_CLICK_LIKE_DESC),
+    )
     internal val ENABLE_AUTO_LOAD_MORE = BooleanPreference(
         KEY_ENABLE_AUTO_LOAD_MORE, false, PreferenceUse.SWITCH, HookFeatureKey.AUTO_LOAD_MORE,
         SwitchPresentation(UiText.Settings.AUTO_LOAD_MORE_LABEL, UiText.Settings.AUTO_LOAD_MORE_DESC),
@@ -71,6 +77,7 @@ object ExtensionPreferences {
         OPEN_WEB_LINK_IN_SYSTEM_BROWSER,
         DISABLE_AUTO_REFRESH,
         DISABLE_PB_GESTURE_FONT_SCALE,
+        DISABLE_PB_DOUBLE_CLICK_LIKE,
         ENABLE_AUTO_LOAD_MORE,
         DEFAULT_NOTIFY_TAB,
         CLEAN_SHARE_TRACKING_PARAMS,
