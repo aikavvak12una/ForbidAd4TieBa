@@ -54,6 +54,7 @@ class NativeOfflineTrialImageFilesTest {
         val entry = NativeOfflineViewedOriginals.Entry(
             "2".repeat(64), "image/11", "a".repeat(32), listOf("3".repeat(64)),
             picId = 301L, postId = 1001L, originalSize = 46842L,
+            sourceUrl = "https://tiebapic.baidu.com/forum/pic/item/viewed.jpg?tbpicau=test",
         )
         assertTrue(originals.record(entry))
         assertEquals(entry, originals.read("1".repeat(64), picId = 301L, postId = 1001L))

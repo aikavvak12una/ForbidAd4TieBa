@@ -1,6 +1,8 @@
 package com.forbidad4tieba.hook.feature.ui
 
+import com.forbidad4tieba.hook.feature.shared.ImageOriginalUrlPolicy
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets
+import com.forbidad4tieba.hook.symbol.model.alternateOfflineImageKey
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
@@ -11,6 +13,7 @@ internal class NativeOfflineArchiveMedia(
     val original: Boolean,
     val preview: File? = null,
     val gallery: File? = null,
+    val sourceUrl: String? = null,
 ) {
     val inlineFile: File get() = preview ?: file
     val fullFile: File get() = if (original) file else gallery ?: file
@@ -19,6 +22,15 @@ internal class NativeOfflineArchiveMedia(
     companion object {
         const val MAX_SINGLE_IMAGE_BYTES = 64L * 1024 * 1024
         const val MAX_SINGLE_AVATAR_BYTES = 2L * 1024 * 1024
+        const val MAX_SOURCE_URL_LENGTH = 2048
+
+        fun normalizeSourceUrl(raw: String?): String? {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty() || trimmed.length > MAX_SOURCE_URL_LENGTH) return null
+            if (!ImageOriginalUrlPolicy.isHttpUrl(trimmed)) return null
+            if (trimmed.any { it.code < 0x20 || it.code == 0x7F }) return null
+            return trimmed
+        }
     }
 }
 
@@ -45,12 +57,14 @@ internal class NativeOfflineArchiveMediaCapture(
     private val openCachedOriginal: ((NativeOfflineViewedOriginals.Entry, Long?) -> InputStream?)?,
     private val openDownloadedOriginal: ((NativeOfflineTrialTargets.Image, Long) -> InputStream?)?,
     private val openCachedLegacyImage: ((String, Int, Long) -> InputStream?)?,
+    private val downloadedOriginalCandidates: (NativeOfflineTrialTargets.Image) -> List<String>,
 ) {
     data class Batch(
         val images: List<NativeOfflineArchiveDb.MediaRecord>,
         val imageKeys: List<String>,
         val avatars: List<NativeOfflineArchiveDb.AvatarRecord>,
         val avatarKeys: List<String>,
+        val keyAliases: Map<String, String>,
     ) {
         val isEmpty: Boolean get() = images.isEmpty() && imageKeys.isEmpty() && avatars.isEmpty() && avatarKeys.isEmpty()
     }
@@ -61,6 +75,8 @@ internal class NativeOfflineArchiveMediaCapture(
     )
 
     private val knownMedia = HashMap<String, NativeOfflineArchiveDb.MediaRecord>()
+    private val keyAliases = HashMap<String, String>()
+    private val canonicalKeys = HashMap<String, String>()
     private val knownAvatars = HashSet<String>()
     private val trackedImages = LinkedHashMap<String, NativeOfflineTrialTargets.Image>()
     private data class AvatarRequest(val source: String, val legacyType: Int? = null)
@@ -107,7 +123,7 @@ internal class NativeOfflineArchiveMediaCapture(
     fun recordOriginalLocked(entry: NativeOfflineViewedOriginals.Entry): Boolean {
         if (!viewedOriginals.record(entry)) return false
         trackedImages.forEach { (key, image) ->
-            val loaded = viewedOriginals.read(key, image.picId, image.postId, image.originSize)
+            val loaded = viewedOriginals.read(canonicalKeys[key] ?: key, image.picId, image.postId, image.originSize)
             if (loaded?.md5 == entry.md5) pendingImageWork[key] = image
         }
         return true
@@ -136,10 +152,15 @@ internal class NativeOfflineArchiveMediaCapture(
     }
 
     fun galleryKeyLocked(photo: NativeOfflineGalleryTransfer.Photo): String? =
-        photo.keys.mapNotNull(trackedImages::get).filter { image ->
+        photo.keys.mapNotNull { trackedImages[keyAliases[it] ?: it] }.filter { image ->
             (photo.postId == 0L || image.postId == photo.postId) &&
                 (photo.picId == null || image.picId == null || image.picId == photo.picId)
         }.distinctBy { it.key }.singleOrNull()?.key
+
+    fun imageSourceUrlLocked(key: String): String? =
+        trackedImages[key]?.let { image ->
+            NativeOfflineArchiveMedia.normalizeSourceUrl(image.displayUrl)
+        }
 
     fun stageImageLocked(record: NativeOfflineArchiveDb.MediaRecord) {
         pendingMediaRecords[record.key] = record
@@ -156,7 +177,7 @@ internal class NativeOfflineArchiveMediaCapture(
     }
 
     fun takeBatchLocked(): Batch = Batch(pendingMediaRecords.values.toList(), pendingThreadMediaKeys.toList(),
-        pendingAvatarRecords.values.toList(), pendingThreadAvatarKeys.toList()).also {
+        pendingAvatarRecords.values.toList(), pendingThreadAvatarKeys.toList(), keyAliases.toMap()).also {
         pendingMediaRecords.clear()
         pendingThreadMediaKeys.clear()
         pendingAvatarRecords.clear()
@@ -207,7 +228,19 @@ internal class NativeOfflineArchiveMediaCapture(
         clearRequestsLocked()
     }
 
-    fun registerImageLocked(image: NativeOfflineTrialTargets.Image) {
+    fun registerImageLocked(observation: NativeOfflineTrialTargets.Image) {
+        val key = observation.key
+        val legacy = sequenceOf(observation.originalUrl, observation.displayUrl).filterNotNull()
+            .plus(observation.displayAliases).distinct().mapNotNull { alternateOfflineImageKey(it, key) }.toList()
+        val storedKey = keyAliases[key] ?: if (key in knownMedia || key in trackedImages) key else {
+            legacy.firstOrNull { knownMedia[it]?.original == true } ?: legacy.firstOrNull(knownMedia::containsKey) ?: key
+        }
+        if (storedKey != key) {
+            keyAliases[key] = storedKey
+            canonicalKeys[storedKey] = key
+        }
+        for (old in legacy) if (old != storedKey) keyAliases[old] = storedKey
+        val image = if (storedKey == key) observation else observation.copy(key = storedKey)
         val prior = trackedImages[image.key]
         val observed = image.copy(displayAliases = (image.displayAliases + prior?.displayAliases.orEmpty()).distinct(),
             originalUrl = image.originalUrl ?: prior?.originalUrl, picId = image.picId ?: prior?.picId,
@@ -218,11 +251,30 @@ internal class NativeOfflineArchiveMediaCapture(
             imageRetryCounts.remove(image.key)
             imageRetryAfter.remove(image.key)
         }
+        if (saved != null && saved.sourceUrl.isNullOrBlank()) {
+            val updated = saved.withObservedSource(observed)
+            if (updated !== saved) stageImageLocked(updated)
+        }
         if (saved == null || saved.needsInline || (observed.longPicture && saved.original && saved.previewRelPath == null)) {
             if (imageRetryCounts.getOrDefault(image.key, 0) <= IMAGE_RETRY_LIMIT) pendingImageWork[image.key] = observed
         } else if (image.key !in knownMedia) {
             pendingThreadMediaKeys += image.key
         }
+    }
+
+    private fun NativeOfflineArchiveDb.MediaRecord.withObservedSource(
+        image: NativeOfflineTrialTargets.Image,
+    ): NativeOfflineArchiveDb.MediaRecord {
+        if (!sourceUrl.isNullOrBlank()) return this
+        val url = NativeOfflineArchiveMedia.normalizeSourceUrl(if (original) image.originalUrl else image.displayUrl)
+            ?: return this
+        // A filename key alone cannot distinguish a resized URL from the actual original.
+        // Older HEIF/AVIF keys include the full host and path, which can still be checked.
+        if (original) {
+            val canonical = canonicalKeys[key] ?: return this
+            if ('?' in url || '#' in url || alternateOfflineImageKey(url, canonical) != key) return this
+        }
+        return copy(sourceUrl = url)
     }
 
     fun registerPortraitLocked(portrait: String, fromSubfloor: Boolean = false) {
@@ -299,65 +351,77 @@ internal class NativeOfflineArchiveMediaCapture(
         val distinctDisplay = image.displayUrl != image.originalUrl
         val needSeparatePreview = image.longPicture && distinctDisplay
         if (existing != null && existing.original) {
+            val withUrl = existing.withObservedSource(image)
             if (needSeparatePreview && !repository.hasPreviewFile(accountId, existing)) {
                 val preview = readCachedPreview(image, deadlineNanos)
                 if (preview != null) {
-                    return existing.copy(previewRelPath = preview.first, previewByteSize = preview.second)
+                    return withUrl.copy(previewRelPath = preview.first, previewByteSize = preview.second)
                 }
             }
-            return existing
+            return withUrl
         }
         val viewedEntry = viewedOriginals.read(
-            imageKey = image.key,
+            imageKey = canonicalKeys[image.key] ?: image.key,
             picId = image.picId,
             postId = image.postId,
             originSize = image.originSize,
         )
-        val originalStream = viewedEntry?.let { entry ->
-            openCachedOriginal?.invoke(entry, if (entry.matchedBySize) image.originSize else null)
-        } ?: openDownloadedOriginal?.invoke(image, NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES)
-        if (originalStream != null) {
+        fun storeOriginal(stream: InputStream, url: String?): NativeOfflineArchiveDb.MediaRecord? {
             val stored = repository.storeImageFromStream(
-                accountId = accountId,
-                key = image.key,
-                stream = originalStream,
-                isOriginal = true,
-                deadlineNanos = deadlineNanos,
-            )
-            if (stored != null) {
-                if (distinctDisplay && stored.previewRelPath == null) {
-                    val preview = readCachedPreview(image, deadlineNanos)
-                    if (preview != null) {
-                        return stored.copy(previewRelPath = preview.first, previewByteSize = preview.second)
-                    }
-                }
-                return stored
+                accountId, image.key, stream, isOriginal = true, deadlineNanos = deadlineNanos, sourceUrl = url,
+            ) ?: return null
+            if (distinctDisplay && stored.previewRelPath == null) {
+                val preview = readCachedPreview(image, deadlineNanos)
+                if (preview != null) return stored.copy(previewRelPath = preview.first, previewByteSize = preview.second)
+            }
+            return stored
+        }
+        if (viewedEntry != null) {
+            val expectedSize = if (viewedEntry.matchedBySize) image.originSize else null
+            openCachedOriginal?.invoke(viewedEntry, expectedSize)?.let { stream ->
+                // Older receipts carry only the cache name. Never assume the protocol URL was loaded.
+                val source = viewedEntry.sourceUrl ?: ImageOriginalUrlPolicy
+                    .buildHighQualityCandidates(image.originalUrl, image.displayUrl)
+                    .singleOrNull { viewedEntry.md5.equals(ImageOriginalUrlPolicy.originalCacheName(it), ignoreCase = true) }
+                storeOriginal(stream, source)?.let { return it }
             }
         }
-        if (existing != null && !existing.needsInline) return existing
-        return storeCachedDisplay(image, deadlineNanos) { stream ->
-            repository.storeImageFromStream(accountId, image.key, stream, isOriginal = false, deadlineNanos = deadlineNanos)
+        if (openDownloadedOriginal != null) {
+            for (url in downloadedOriginalCandidates(image)) {
+                if (nanoTime() >= deadlineNanos || isCancelled()) break
+                val stream = openDownloadedOriginal(image.copy(originalUrl = url), NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES)
+                    ?: continue
+                storeOriginal(stream, url)?.let { return it }
+            }
+        }
+        if (existing != null && !existing.needsInline) {
+            return existing.withObservedSource(image)
+        }
+        return storeCachedDisplay(image, deadlineNanos) { stream, url ->
+            repository.storeImageFromStream(
+                accountId, image.key, stream, isOriginal = false, deadlineNanos = deadlineNanos, sourceUrl = url,
+            )
         } ?: existing
     }
 
     private fun readCachedPreview(
         image: NativeOfflineTrialTargets.Image,
         deadlineNanos: Long,
-    ): Pair<String, Long>? = storeCachedDisplay(image, deadlineNanos) { stream ->
+    ): Pair<String, Long>? = storeCachedDisplay(image, deadlineNanos) { stream, _ ->
         repository.storePreviewFromStream(accountId, image.key, stream, deadlineNanos)
     }
 
     private fun <T : Any> storeCachedDisplay(
         image: NativeOfflineTrialTargets.Image,
         deadlineNanos: Long,
-        store: (InputStream) -> T?,
+        store: (InputStream, String) -> T?,
     ): T? {
         val sources = sequenceOf(image.displayUrl).plus(image.displayAliases)
             .flatMap { NativeOfflineTrialImageFiles.previewCacheSources(it).asSequence() }.distinct()
         for (url in sources) {
             if (nanoTime() >= deadlineNanos) return null
             openCachedPreview?.invoke(url, NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES)?.let { stream ->
-                store(stream)?.let { return it }
+                store(stream, url)?.let { return it }
             }
             // Older views may have left the page. The exact URL can still be cached under a
             // resource type restored from another image on this page; no disk scan is needed.
@@ -367,7 +431,7 @@ internal class NativeOfflineArchiveMediaCapture(
             for (type in legacyTypes) {
                 if (nanoTime() >= deadlineNanos) return null
                 val stream = openCachedLegacyImage?.invoke(url, type, NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES) ?: continue
-                store(stream)?.let { return it }
+                store(stream, url)?.let { return it }
             }
         }
         return null

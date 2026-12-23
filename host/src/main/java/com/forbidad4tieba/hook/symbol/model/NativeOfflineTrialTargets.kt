@@ -19,7 +19,7 @@ import org.json.JSONObject
 
 internal fun isNativeOfflineTrialReplyFloor(floor: Int?): Boolean = floor != null && floor >= 0 && floor != 1
 
-private val tiebaImageHashFileName = Regex("^[a-f0-9]{20,64}\\.(?:jpg|jpeg|png|webp|gif|bmp)$")
+private val tiebaImageHashFileName = Regex("^[a-f0-9]{20,64}\\.(?:jpg|jpeg|png|webp|gif|bmp|heic|heif|avif)$")
 
 internal fun canonicalNativeOfflineImageIdentity(displayUrl: String, originalUrl: String?): String {
     val preferred = originalUrl?.takeIf { it.isNotBlank() } ?: displayUrl
@@ -39,9 +39,30 @@ internal fun canonicalNativeOfflineImageIdentity(displayUrl: String, originalUrl
 }
 
 internal fun canonicalNativeOfflineImageKey(displayUrl: String, originalUrl: String?): String {
-    val identity = canonicalNativeOfflineImageIdentity(displayUrl, originalUrl)
+    return offlineImageDigest(canonicalNativeOfflineImageIdentity(displayUrl, originalUrl))
+}
+
+private fun offlineImageDigest(identity: String): String {
     return MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
         .joinToString("") { (it.toInt() and 255).toString(16).padStart(2, '0') }
+}
+
+/** Before filename-based HEIF/AVIF matching, archives keyed these images by host and path. */
+fun alternateOfflineImageKey(url: String, key: String): String? {
+    val extension = url.substringBefore('?').substringBefore('#').substringAfterLast('.', "")
+    if (!extension.equals("heic", true) && !extension.equals("heif", true) && !extension.equals("avif", true)) return null
+    val uri = runCatching { URI(url) }.getOrNull() ?: return null
+    val host = uri.host?.lowercase(Locale.ROOT) ?: return null
+    val path = uri.path?.trim('/') ?: return null
+    val file = path.substringAfterLast('/', "").lowercase(Locale.ROOT)
+    if (!tiebaImageHashFileName.matches(file)) return null
+    val canonical = offlineImageDigest("pic:$file")
+    val legacy = offlineImageDigest("path:$host/$path")
+    return when (key) {
+        canonical -> legacy
+        legacy -> canonical
+        else -> null
+    }
 }
 
 class NativeOfflineTrialTargets internal constructor(

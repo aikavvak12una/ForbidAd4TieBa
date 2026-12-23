@@ -188,13 +188,18 @@ internal object NativeOfflineThreadExporter {
         val key = media.key.takeIf(keyPattern::matches) ?: return null
         val full = media.gallery ?: media.beforeOriginal ?: media.fullFile
         val filePath = assetPath(directory, key, full) ?: return null
+        val sourceUrl = NativeOfflineArchiveMedia.normalizeSourceUrl(media.sourceUrl)
         val preview = media.inlineFile.takeIf { it.canonicalFile != full.canonicalFile }?.let { file ->
-            assetPath("previews", key, file)?.let { path -> NativeOfflineThreadExportArchive.Asset(path, file) }
+            assetPath("previews", key, file)?.let { path ->
+                NativeOfflineThreadExportArchive.Asset(path, file, sourceUrl = sourceUrl)
+            }
         }
         val original = media.file.takeIf { media.original }?.let { file ->
-            assetPath("originals", key, file)?.let { path -> NativeOfflineThreadExportArchive.Asset(path, file) }
+            assetPath("originals", key, file)?.let { path ->
+                NativeOfflineThreadExportArchive.Asset(path, file, sourceUrl = sourceUrl)
+            }
         }
-        return NativeOfflineThreadExportArchive.Asset(filePath, full, preview, original)
+        return NativeOfflineThreadExportArchive.Asset(filePath, full, preview, original, sourceUrl = sourceUrl)
     }
 
     private fun assetPath(directory: String, key: String, file: java.io.File): String? {

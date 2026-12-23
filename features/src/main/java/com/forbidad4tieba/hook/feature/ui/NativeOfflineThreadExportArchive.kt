@@ -90,6 +90,7 @@ internal object NativeOfflineThreadExportArchive {
         val file: File,
         val preview: Asset? = null,
         val original: Asset? = null,
+        val sourceUrl: String? = null,
     )
 
     class ReaderDocument(
@@ -448,7 +449,21 @@ internal object NativeOfflineThreadExportArchive {
                 if (index > 0) append(',')
                 appendJsonString(this, path)
             }
-            append("]}")
+            append(']')
+            val assetUrls = assets.entries.mapNotNull { (path, asset) ->
+                asset.sourceUrl?.takeIf { it.isNotBlank() }?.let { path to it }
+            }
+            if (assetUrls.isNotEmpty()) {
+                append(",\"assetUrls\":{")
+                assetUrls.forEachIndexed { index, (path, url) ->
+                    if (index > 0) append(',')
+                    appendJsonString(this, path)
+                    append(':')
+                    appendJsonString(this, url)
+                }
+                append('}')
+            }
+            append('}')
         }
     }
 

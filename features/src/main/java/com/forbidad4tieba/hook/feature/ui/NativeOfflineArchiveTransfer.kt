@@ -1,6 +1,7 @@
 package com.forbidad4tieba.hook.feature.ui
 
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialTargets
+import com.forbidad4tieba.hook.symbol.model.alternateOfflineImageKey
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.utils.toLowerHex
 import java.io.ByteArrayOutputStream
@@ -62,6 +63,7 @@ internal object NativeOfflineArchiveTransfer {
                     val inline = media.preview ?: media.file.takeIf { !media.original && it != media.gallery }
                     inline?.let { put("inline", path(it)) }
                     media.gallery?.let { put("gallery", path(it)) }
+                    NativeOfflineArchiveMedia.normalizeSourceUrl(media.sourceUrl)?.let { put("url", it) }
                 }
             }))
             put("avatars", JSONArray(saved.avatars.map { avatar -> JSONArray(listOf(avatar.key, path(avatar.file))) }))
@@ -216,7 +218,14 @@ internal object NativeOfflineArchiveTransfer {
             val gallery = asset("gallery")
             val original = asset("original")
             require(inline != null || gallery != null || original != null)
-            ArchiveImage(key, inline, gallery, original)
+            val sourceUrl = if (row.has("url") && !row.isNull("url")) {
+                val rawUrl = row.get("url") as? String ?: throw IllegalArgumentException("Invalid archive media url")
+                NativeOfflineArchiveMedia.normalizeSourceUrl(rawUrl)
+                    ?: throw IllegalArgumentException("Invalid archive media url")
+            } else {
+                null
+            }
+            ArchiveImage(key, inline, gallery, original, sourceUrl)
         }
         val avatarKeys = HashSet<String>()
         val avatars = model.getJSONArray("avatars").mapRows { index, rows ->
@@ -232,11 +241,33 @@ internal object NativeOfflineArchiveTransfer {
 
     internal fun apply(repository: NativeOfflineArchiveRepository, accountId: String, plan: ImportPlan, isCurrent: () -> Boolean) {
         check(isCurrent()) { "Import account changed" }
+        val aliases = HashMap<String, String>()
+        if (plan.images.isNotEmpty()) {
+            val local = repository.readThreadState(accountId, plan.threadId, NativeOfflinePortableArchive.STORAGE_KEY,
+                includePostMetadata = false).mediaStates
+            val incoming = plan.images.mapTo(HashSet()) { it.key }
+            for (record in local.values) {
+                val other = alternateOfflineImageKey(record.sourceUrl ?: continue, record.key) ?: continue
+                if (other in incoming && other !in local && record.key !in incoming) aliases[other] = record.key
+            }
+            for (image in plan.images) {
+                val other = alternateOfflineImageKey(image.sourceUrl ?: continue, image.key) ?: continue
+                if (other in local && image.key !in local && other !in incoming) aliases[image.key] = other
+            }
+        }
         val newFiles = ArrayList<File>()
         try {
             val stagedMedia = plan.images.map { image ->
                 check(isCurrent()) { "Import account changed" }
-                repository.stageImportedImage(accountId, image.key, image.inline, image.gallery, image.original, newFiles)
+                repository.stageImportedImage(
+                    accountId = accountId,
+                    key = aliases[image.key] ?: image.key,
+                    inline = image.inline,
+                    gallery = image.gallery,
+                    original = image.original,
+                    newFiles = newFiles,
+                    sourceUrl = image.sourceUrl,
+                )
             }
             val stagedAvatars = plan.avatars.map { (key, file) ->
                 check(isCurrent()) { "Import account changed" }
@@ -246,9 +277,9 @@ internal object NativeOfflineArchiveTransfer {
             repository.applyPortableBatch(accountId, plan.threadId, plan.batch.copy(
                 media = stagedMedia, threadMediaKeys = stagedMedia.map { it.key },
                 avatars = stagedAvatars, threadAvatarKeys = stagedAvatars.map { it.key },
-            ), importing = true)
+            ), importing = true, imageKeyAliases = aliases)
         } catch (failure: Throwable) {
-            runCatching { repository.discardImportedFiles(accountId, newFiles, plan.images.map { it.key }, plan.avatars.map { it.first }) }
+            runCatching { repository.discardImportedFiles(accountId, newFiles, plan.images.map { aliases[it.key] ?: it.key }, plan.avatars.map { it.first }) }
                 .onFailure {
                     failure.addSuppressed(it)
                     XposedCompat.logW("[NativeOfflineArchiveTransfer] import cleanup failed: ${it.javaClass.simpleName}")
@@ -257,7 +288,13 @@ internal object NativeOfflineArchiveTransfer {
         }
     }
 
-    internal data class ArchiveImage(val key: String, val inline: File?, val gallery: File?, val original: File?)
+    internal data class ArchiveImage(
+        val key: String,
+        val inline: File?,
+        val gallery: File?,
+        val original: File?,
+        val sourceUrl: String? = null,
+    )
 
     private inline fun <Value> JSONArray.mapRows(read: (Int, JSONArray) -> Value): List<Value> =
         List(length()) { index -> read(index, this) }

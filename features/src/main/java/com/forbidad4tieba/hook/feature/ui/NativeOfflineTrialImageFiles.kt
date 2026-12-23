@@ -1,5 +1,6 @@
 package com.forbidad4tieba.hook.feature.ui
 
+import com.forbidad4tieba.hook.feature.shared.ImageOriginalUrlPolicy
 import java.io.DataInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -279,6 +280,7 @@ internal object NativeOfflineTrialImageFiles {
                 output.flush()
                 if (!hasTime(deadlineNanos)) return null
                 val format = detectExtension(header, headerSize, total) ?: return null
+                if (ImageOriginalUrlPolicy.isKnownPlaceholderImage(tempFile)) return null
                 reuseIdentical.firstOrNull { matchesBlob(tempFile, it, total, deadlineNanos) }?.let { return it to format }
                 if (!hasTime(deadlineNanos)) return null
                 output.fd.sync()

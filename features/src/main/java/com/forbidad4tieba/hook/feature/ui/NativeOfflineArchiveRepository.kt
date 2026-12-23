@@ -184,7 +184,10 @@ internal class NativeOfflineArchiveRepository(
         db(accountId).applyBatch(NativeOfflineArchiveDb.ThreadKey(threadId, hostStamp), batch)
     }
 
-    fun applyPortableBatch(accountId: String, threadId: String, batch: NativeOfflineArchiveDb.BatchWrite, importing: Boolean = false) {
+    fun applyPortableBatch(
+        accountId: String, threadId: String, batch: NativeOfflineArchiveDb.BatchWrite, importing: Boolean = false,
+        imageKeyAliases: Map<String, String> = emptyMap(),
+    ) {
         validateIdentifier(threadId)
         val stamp = NativeOfflinePortableArchive.STORAGE_KEY
         val database = db(accountId)
@@ -196,15 +199,22 @@ internal class NativeOfflineArchiveRepository(
             require(header == null || header.hostStamp == stamp && header.headerProto.isEmpty())
             require(batch.subfloorMetas.isEmpty())
             if (!exists && header == null) return
+            fun resolveKeys(post: NativeOfflineTrialExportPost): NativeOfflineTrialExportPost {
+                if (imageKeyAliases.isEmpty()) return post
+                return post.copy(content = post.content.map { block ->
+                    if (block !is NativeOfflineTrialExportBlock.Image) block
+                    else imageKeyAliases[block.key]?.let { block.copy(key = it) } ?: block
+                }, subposts = post.subposts.map(::resolveKeys))
+            }
             fun mergePost(json: String, id: Long, parent: Long?): NativeOfflineTrialExportPost? {
                 val savedJson = generationId?.let { database.readStoredPost(it, id, parent) }
-                if (savedJson == json) return null
-                val incoming = requireNotNull(NativeOfflinePortableArchive.readPost(json)).also { require(it.postId == id) }
+                if (imageKeyAliases.isEmpty() && savedJson == json) return null
+                val incoming = resolveKeys(requireNotNull(NativeOfflinePortableArchive.readPost(json))).also { require(it.postId == id) }
                 val saved = savedJson?.let(NativeOfflinePortableArchive::readPost)?.takeIf { it.postId == id }
                 val merged = when {
                     saved == null -> incoming
-                    importing -> NativeOfflinePortableArchive.mergePost(saved, incoming)
-                    else -> NativeOfflinePortableArchive.mergePost(incoming, saved)
+                    importing -> NativeOfflinePortableArchive.mergePost(resolveKeys(saved), incoming)
+                    else -> NativeOfflinePortableArchive.mergePost(incoming, resolveKeys(saved))
                 }
                 return merged.takeUnless { it == saved }
             }
@@ -329,7 +339,15 @@ internal class NativeOfflineArchiveRepository(
         return existingFile(dir, record.relPath) != null
     }
 
-    fun stageImportedImage(accountId: String, key: String, inline: File?, gallery: File?, original: File?, newFiles: MutableList<File>? = null): NativeOfflineArchiveDb.MediaRecord {
+    fun stageImportedImage(
+        accountId: String,
+        key: String,
+        inline: File?,
+        gallery: File?,
+        original: File?,
+        newFiles: MutableList<File>? = null,
+        sourceUrl: String? = null,
+    ): NativeOfflineArchiveDb.MediaRecord {
         validateHashKey(key)
         val dir = archiveDir()
         val existing = db(accountId).readMedia(key)?.let { resolveMedia(dir, it) }
@@ -359,6 +377,11 @@ internal class NativeOfflineArchiveRepository(
             key, relativePath(dir, primary), localOriginal != null,
             preview?.let { relativePath(dir, it) }, primary.length(), preview?.length() ?: 0,
             localGallery?.let { relativePath(dir, it) }, localGallery?.length() ?: 0,
+            sourceUrl = if (primary == existing?.file) {
+                existing.sourceUrl ?: NativeOfflineArchiveMedia.normalizeSourceUrl(sourceUrl).takeIf {
+                    !existing.original || original != null
+                }
+            } else NativeOfflineArchiveMedia.normalizeSourceUrl(sourceUrl),
         )
     }
 
@@ -400,10 +423,11 @@ internal class NativeOfflineArchiveRepository(
         isOriginal: Boolean,
         deadlineNanos: Long,
         maxBytes: Long = NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES,
+        sourceUrl: String? = null,
     ): NativeOfflineArchiveDb.MediaRecord? {
         var copying = false
         return try {
-            storeImage(accountId, key, isOriginal) { base, staging, reuseIdentical ->
+            storeImage(accountId, key, isOriginal, sourceUrl) { base, staging, reuseIdentical ->
                 copying = true
                 NativeOfflineTrialImageFiles.copyWithExtension(stream, base, maxBytes, deadlineNanos, staging, reuseIdentical)?.first
             }
@@ -418,7 +442,8 @@ internal class NativeOfflineArchiveRepository(
         url: String,
         deadlineNanos: Long,
         maxBytes: Long = NativeOfflineArchiveMedia.MAX_SINGLE_IMAGE_BYTES,
-    ): NativeOfflineArchiveDb.MediaRecord? = storeImage(accountId, key, isOriginal = false) { base, staging, reuseIdentical ->
+        sourceUrl: String? = url,
+    ): NativeOfflineArchiveDb.MediaRecord? = storeImage(accountId, key, isOriginal = false, sourceUrl = sourceUrl) { base, staging, reuseIdentical ->
         NativeOfflineTrialImageFiles.downloadWithExtension(url, base, maxBytes, deadlineNanos, staging, reuseIdentical)?.first
     }
 
@@ -426,17 +451,27 @@ internal class NativeOfflineArchiveRepository(
         accountId: String,
         key: String,
         isOriginal: Boolean,
+        sourceUrl: String? = null,
         write: (File, File, List<File>) -> File?,
     ): NativeOfflineArchiveDb.MediaRecord? {
         validateIdentifier(accountId)
         validateHashKey(key)
         val dir = archiveDir()
         val existing = db(accountId).readMedia(key)
+        val normalizedSourceUrl = NativeOfflineArchiveMedia.normalizeSourceUrl(sourceUrl)
         val currentFile = existing?.let { existingFile(dir, it.relPath) }
         val needsInline = existing?.needsInline == true && currentFile != null
-        if (existing != null && currentFile != null && (existing.original || (!isOriginal && !needsInline))) return existing
+        if (existing != null && currentFile != null && (existing.original || (!isOriginal && !needsInline))) {
+            return if (!existing.original && existing.sourceUrl.isNullOrBlank() && normalizedSourceUrl != null) {
+                existing.copy(sourceUrl = normalizedSourceUrl)
+            } else {
+                existing
+            }
+        }
         val savedPreview = existing?.previewRelPath?.let { existingFile(dir, it) }
-        if (!isOriginal && existing?.original == true && savedPreview != null) return existing
+        if (!isOriginal && existing?.original == true && savedPreview != null) {
+            return existing
+        }
         val gallery = existing?.galleryRelPath?.let { existingFile(dir, it) }
         val blob = when {
             isOriginal -> PhotoBlob.ORIGINAL
@@ -449,7 +484,11 @@ internal class NativeOfflineArchiveRepository(
         val size = written.length()
         if (size <= 0L) return null
         if (blob == PhotoBlob.PREVIEW && existing != null) {
-            return existing.copy(previewRelPath = relPath, previewByteSize = size)
+            return existing.copy(
+                previewRelPath = relPath,
+                previewByteSize = size,
+                sourceUrl = existing.sourceUrl ?: normalizedSourceUrl.takeUnless { existing.original },
+            )
         }
         val previewRelPath = savedPreview?.let { existing?.previewRelPath }
             ?: currentFile?.takeUnless { needsInline }?.let { existing?.relPath }
@@ -462,6 +501,7 @@ internal class NativeOfflineArchiveRepository(
             previewByteSize = if (savedPreview != null) savedPreview.length() else currentFile?.takeUnless { needsInline }?.length() ?: 0L,
             galleryRelPath = existing?.galleryRelPath,
             galleryByteSize = existing?.galleryByteSize ?: 0L,
+            sourceUrl = normalizedSourceUrl,
         )
     }
 
@@ -470,13 +510,21 @@ internal class NativeOfflineArchiveRepository(
         key: String,
         stream: InputStream,
         deadlineNanos: Long,
+        sourceUrl: String? = null,
     ): NativeOfflineArchiveDb.MediaRecord? = stream.use {
         validateIdentifier(accountId)
         validateHashKey(key)
         val dir = archiveDir()
         val existing = db(accountId).readMedia(key)
+        val normalizedSourceUrl = NativeOfflineArchiveMedia.normalizeSourceUrl(sourceUrl)
         val gallery = existing?.galleryRelPath?.let { existingFile(dir, it) }
-        if (gallery != null) return existing
+        if (gallery != null) {
+            return if (!existing.original && existing.sourceUrl.isNullOrBlank() && normalizedSourceUrl != null) {
+                existing.copy(sourceUrl = normalizedSourceUrl)
+            } else {
+                existing
+            }
+        }
         val primary = existing?.let { existingFile(dir, it.relPath) }
         val preview = existing?.previewRelPath?.let { existingFile(dir, it) }
         val written = NativeOfflineTrialImageFiles.copyWithExtension(
@@ -486,7 +534,7 @@ internal class NativeOfflineArchiveRepository(
         val path = relativePath(dir, written)
         val size = written.length().takeIf { it > 0L } ?: return null
         if (existing == null || (primary == null && !existing.original && preview == null)) {
-            return NativeOfflineArchiveDb.MediaRecord(key, path, false, null, size, 0L, path, size)
+            return NativeOfflineArchiveDb.MediaRecord(key, path, false, null, size, 0L, path, size, normalizedSourceUrl)
         }
         val coincidesWithInline = !existing.original && existing.previewRelPath == null && path == existing.relPath
         return existing.copy(
@@ -494,6 +542,7 @@ internal class NativeOfflineArchiveRepository(
             previewByteSize = if (coincidesWithInline) size else existing.previewByteSize,
             galleryRelPath = path,
             galleryByteSize = size,
+            sourceUrl = existing.sourceUrl ?: normalizedSourceUrl.takeUnless { existing.original },
         )
     }
 
@@ -661,7 +710,14 @@ internal class NativeOfflineArchiveRepository(
             else -> existingFile(accountDir, record.previewRelPath)
         }
         val file = primary ?: preview ?: gallery ?: return null
-        return NativeOfflineArchiveMedia(record.key, file, record.original && primary != null, preview?.takeIf { primary != null }, gallery)
+        return NativeOfflineArchiveMedia(
+            key = record.key,
+            file = file,
+            original = record.original && primary != null,
+            preview = preview?.takeIf { primary != null },
+            gallery = gallery,
+            sourceUrl = record.sourceUrl,
+        )
     }
 
     private fun resolveAvatar(accountDir: File, record: NativeOfflineArchiveDb.AvatarRecord): NativeOfflineArchiveMedia? {

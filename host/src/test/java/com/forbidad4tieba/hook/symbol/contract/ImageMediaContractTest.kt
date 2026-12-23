@@ -3,6 +3,7 @@ package com.forbidad4tieba.hook.symbol.contract
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import com.forbidad4tieba.hook.symbol.model.HookFeatureState
 import com.forbidad4tieba.hook.symbol.model.HookSymbolsBuilder
+import com.forbidad4tieba.hook.symbol.model.canonicalNativeOfflineImageKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -71,6 +72,13 @@ class ImageMediaContractTest {
         val missingCallbackCaps = ImageMediaContract.capabilities(missingViewCallback)
         assertEquals(HookFeatureState.PARTIAL, missingCallbackCaps[HookFeatureKey.PREFER_HIGH_QUALITY_IMAGE]?.state)
         assertTrue(missingCallbackCaps[HookFeatureKey.PREFER_HIGH_QUALITY_IMAGE]?.missingCritical.isNullOrEmpty())
+
+        val heicDisplay = "https://tiebapic.baidu.com/forum/w%3D720/sign=aaa/0123456789abcdef0123456789abcdef.heic?tbpicau=1"
+        val heicOrig = "https://tiebapic.baidu.com/forum/pic/item/0123456789abcdef0123456789abcdef.heic"
+        assertEquals(
+            canonicalNativeOfflineImageKey(heicDisplay, null),
+            canonicalNativeOfflineImageKey(heicDisplay, heicOrig),
+        )
     }
 
     @Test

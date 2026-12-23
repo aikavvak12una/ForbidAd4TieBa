@@ -1,6 +1,8 @@
 package com.forbidad4tieba.hook.feature.ui
 
+import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.feature.shared.ImageOriginalUrlPolicy
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialExportAuthor
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialExportPost
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialImageCache
@@ -42,8 +44,10 @@ internal class NativeOfflineArchiveSession(
     private val extractSubfloor: ((NativeOfflineTrialSubfloorTargets.Page) -> NativeOfflineTrialSubfloorTargets.ExtractedPage)? =
         subfloorTargets?.let { it::extractPage },
     openDownloadedOriginal: ((NativeOfflineTrialTargets.Image, Long) -> InputStream?)? = imageCache?.let { cache ->
-        { image, limit -> image.originalUrl?.let { original -> cache.openDownloadedOriginal(cacheDir, original,
-            listOf(image.displayUrl) + image.displayAliases, limit) } }
+        { image, limit ->
+            cache.openDownloadedOriginal(cacheDir, requireNotNull(image.originalUrl),
+                listOf(image.displayUrl) + image.displayAliases, limit)
+        }
     },
     openCachedLegacyImage: ((String, Int, Long) -> InputStream?)? = imageCache?.let { cache ->
         { source, type, limit -> cache.openLegacyImage(cacheDir, source, type, limit) }
@@ -93,6 +97,7 @@ internal class NativeOfflineArchiveSession(
         { hasHeader }, { closed }, { cancelled }, isCurrent,
         openCachedPreview, openCachedLegacyAvatar, storeAvatarFromUrl,
         openCachedOriginal, openDownloadedOriginal, openCachedLegacyImage,
+        downloadedOriginalCandidates = ::downloadedOriginalCandidates,
     )
 
     private var galleryQueued = false
@@ -414,15 +419,16 @@ internal class NativeOfflineArchiveSession(
 
     private fun storeGallery(photo: NativeOfflineGalleryTransfer.Photo, openStream: () -> InputStream?): Boolean {
         if (!canCompleteAccepted()) return false
-        val key = synchronized(lock) {
+        val (key, sourceUrl) = synchronized(lock) {
             if (!hasHeader) return false
-            media.galleryKeyLocked(photo)
-        } ?: return false
+            val resolvedKey = media.galleryKeyLocked(photo) ?: return false
+            resolvedKey to media.imageSourceUrlLocked(resolvedKey)
+        }
         commitPending()
         if (!canCompleteAccepted()) return false
         val stream = openStream() ?: return false
         val record = repository.storeGalleryFromStream(
-            accountId, key, stream, System.nanoTime() + TimeUnit.SECONDS.toNanos(8),
+            accountId, key, stream, System.nanoTime() + TimeUnit.SECONDS.toNanos(8), sourceUrl = sourceUrl,
         ) ?: return false
         synchronized(lock) {
             if (!canCompleteAccepted()) return false
@@ -717,6 +723,7 @@ internal class NativeOfflineArchiveSession(
                     updatedAt = now,
                     lastSaveInfo = saveEnvironment?.copy(savedAt = now),
                 ),
+                imageKeyAliases = snapshot.media.keyAliases,
             )
         } catch (failure: Throwable) {
             restoreFailedBatch(snapshot)
@@ -781,6 +788,14 @@ internal class NativeOfflineArchiveSession(
         const val TAG = "NativeOfflineArchiveSession"
         const val FLUSH_DEBOUNCE_MS = 350L
         const val BATCH_THRESHOLD = 20
+    }
+
+    private fun downloadedOriginalCandidates(image: NativeOfflineTrialTargets.Image): List<String> {
+        return if (ConfigManager.snapshot().isPreferHighQualityImageEnabled) {
+            ImageOriginalUrlPolicy.buildHighQualityCandidates(image.originalUrl, image.displayUrl)
+        } else {
+            listOfNotNull(image.originalUrl?.takeIf { it.isNotBlank() })
+        }
     }
 }
 

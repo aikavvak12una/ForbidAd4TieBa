@@ -106,6 +106,7 @@ internal interface NativeOfflineArchiveDb : Closeable {
         val previewByteSize: Long,
         val galleryRelPath: String? = null,
         val galleryByteSize: Long = 0L,
+        val sourceUrl: String? = null,
     ) {
         val needsInline: Boolean get() = !original && galleryRelPath == relPath && previewRelPath == null
 
@@ -122,11 +123,15 @@ internal interface NativeOfflineArchiveDb : Closeable {
             }
             val inline = (if (original) incoming else this).takeIf { primary.original && !it.original && !it.needsInline }
             val gallery = if (incoming.galleryRelPath != null) incoming else this
+            val mergedSourceUrl = primary.sourceUrl ?: if (original == incoming.original) {
+                sourceUrl ?: incoming.sourceUrl
+            } else null
             return primary.copy(
                 previewRelPath = preview?.previewRelPath ?: inline?.relPath,
                 previewByteSize = preview?.previewByteSize ?: inline?.byteSize ?: 0L,
                 galleryRelPath = gallery.galleryRelPath,
                 galleryByteSize = gallery.galleryByteSize,
+                sourceUrl = mergedSourceUrl,
             )
         }
     }
@@ -219,10 +224,15 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
         dbFile.parentFile?.let { Files.createDirectories(it.toPath()) }
         database = SQLiteDatabase.openOrCreateDatabase(dbFile.path, null, preserveArchiveOnCorruption)
         try {
-            require(database.version == 0 || database.version == SCHEMA_VERSION) { "Unsupported offline archive schema: ${database.version}" }
-            check(database.version == 0 || NativeOfflineArchiveSchema.complete(database)) { "Incomplete offline archive schema" }
+            require(database.version == 0 || NativeOfflineArchiveSchema.isSupportedVersion(database.version)) {
+                "Unsupported offline archive schema: ${database.version}"
+            }
+            check(database.version == 0 || NativeOfflineArchiveSchema.completeForVersion(database, database.version)) {
+                "Incomplete offline archive schema"
+            }
             NativeOfflineArchiveSchema.configure(database)
             NativeOfflineArchiveSchema.initialize(database, POST_ASC_ORDER)
+            check(NativeOfflineArchiveSchema.complete(database)) { "Incomplete offline archive schema" }
         } catch (failure: Throwable) {
             runCatching { database.close() }
             throw failure
@@ -705,6 +715,7 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
                         put("preview_byte_size", merged.previewByteSize)
                         put("gallery_rel_path", merged.galleryRelPath)
                         put("gallery_byte_size", merged.galleryByteSize)
+                        put("source_url", merged.sourceUrl)
                     }
                     if (existing == null) {
                         values.put("media_key", media.key)
@@ -951,6 +962,7 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
         previewByteSize = cursor.getLong(5),
         galleryRelPath = cursor.getString(6),
         galleryByteSize = cursor.getLong(7),
+        sourceUrl = cursor.getString(8),
     )
 
     private fun readPostMetaInternal(generationId: Long, postId: Long): NativeOfflineArchiveDb.KnownPostState? {
@@ -1084,7 +1096,7 @@ internal class AndroidSqliteArchiveDb(private val dbFile: File) : NativeOfflineA
         const val SCHEMA_VERSION = NativeOfflineArchiveSchema.VERSION
         private val preserveArchiveOnCorruption = DatabaseErrorHandler { }
         private const val MEDIA_COLUMNS = "m.media_key, m.rel_path, m.is_original, m.preview_rel_path, " +
-            "m.byte_size, m.preview_byte_size, m.gallery_rel_path, m.gallery_byte_size"
+            "m.byte_size, m.preview_byte_size, m.gallery_rel_path, m.gallery_byte_size, m.source_url"
         private const val SAVE_COUNT_COLUMNS = """
             (SELECT COUNT(*) FROM posts p WHERE p.generation_id = t.generation_id AND p.floor != 1) AS reply_count,
             (SELECT COUNT(DISTINCT s.parent_post_id) FROM subposts s WHERE s.generation_id = t.generation_id) AS subfloor_count,

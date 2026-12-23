@@ -4,7 +4,10 @@ import android.database.sqlite.SQLiteDatabase
 
 /** Owns creation and validation of the current development schema. */
 internal object NativeOfflineArchiveSchema {
-    private val columns = mapOf(
+    private const val LEGACY_VERSION = 12
+    const val VERSION = 13
+
+    private val legacyColumns = mapOf(
         "threads" to "generation_id thread_id title forum_name stage host_stamp header_proto default_sort_type saved_at updated_at first_save_info last_save_info",
         "posts" to "generation_id post_id floor created_at author_id agree_num post_proto updated_at portable_json",
         "subposts" to "generation_id parent_post_id subpost_id created_at author_id subpost_proto updated_at portable_json",
@@ -19,14 +22,39 @@ internal object NativeOfflineArchiveSchema {
         "subpost_hot_order" to "generation_id parent_post_id subpost_id hot_page hot_position is_current",
     ).mapValues { (_, definition) -> definition.split(' ') }
 
+    private val columns = mapOf(
+        "threads" to "generation_id thread_id title forum_name stage host_stamp header_proto default_sort_type saved_at updated_at first_save_info last_save_info",
+        "posts" to "generation_id post_id floor created_at author_id agree_num post_proto updated_at portable_json",
+        "subposts" to "generation_id parent_post_id subpost_id created_at author_id subpost_proto updated_at portable_json",
+        "subfloor_meta" to "generation_id parent_post_id meta_proto updated_at",
+        "users" to "host_stamp user_id user_proto updated_at portable_json",
+        "media" to "media_key rel_path is_original preview_rel_path byte_size preview_byte_size gallery_rel_path gallery_byte_size source_url",
+        "avatars" to "avatar_key rel_path byte_size",
+        "thread_media" to "generation_id media_key",
+        "thread_avatars" to "generation_id avatar_key",
+        "thread_users" to "generation_id user_id",
+        "post_hot_order" to "generation_id only_author post_id hot_page hot_position is_current",
+        "subpost_hot_order" to "generation_id parent_post_id subpost_id hot_page hot_position is_current",
+    ).mapValues { (_, definition) -> definition.split(' ') }
+
     private fun existing(database: SQLiteDatabase, table: String): Set<String> =
         database.rawQuery("PRAGMA main.table_info($table)", null).use { cursor ->
             buildSet { while (cursor.moveToNext()) add(cursor.getString(1)) }
         }
 
+    fun isSupportedVersion(version: Int): Boolean = version == LEGACY_VERSION || version == VERSION
+
+    fun completeForVersion(database: SQLiteDatabase, version: Int): Boolean {
+        val expected = when (version) {
+            LEGACY_VERSION -> legacyColumns
+            VERSION -> columns
+            else -> return false
+        }
+        return expected.all { (table, required) -> existing(database, table).containsAll(required) }
+    }
+
     fun complete(database: SQLiteDatabase): Boolean =
         columns.all { (table, required) -> existing(database, table).containsAll(required) }
-    const val VERSION = 12
 
     fun configure(db: SQLiteDatabase) {
         val autoVacuum = db.rawQuery("PRAGMA auto_vacuum", null).use { cursor ->
@@ -55,6 +83,10 @@ internal object NativeOfflineArchiveSchema {
 
     fun initialize(db: SQLiteDatabase, postAscOrder: String) {
         if (db.version == VERSION) return
+        if (db.version == LEGACY_VERSION) {
+            migrateFrom12To13(db)
+            return
+        }
         require(db.version == 0) { "Unsupported offline archive schema: ${db.version}" }
         db.beginTransaction()
         try {
@@ -146,7 +178,8 @@ internal object NativeOfflineArchiveSchema {
                     byte_size INTEGER NOT NULL,
                     preview_byte_size INTEGER NOT NULL DEFAULT 0,
                     gallery_rel_path TEXT,
-                    gallery_byte_size INTEGER NOT NULL DEFAULT 0
+                    gallery_byte_size INTEGER NOT NULL DEFAULT 0,
+                    source_url TEXT
                 )
                 """.trimIndent(),
             )
@@ -215,6 +248,19 @@ internal object NativeOfflineArchiveSchema {
             db.execSQL("CREATE INDEX idx_thread_media_key ON thread_media(media_key)")
             db.execSQL("CREATE INDEX idx_thread_users_uid ON thread_users(user_id)")
             db.execSQL("CREATE INDEX idx_threads_host_updated ON threads(host_stamp, updated_at DESC, thread_id DESC)")
+            db.version = VERSION
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
+
+    private fun migrateFrom12To13(db: SQLiteDatabase) {
+        db.beginTransaction()
+        try {
+            if ("source_url" !in existing(db, "media")) {
+                db.execSQL("ALTER TABLE media ADD COLUMN source_url TEXT")
+            }
             db.version = VERSION
             db.setTransactionSuccessful()
         } finally {

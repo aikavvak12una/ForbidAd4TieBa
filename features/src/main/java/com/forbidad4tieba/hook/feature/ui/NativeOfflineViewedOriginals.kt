@@ -11,6 +11,7 @@ internal class NativeOfflineViewedOriginals {
         val postId: Long? = null,
         val originalSize: Long? = null,
         val matchedBySize: Boolean = false,
+        val sourceUrl: String? = null,
     )
 
     private val entries = LinkedHashMap<String, Entry>()

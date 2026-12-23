@@ -611,6 +611,11 @@ internal object NativeOfflineThreadHtml {
                         }
                         target.append("<img class=\"content-image\"")
                         if (block.meme) target.append(" data-meme=\"true\"")
+                        block.asset.sourceUrl?.takeIf { it.isNotBlank() }?.let { sourceUrl ->
+                            target.append(" data-url=\"")
+                            appendHtml(target, sourceUrl)
+                            target.append('"')
+                        }
                         target.append(" loading=\"lazy\" src=\"")
                         appendHtml(target, links.source)
                         target.append("\" alt=\"")

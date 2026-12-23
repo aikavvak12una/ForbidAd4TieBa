@@ -87,6 +87,7 @@ internal object NativeOfflineGalleryTransfer {
             putStringArrayList("aliases", ArrayList(displayed.alternateKeys))
             putString("directory", displayed.relativeDirectory)
             putString("md5", displayed.md5)
+            putString("sourceUrl", NativeOfflineArchiveMedia.normalizeSourceUrl(displayed.sourceUrl))
             putLong("pic", displayed.picId?.toLongOrNull() ?: 0L)
             putLong("post", displayed.postId ?: 0L)
             putLong("thread", displayed.threadId ?: 0L)
@@ -107,6 +108,7 @@ internal object NativeOfflineGalleryTransfer {
                         resultData.getLong("pic").takeIf { it > 0 },
                         resultData.getLong("post").takeIf { it > 0 },
                         resultData.getLong("originalSize").takeIf { it > 0 },
+                        sourceUrl = NativeOfflineArchiveMedia.normalizeSourceUrl(resultData.getString("sourceUrl")),
                     )
                     if (NativeOfflineViewedOriginals.valid(entry)) {
                         target(resultData.getLong("thread").takeIf { it > 0 }, entry)

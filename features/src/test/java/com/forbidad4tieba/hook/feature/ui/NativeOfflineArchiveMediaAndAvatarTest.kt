@@ -974,7 +974,7 @@ class NativeOfflineArchiveMediaAndAvatarTest : NativeOfflineArchiveTestBase() {
     }
 
     @Test
-    fun favoriteReadsNativeOriginalWithoutPriorRecordsAndCapturesSubfloorDuringSaving() {
+    fun corruptViewedOriginalFallsThroughToNativeOriginalWhileSubfloorIsCaptured() {
         val root = temporary.newFolder()
         val db = InMemoryArchiveDb()
         val repo = NativeOfflineArchiveRepository(root) { db }
@@ -994,7 +994,10 @@ class NativeOfflineArchiveMediaAndAvatarTest : NativeOfflineArchiveTestBase() {
         val extracted = NativeOfflineTrialTargets.ExtractedCapture(1, "Thread", "Forum", 0, true, listOf(parent), emptyList(), null)
         val worker = Executors.newSingleThreadScheduledExecutor()
         var opens = 0
-        val session = storageSession(repo, worker,
+        val viewed = NativeOfflineViewedOriginals()
+        assertTrue(viewed.record(NativeOfflineViewedOriginals.Entry(key, "image/7", "b".repeat(32))))
+        val session = storageSession(repo, worker, viewedOriginals = viewed,
+            openCachedOriginal = { _, _ -> "corrupt".byteInputStream() },
             openDownloadedOriginal = { requested, _ -> assertEquals(image.originalUrl, requested.originalUrl); opens++; bytes.inputStream() },
             extractSubfloor = { accepted ->
                 assertSame(page, accepted)
@@ -1016,6 +1019,50 @@ class NativeOfflineArchiveMediaAndAvatarTest : NativeOfflineArchiveTestBase() {
             session.cancel()
             worker.shutdownNow()
         }
+    }
+
+    @Test
+    fun archivedViewedOriginalUsesTheMatchingCacheUrlAndNeverAdoptsAnUnverifiedPreview() {
+        val db = InMemoryArchiveDb()
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
+        val originals = NativeOfflineViewedOriginals()
+        val file = "0123456789abcdef0123456789abcdef.jpg"
+        val actual = "https://tiebapic.baidu.com/forum/pic/item/$file"
+        val scaled = "https://tiebapic.baidu.com/forum/w%3D960/sign=raw/$file"
+        val md5 = java.security.MessageDigest.getInstance("MD5").digest(actual.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val matched = "a".repeat(64)
+        val unknown = "b".repeat(64)
+        val signed = "c".repeat(64)
+        val signedUrl = "$actual?tbpicau=test&w=960"
+        assertTrue(originals.record(NativeOfflineViewedOriginals.Entry(signed, "image/7", "1".repeat(32), sourceUrl = signedUrl)))
+        assertTrue(originals.record(NativeOfflineViewedOriginals.Entry(matched, "image/7", md5)))
+        assertTrue(originals.record(NativeOfflineViewedOriginals.Entry(unknown, "image/7", "0".repeat(32))))
+        val images = listOf(matched, unknown, signed).map { key ->
+            NativeOfflineTrialTargets.Image(key, scaled, scaled, emptyList(), false)
+        }
+        val post = NativeOfflineTrialTargets.EncodedPost(1001, 1, 1, null, 0L,
+            NativeOfflineTrialExportPost(1001, 1, 1, null, null, images.map { NativeOfflineTrialExportBlock.Image(it.key, "") }),
+            images, emptyList())
+        val extracted = NativeOfflineTrialTargets.ExtractedCapture(1, "Thread", "Forum", 0, true, listOf(post), emptyList(), null)
+        val worker = Executors.newSingleThreadScheduledExecutor()
+        try {
+            repeat(2) { visit ->
+                val session = storageSession(repo, worker, viewedOriginals = originals,
+                    openCachedOriginal = { _, _ -> check(visit == 0); sampleJpeg.inputStream() },
+                    openDownloadedOriginal = { _, _ -> error("Already viewed") })
+                session.enqueueCapture(NativeOfflineTrialTargets.Capture(1, extracted))
+                val finished = CompletableFuture<Result<NativeOfflineArchiveSession.Summary>>()
+                session.finishAndFlush(finished::complete)
+                assertEquals(3, finished.get(8, TimeUnit.SECONDS).getOrThrow().originalCount)
+                val records = repo.readThreadState("34", "1001", portableStamp).mediaStates
+                assertEquals(actual, records.getValue(matched).sourceUrl)
+                assertEquals(signedUrl, records.getValue(signed).sourceUrl)
+                assertNull(records.getValue(unknown).sourceUrl)
+            }
+            val gallery = repo.storeGalleryFromStream("34", unknown, sampleJpeg.inputStream(), Long.MAX_VALUE, scaled)
+            assertNull(requireNotNull(gallery).sourceUrl)
+        } finally { worker.shutdownNow() }
     }
 
     @Test
@@ -1045,5 +1092,85 @@ class NativeOfflineArchiveMediaAndAvatarTest : NativeOfflineArchiveTestBase() {
             session.cancel()
             worker.shutdownNow()
         }
+    }
+
+    @Test
+    fun revisitUsesLegacyImageAndRepairsMissingSourceWithoutDuplicatingTheBlock() {
+        fun digest(text: String) = java.security.MessageDigest.getInstance("SHA-256").digest(text.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val db = InMemoryArchiveDb()
+        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
+        val file = "0123456789abcdef0123456789abcdef.heic"
+        val path = "tiebapic.baidu.com/forum/pic/item/$file"
+        val old = digest("path:$path")
+        val canonical = digest("pic:$file")
+        val url = "https://$path"
+        fun post(key: String) = NativeOfflineTrialExportPost(1001, 1, 1, null, null,
+            listOf(NativeOfflineTrialExportBlock.Image(key, "")))
+        val stored = requireNotNull(repo.storeImageFromStream("34", old, sampleJpeg.inputStream(), true, Long.MAX_VALUE))
+        repo.applyPortableBatch("34", "1001", NativeOfflineArchiveDb.BatchWrite(
+            threadHeader = portableHeader(), media = listOf(stored), threadMediaKeys = listOf(old),
+            posts = listOf(portablePost(1001, 1, 1).copy(portable = NativeOfflinePortableArchive.encodePost(post(old)))),
+        ))
+        val image = NativeOfflineTrialTargets.Image(canonical, url, url, emptyList(), false)
+        val encoded = NativeOfflineTrialTargets.EncodedPost(1001, 1, 1, null, 0, post(canonical), listOf(image), emptyList())
+        val worker = Executors.newSingleThreadScheduledExecutor()
+        val session = storageSession(repo, worker, openDownloadedOriginal = { _, _ -> error("Already archived") })
+        try {
+            session.enqueueCapture(NativeOfflineTrialTargets.Capture(1, NativeOfflineTrialTargets.ExtractedCapture(
+                1, "Thread", "Forum", 0, true, listOf(encoded), emptyList(), null)))
+            val completed = CompletableFuture<Result<NativeOfflineArchiveSession.Summary>>()
+            session.finishAndFlush(completed::complete)
+            completed.get(10, TimeUnit.SECONDS).getOrThrow()
+            val archive = requireNotNull(repo.readPortableThread("34", "1001", portableStamp))
+            assertEquals(post(old).content, archive.content.posts.single().content)
+            assertEquals(url, archive.media.single().sourceUrl)
+            val preview = temporary.newFile().apply { writeBytes(sampleJpeg + byteArrayOf(1)) }
+            val imported = repo.stageImportedImage("34", old, preview, null, null, sourceUrl = "https://example.com/preview")
+            assertTrue(imported.original)
+            assertEquals(url, imported.sourceUrl)
+            val plan = NativeOfflineArchiveTransfer.ImportPlan("1001", NativeOfflineArchiveDb.BatchWrite(
+                posts = listOf(portablePost(1001, 1, 1).copy(portable = NativeOfflinePortableArchive.encodePost(post(canonical)))),
+            ), listOf(NativeOfflineArchiveTransfer.ArchiveImage(canonical, preview, null, null, url)), emptyList())
+            NativeOfflineArchiveTransfer.apply(repo, "34", plan) { true }
+            val merged = requireNotNull(repo.readPortableThread("34", "1001", portableStamp))
+            assertEquals(post(old).content, merged.content.posts.single().content)
+            assertEquals(old, merged.media.single().key)
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    @Test
+    fun mediaRecordMergePreservesOriginalSourceUrlAndSchemaSupportsMigrationFrom12To13() {
+        val heicDisplay = "https://tiebapic.baidu.com/forum/w%3D720/sign=aaa/0123456789abcdef0123456789abcdef.heic?tbpicau=1"
+        val heicOrig = "https://tiebapic.baidu.com/forum/pic/item/0123456789abcdef0123456789abcdef.heic"
+
+        val original = NativeOfflineArchiveDb.MediaRecord(
+            key = "f".repeat(64),
+            relPath = "blobs/images/orig.heic",
+            original = true,
+            previewRelPath = null,
+            byteSize = 1000L,
+            previewByteSize = 0L,
+            sourceUrl = heicOrig,
+        )
+        val display = NativeOfflineArchiveDb.MediaRecord(
+            key = "f".repeat(64),
+            relPath = "blobs/images/preview.jpg",
+            original = false,
+            previewRelPath = null,
+            byteSize = 200L,
+            previewByteSize = 0L,
+            sourceUrl = heicDisplay,
+        )
+        val merged = original.mergedWith(display)
+        assertTrue(merged.original)
+        assertEquals(heicOrig, merged.sourceUrl)
+        assertEquals("blobs/images/preview.jpg", merged.previewRelPath)
+
+        assertTrue(NativeOfflineArchiveSchema.isSupportedVersion(12))
+        assertTrue(NativeOfflineArchiveSchema.isSupportedVersion(13))
+        assertFalse(NativeOfflineArchiveSchema.isSupportedVersion(11))
     }
 }

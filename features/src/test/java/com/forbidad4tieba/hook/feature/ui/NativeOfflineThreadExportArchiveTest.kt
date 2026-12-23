@@ -750,6 +750,137 @@ class NativeOfflineThreadExportArchiveTest {
         assertFalse(html.contains("null"))
     }
 
+    @Test
+    fun exportsImageSourceUrlInHtmlDataUrlManifestAndTransferRoundTrip() {
+        val mediaKey = "a".repeat(64)
+        val imageUrl = "https://tiebapic.baidu.com/forum/pic/item/0123456789abcdef0123456789abcdef.jpg"
+        val imageFile = temporary.newFile("sample.jpg").apply {
+            writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 16))
+        }
+        val savedThread = NativeOfflineArchiveRepository.LoadedPortableThread(
+            thread = NativeOfflineArchiveDb.ThreadRecord(
+                generationId = 1L,
+                threadId = "9901",
+                title = "Image URL Test",
+                forumName = "test",
+                stage = 0,
+                hostStamp = NativeOfflinePortableArchive.STORAGE_KEY,
+                defaultSortType = 0,
+                savedAt = 1000L,
+                updatedAt = 2000L,
+            ),
+            content = NativeOfflinePortableArchive.Content(
+                posts = listOf(
+                    com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialExportPost(
+                        postId = 10L,
+                        floor = 1,
+                        createdAt = 1000,
+                        authorId = 1L,
+                        author = null,
+                        content = listOf(
+                            com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialExportBlock.Image(
+                                key = mediaKey,
+                                alt = "photo",
+                            ),
+                        ),
+                    ),
+                ),
+                subposts = emptyMap(),
+                coverage = NativeOfflinePortableArchive.Coverage.COMPLETE,
+            ),
+            media = listOf(
+                NativeOfflineArchiveMedia(
+                    key = mediaKey,
+                    file = imageFile,
+                    original = true,
+                    sourceUrl = imageUrl,
+                ),
+            ),
+            avatars = emptyList(),
+        )
+
+        val archive = NativeOfflineThreadExporter.projectPortable("34", savedThread)
+        val transfer = NativeOfflineArchiveTransfer.export(savedThread)
+        val output = ByteArrayOutputStream()
+        NativeOfflineThreadExportArchive.write(archive, output, transfer)
+
+        val entries = unzip(output.toByteArray())
+        val html = entries.getValue("index.html").toString(Charsets.UTF_8)
+        val manifest = org.json.JSONObject(entries.getValue("manifest.json").toString(Charsets.UTF_8))
+        val model = org.json.JSONObject(entries.getValue("archive.json").toString(Charsets.UTF_8))
+
+        assertTrue(html.contains("data-url=\"$imageUrl\""))
+        val mediaEntry = model.getJSONArray("media").getJSONObject(0)
+        assertEquals(imageUrl, mediaEntry.getString("url"))
+        val blobPath = mediaEntry.getString("original")
+        assertEquals(imageUrl, manifest.getJSONObject("assetUrls").getString(blobPath))
+
+        val plan = NativeOfflineArchiveTransfer.prepare(model, mapOf(blobPath to imageFile))
+        assertEquals(imageUrl, plan.images.single().sourceUrl)
+
+        val merged = NativeOfflineArchiveDb.MediaRecord(
+            key = mediaKey,
+            relPath = "blobs/images/aa/$mediaKey.jpg",
+            original = false,
+            previewRelPath = null,
+            byteSize = 10L,
+            previewByteSize = 0L,
+            sourceUrl = "https://tiebapic.baidu.com/forum/w%3D580/sign=old/a.jpg",
+        ).mergedWith(
+            NativeOfflineArchiveDb.MediaRecord(
+                key = mediaKey,
+                relPath = "blobs/images/aa/$mediaKey-orig.jpg",
+                original = true,
+                previewRelPath = null,
+                byteSize = 20L,
+                previewByteSize = 0L,
+                sourceUrl = imageUrl,
+            ),
+        )
+        assertEquals(imageUrl, merged.sourceUrl)
+    }
+
+    @Test
+    fun archiveTransferRejectsNonHttpMediaUrl() {
+        val mediaKey = "b".repeat(64)
+        val blobName = "assets/blobs/${"c".repeat(64)}.jpg"
+        val imageFile = temporary.newFile("bad-url.jpg").apply {
+            writeBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte(), 0, 16))
+        }
+        val model = org.json.JSONObject().apply {
+            put("format", "fa4tb-portable-thread")
+            put("version", 1)
+            put("threadId", "123")
+            put("title", "t")
+            put("forum", "f")
+            put("savedAt", 1000L)
+            put("updatedAt", 1000L)
+            put("sort", 0)
+            put("posts", org.json.JSONArray().put(org.json.JSONObject(NativeOfflinePortableArchive.encodePost(
+                com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialExportPost(
+                    postId = 1L,
+                    floor = 1,
+                    createdAt = 10,
+                    authorId = 1L,
+                    author = null,
+                    content = listOf(com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialExportBlock.Text("hi")),
+                ),
+            ))))
+            put("replies", org.json.JSONArray())
+            put("hot", org.json.JSONArray())
+            put("media", org.json.JSONArray().put(org.json.JSONObject().apply {
+                put("key", mediaKey)
+                put("inline", blobName)
+                put("url", "file:///etc/passwd")
+            }))
+            put("avatars", org.json.JSONArray())
+        }
+        val failure = runCatching {
+            NativeOfflineArchiveTransfer.prepare(model, mapOf(blobName to imageFile))
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+    }
+
     private fun unzip(bytes: ByteArray): Map<String, ByteArray> {
         val entries = LinkedHashMap<String, ByteArray>()
         ZipInputStream(ByteArrayInputStream(bytes), Charsets.UTF_8).use { zip ->
