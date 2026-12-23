@@ -36,4 +36,18 @@ class NativeOfflineOriginalRequestsTest {
         assertFalse(requests.complete(photo, newRequest, earlier, loaded = true))
         assertNull(requests.pending(photo))
     }
+
+    @Test
+    fun autoAndHighQualityStartSignalsForSameBindingCompleteOnce() {
+        val requests = NativeOfflineOriginalRequests<Any>()
+        val photo = Any()
+        val binding = Any()
+        val fromAuto = requests.begin(photo, binding, 10_000)
+        val fromDirectStart = requests.begin(photo, binding, 10_005)
+
+        assertSame(fromDirectStart, requests.pending(photo))
+        assertFalse(requests.complete(photo, fromAuto, binding, loaded = true))
+        assertTrue(requests.complete(photo, fromDirectStart, binding, loaded = true))
+        assertNull(requests.pending(photo))
+    }
 }

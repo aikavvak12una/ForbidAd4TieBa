@@ -28,6 +28,7 @@ object ImageSharingContract : SymbolContract("ImageSharing") {
     val imageViewerShareConfigClass = text("imageViewerShareConfigClass")
     val imageViewerShareIsDialogField = text("imageViewerShareIsDialogField")
     val imageViewerShareItemField = text("imageViewerShareItemField")
+    val imageViewerShareConfigImageUrlDataField = text("imageViewerShareConfigImageUrlDataField")
     val imageViewerShareAddOutsideMethod = text("imageViewerShareAddOutsideMethod")
     val imageViewerShareGetRequestDataMethod = text("imageViewerShareGetRequestDataMethod")
     val imageViewerShareSetRequestDataMethod = text("imageViewerShareSetRequestDataMethod")
@@ -252,6 +253,36 @@ object ImageSharingContract : SymbolContract("ImageSharing") {
                 fileProviderGetUriMethod,
             ).forEach { it.isAccessible = true }
 
+            val imageUrlDataClass = ScanReflection.safeFindClass(IMAGE_URL_DATA_CLASS, cl)
+            val shareDialogConfigImageUrlDataField = resolvedSymbols[ImageSharingContract.imageViewerShareConfigImageUrlDataField]
+                ?.takeIf { it.isNotBlank() }
+                ?.let { fieldName ->
+                    findImageViewerShareField(shareDialogConfigClass, fieldName)
+                        ?.takeIf { imageUrlDataClass == null || it.type == imageUrlDataClass }
+                }
+            val imageUrlDataOriginalUrlField = imageUrlDataClass?.let { clazz ->
+                findImageViewerShareField(clazz, "originalUrl")?.takeIf { it.type == String::class.java }
+            }
+            val imageUrlDataImageUrlField = imageUrlDataClass?.let { clazz ->
+                findImageViewerShareField(clazz, "imageUrl")?.takeIf { it.type == String::class.java }
+            }
+            val tbMd5Method = ScanReflection.safeFindClass(TB_MD5_CLASS, cl)?.let { clazz ->
+                MemberAccess.findMethodOrNull(clazz, "getNameMd5FromUrl", String::class.java)
+                    ?.takeIf { Modifier.isStatic(it.modifiers) && it.returnType == String::class.java }
+                    ?.apply { isAccessible = true }
+            }
+            val storageFileClass = ScanReflection.safeFindClass(STORAGE_FILE_CLASS, cl)
+            val storageFileGetInstanceMethod = storageFileClass?.let { clazz ->
+                MemberAccess.findMethodOrNull(clazz, "getInstance")
+                    ?.takeIf { Modifier.isStatic(it.modifiers) && it.returnType == clazz }
+                    ?.apply { isAccessible = true }
+            }
+            val storageFileGetDirectoryNameMethod = storageFileClass?.let { clazz ->
+                MemberAccess.findMethodOrNull(clazz, "getDirectoryName", String::class.java)
+                    ?.takeIf { !Modifier.isStatic(it.modifiers) && it.returnType == String::class.java }
+                    ?.apply { isAccessible = true }
+            }
+
             ImageViewerNativeShareSymbols(
                 customMessageClass = customMessageClass,
                 shareDialogConfigClass = shareDialogConfigClass,
@@ -278,6 +309,12 @@ object ImageSharingContract : SymbolContract("ImageSharing") {
                 itemNameByTextMethod = itemNameByTextMethod,
                 fileProviderGetUriMethod = fileProviderGetUriMethod,
                 shareIconResId = shareIconResId,
+                shareDialogConfigImageUrlDataField = shareDialogConfigImageUrlDataField,
+                imageUrlDataOriginalUrlField = imageUrlDataOriginalUrlField,
+                imageUrlDataImageUrlField = imageUrlDataImageUrlField,
+                tbMd5Method = tbMd5Method,
+                storageFileGetInstanceMethod = storageFileGetInstanceMethod,
+                storageFileGetDirectoryNameMethod = storageFileGetDirectoryNameMethod,
             )
         } catch (t: Throwable) {
             Diagnostics.log("[ImageViewerNativeShareHook] symbol resolve FAILED: ${t.message}")
@@ -300,6 +337,9 @@ object ImageSharingContract : SymbolContract("ImageSharing") {
     }
 
     private const val IMAGE_VIEWER_NATIVE_SHARE_FILE_PROVIDER_CLASS = "androidx.core.content.FileProvider"
+    private const val IMAGE_URL_DATA_CLASS = "com.baidu.tbadk.coreExtra.view.ImageUrlData"
+    private const val TB_MD5_CLASS = "com.baidu.tbadk.core.util.TbMd5"
+    private const val STORAGE_FILE_CLASS = "com.baidu.tbadk.core.util.StorageFile"
 
     internal override fun capabilities(symbols: HookSymbols): Map<String, HookFeatureStatus> {
         val out = linkedMapOf<String, HookFeatureStatus>()
@@ -452,6 +492,13 @@ object ImageSharingContract : SymbolContract("ImageSharing") {
                 field.name == shareItemFieldName && field.type.name == shareItemClassName
             }
             if (!hasShareItemField) return false
+            val imageUrlDataFieldName = symbols[ImageSharingContract.imageViewerShareConfigImageUrlDataField]
+            if (!imageUrlDataFieldName.isNullOrBlank()) {
+                val hasImageUrlDataField = configFields.any { field ->
+                    field.name == imageUrlDataFieldName && field.type.name == IMAGE_URL_DATA_CLASS
+                }
+                if (!hasImageUrlDataField) return false
+            }
             val hasAddOutside = configClass.declaredMethods.any { method ->
                 method.name == addOutsideMethodName &&
                     method.returnType == Void.TYPE &&

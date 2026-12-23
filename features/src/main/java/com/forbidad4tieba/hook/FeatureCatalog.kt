@@ -40,6 +40,8 @@ import com.forbidad4tieba.hook.feature.ui.NativeOfflineTrialViewerFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileFeature
 import com.forbidad4tieba.hook.feature.ui.CommentAvatarDirectProfileHook
 import com.forbidad4tieba.hook.feature.ui.DefaultOriginalImageFeature
+import com.forbidad4tieba.hook.feature.ui.HighQualityImageFeature
+import com.forbidad4tieba.hook.feature.ui.ImageUploadFeature
 import com.forbidad4tieba.hook.feature.ui.DefaultLzlEarliestFeature
 import com.forbidad4tieba.hook.feature.ui.LzlFontScaleFeature
 import com.forbidad4tieba.hook.feature.ui.LzlStyleFeature
@@ -124,6 +126,8 @@ internal object FeatureCatalog {
         FollowedTabWebFeature,
         ImageViewerNativeShareFeature,
         DefaultOriginalImageFeature,
+        HighQualityImageFeature,
+        ImageUploadFeature,
         NativeOfflineTrialViewerFeature,
         DefaultLzlEarliestFeature,
         LzlStyleFeature,

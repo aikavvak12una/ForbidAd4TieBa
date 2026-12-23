@@ -59,6 +59,7 @@ import com.forbidad4tieba.hook.ui.settings.forms.BottomTabsForm.showBottomTabDia
 import com.forbidad4tieba.hook.ui.settings.forms.CustomPostFilterForm.showCustomPostFilterDialog
 import com.forbidad4tieba.hook.ui.settings.forms.CommentLevelFilterForm.showCommentLevelFilterDialog
 import com.forbidad4tieba.hook.ui.settings.forms.FreeCopyForm.showFreeCopyDialog
+import com.forbidad4tieba.hook.ui.settings.forms.ImageMediaForm.showImageMediaDialog
 import com.forbidad4tieba.hook.ui.settings.forms.HomeTopTabsForm.showHomeTopTabDialog
 import com.forbidad4tieba.hook.ui.settings.forms.KeywordFilterForm.showCommentFilterKeywordDialog
 import com.forbidad4tieba.hook.ui.settings.forms.KeywordFilterForm.showCustomPostFilterContentKeywordDialog
@@ -118,6 +119,7 @@ internal object SettingsMenuController {
                     onCommentFilterKeyword = { showCommentFilterKeywordDialog(context, prefs) },
                     onPbLikeAutoReply = { showPbLikeAutoReplyDialog(context, prefs) },
                     onFreeCopy = { items -> showFreeCopyDialog(context, prefs, items, featureStatusMap) },
+                    onImageMedia = { items -> showImageMediaDialog(context, prefs, items, featureStatusMap) },
                     onPerformanceOptimization = { groups ->
                         showPerformanceOptimizationDialog(context, prefs, groups, featureStatusMap)
                     },

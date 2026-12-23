@@ -132,6 +132,7 @@ class SettingsControlPolicyTest {
             onCustomPostFilterUserId = {},
             onCommentFilterKeyword = {},
             onFreeCopy = {},
+            onImageMedia = {},
             onPerformanceOptimization = {},
             onAutoSignIn = {},
             onReplyVisibilityProbe = {},

@@ -3,6 +3,7 @@ package com.forbidad4tieba.hook.ui
 import com.forbidad4tieba.hook.config.AccountPreferences
 import com.forbidad4tieba.hook.config.BottomTabLiquidGlassPreferences
 import com.forbidad4tieba.hook.config.FreeCopyPreferences
+import com.forbidad4tieba.hook.config.ImageMediaPreferences
 import com.forbidad4tieba.hook.config.ReplyPreferences
 import com.forbidad4tieba.hook.config.AdPreferences
 import com.forbidad4tieba.hook.config.ExtensionPreferences
@@ -24,6 +25,7 @@ internal data class SettingsMenuGroupActions(
     val onCommentFilterKeyword: () -> Unit,
     val onPbLikeAutoReply: () -> Unit,
     val onFreeCopy: (List<SwitchItem>) -> Unit,
+    val onImageMedia: (List<SwitchItem>) -> Unit,
     val onPerformanceOptimization: (List<SettingGroup>) -> Unit,
     val onAutoSignIn: () -> Unit,
     val onReplyVisibilityProbe: () -> Unit,
@@ -174,6 +176,7 @@ internal object SettingsMenuGroupBuilder {
         actions: SettingsMenuGroupActions,
     ): List<SwitchItem> {
         val freeCopyItems = freeCopyItems()
+        val imageMediaItems = imageMediaItems()
         val items = mutableListOf(
             SwitchItem(ExtensionPreferences.ENABLE_AUTO_LOAD_MORE),
             SwitchItem(
@@ -194,6 +197,13 @@ internal object SettingsMenuGroupBuilder {
                 actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
                 childPrefKeys = freeCopyItems.map { it.prefKey },
                 onActionClick = { actions.onFreeCopy(freeCopyItems) },
+            ),
+            SwitchItem(
+                ImageMediaPreferences.ENABLE_IMAGE_MEDIA,
+                actionIcon = UiText.Settings.ACTION_ICON_SETTINGS,
+                actionContentDescription = UiText.Settings.IMAGE_MEDIA_LABEL,
+                childPrefKeys = imageMediaItems.map { it.prefKey },
+                onActionClick = { actions.onImageMedia(imageMediaItems) },
             ),
             SwitchItem(ExtensionPreferences.DISABLE_AUTO_REFRESH),
             SwitchItem(ExtensionPreferences.DISABLE_PB_GESTURE_FONT_SCALE),
@@ -262,6 +272,13 @@ internal object SettingsMenuGroupBuilder {
         SwitchItem(FreeCopyPreferences.FREE_COPY_POST_LONG_PRESS),
         SwitchItem(FreeCopyPreferences.FREE_COPY_COMMENT_INJECTION),
         SwitchItem(FreeCopyPreferences.FREE_COPY_COMMENT_DIALOG),
+    )
+
+    private fun imageMediaItems(): List<SwitchItem> = listOf(
+        SwitchItem(ImageMediaPreferences.DEFAULT_ORIGINAL_IMAGE),
+        SwitchItem(ImageMediaPreferences.PREFER_HIGH_QUALITY_IMAGE),
+        SwitchItem(ImageMediaPreferences.PREFER_ORIGINAL_UPLOAD),
+        SwitchItem(ImageMediaPreferences.SAFE_UPLOAD_STRIP_METADATA),
     )
 
     private fun performanceGroups(): List<SettingGroup> = listOf(

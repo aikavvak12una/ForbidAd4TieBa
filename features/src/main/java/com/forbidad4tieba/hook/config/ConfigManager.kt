@@ -59,6 +59,7 @@ object ConfigManager {
             CommentFilterPreferences.initializeLevelFilter(localPrefs)
             BottomTabLiquidGlassPreferences.ensureInitialized(localPrefs)
             TabCustomizationPreferences.ensureInitialized(localPrefs)
+            ImageMediaPreferences.ensureInitialized(localPrefs)
 
             RemoteEnvironmentState.initialize(appCtx, localPrefs)
             refreshUserSettingsSnapshot(localPrefs, reloadUserSettings = true)

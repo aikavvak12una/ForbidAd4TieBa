@@ -111,15 +111,16 @@ internal object ModuleUserDataCleaner {
                 XposedCompat.logW("[ModuleUserDataCleaner] $label: ${failure.message}")
             }
         }
-        val roots = mapOf(
-            ModuleDataPaths.Area.FILES to context.filesDir,
-            ModuleDataPaths.Area.CACHE to context.cacheDir,
-            ModuleDataPaths.Area.CODE_CACHE to (context.codeCacheDir ?: context.cacheDir),
-        )
         for (entry in ModuleDataPaths.files) {
             val label = entry.area.name.lowercase(Locale.ROOT) + "/" + entry.relativePath
             try {
-                if (ModuleDataFiles.delete(checkNotNull(roots[entry.area]), entry.relativePath)) deleted.add(label)
+                val root = when (entry.area) {
+                    ModuleDataPaths.Area.FILES -> context.filesDir
+                    ModuleDataPaths.Area.CACHE -> context.cacheDir
+                    ModuleDataPaths.Area.CODE_CACHE -> context.codeCacheDir ?: context.cacheDir
+                    ModuleDataPaths.Area.EXTERNAL_FILES -> checkNotNull(context.getExternalFilesDir(null))
+                }
+                if (ModuleDataFiles.delete(root, entry.relativePath)) deleted.add(label)
             } catch (failure: Exception) {
                 failed.add(label)
                 XposedCompat.logW("[ModuleUserDataCleaner] $label: ${failure.message}")

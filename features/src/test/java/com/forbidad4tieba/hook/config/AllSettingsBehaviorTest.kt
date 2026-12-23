@@ -416,10 +416,17 @@ class AllSettingsBehaviorTest {
                 assertFalse(result.snapshot.isDefaultLzlEarliestEnabled)
                 assertEquals(backgroundDefaultsEnabled, result.snapshot.isAbFlagsOptimized)
                 assertFalse(result.snapshot.isCloudHotUpdateBlocked)
+                assertEquals(scanAvailable && values["enable_default_original_image"] == true, result.snapshot.isDefaultOriginalImageEnabled)
+                assertFalse(result.snapshot.isPreferHighQualityImageEnabled)
+                assertFalse(result.snapshot.isPreferOriginalUploadEnabled)
+                assertFalse(result.snapshot.isSafeUploadStripMetadataEnabled)
                 val legacySimpleToggles = SimpleToggle.entries.mapNotNull { toggle -> when {
                     toggle in result.snapshot.simpleToggles -> toggle.name
                     else -> null
                 } }.toMutableList().apply {
+                    if (result.snapshot.isDefaultOriginalImageEnabled) {
+                        add(0, "DEFAULT_ORIGINAL_IMAGE")
+                    }
                     if (scanAvailable && values["default_lzl_earliest"] == true) {
                         add(if ("DEFAULT_ORIGINAL_IMAGE" in this) 1 else 0, "DEFAULT_LZL_EARLIEST")
                     }

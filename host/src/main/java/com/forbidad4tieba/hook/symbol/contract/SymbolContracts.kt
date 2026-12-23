@@ -62,6 +62,7 @@ internal object SymbolContracts {
         FreeCopyContract,
         MainTabsContract,
         OriginalImageContract,
+        ImageMediaContract,
         ImageSharingContract,
         ForumPageAdContract,
         ReplyVisibilityContract,

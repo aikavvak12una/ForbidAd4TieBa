@@ -1,18 +1,15 @@
 package com.forbidad4tieba.hook.feature.ui
 
-import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.SettingsSnapshot
-import com.forbidad4tieba.hook.config.SimpleToggle
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.setTestSettings
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.io.File
 import java.lang.reflect.Proxy
 import java.net.URLClassLoader
 import java.nio.file.Files
+import java.security.MessageDigest
 import javax.tools.ToolProvider
 import org.junit.Assert.*
 import org.junit.Test
@@ -80,16 +77,76 @@ class DefaultOriginalImageHookTest {
         assertEquals(0, d.count("downloads"))
     }
 
+    @Test
+    fun directDownloadKeepsHostRawMd5WhenHighQualityHookIsNotInstalled() = withDriver { d ->
+        d.enabled(value = true, preferHighQuality = true)
+        val data = d.data()
+        val rawUrl = "https://tiebapic.baidu.com/forum/w%3D580%3Bq%3D80/sign=deadbeef/0123456789abcdef0123456789abcdef.jpg"
+        d.dataType.getField("url").set(data, rawUrl)
+        d.bind(data)
+        d.drain()
+        assertEquals(md5(rawUrl), d.dataType.getField("lastDownloadName").get(data))
+        assertEquals(rawUrl, d.dataType.getField("url").get(data))
+    }
+
+    @Test
+    fun directDownloadRewritesWithHighQualityHookAndFallsBackToRawHostUrlOnFailure() = withDriver(installHighQuality = true) { d ->
+        d.enabled(value = true, preferHighQuality = true)
+        val data = d.data()
+        val rawUrl = "https://tiebapic.baidu.com/forum/w%3D580%3Bq%3D80/sign=deadbeef/0123456789abcdef0123456789abcdef.jpg"
+        val strippedUrl = "https://tiebapic.baidu.com/forum/pic/item/0123456789abcdef0123456789abcdef.jpg"
+        d.dataType.getField("url").set(data, rawUrl)
+        d.bind(data)
+        d.drain()
+        assertEquals(strippedUrl, d.dataType.getField("url").get(data))
+        assertEquals(md5(strippedUrl), d.dataType.getField("lastDownloadName").get(data))
+
+        d.failCurrentDownload(404)
+        assertEquals(rawUrl, d.dataType.getField("url").get(data))
+        assertEquals(md5(rawUrl), d.dataType.getField("lastDownloadName").get(data))
+        assertEquals(2, d.dataType.getField("downloads").getInt(data))
+    }
+
+    @Test
+    fun lateFailureAfterPagingCannotRejectOrRetryTheNewDownload() = withDriver(installHighQuality = true) { d ->
+        d.enabled(true, preferHighQuality = true)
+        fun start(name: String): Any {
+            val data = d.data()
+            d.dataType.getField("url").set(data, "https://example.com/$name.jpg?w=720")
+            d.bind(data)
+            d.drain()
+            return data
+        }
+        val first = start("first")
+        val second = start("second")
+        d.failCurrentDownload(404, d.dataType.getField("lastDownloadName").get(first) as String)
+        assertEquals(1, d.count("downloads"))
+        assertEquals("https://example.com/second.jpg", d.dataType.getField("url").get(second))
+        d.failCurrentDownload(404)
+        assertEquals(2, d.count("downloads"))
+        assertEquals("https://example.com/second.jpg?w=720", d.dataType.getField("url").get(second))
+    }
+
     private inner class Driver(val cl: ClassLoader, val api: FakeHookApi) {
         val imageType = cl.loadClass("fixture.Image")
         val dataType = cl.loadClass("fixture.Image\$Data")
+        val callbackType = cl.loadClass("fixture.Image\$DownloadCallback")
+        val downloadDataType = cl.loadClass("fixture.DownloadData")
         val pager = cl.loadClass("fixture.Image\$Pager").getConstructor().newInstance()
         val image = imageType.getConstructor().newInstance().apply {
             imageType.getField("parent").set(this, pager)
         }
+        val callback = callbackType.getConstructor(imageType).newInstance(image)
         val assist = imageType.getMethod("setAssistUrl", dataType)
-        fun enabled(value: Boolean) = settingsField.set(ConfigManager,
-            SettingsSnapshot.bootstrap().copy(simpleToggles = if (value) setOf(SimpleToggle.DEFAULT_ORIGINAL_IMAGE) else emptySet()))
+        val download = imageType.getMethod("download", String::class.java)
+        val onFailed = callbackType.getMethod("onFileDownloadFailed", downloadDataType, Int::class.javaPrimitiveType, String::class.java)
+        fun enabled(value: Boolean, preferHighQuality: Boolean = false) = setTestSettings(
+            SettingsSnapshot.bootstrap().copy(
+                isImageMediaEnabled = value,
+                isDefaultOriginalImageEnabled = value,
+                isPreferHighQualityImageEnabled = preferHighQuality,
+            ),
+        )
         fun data(): Any = dataType.getConstructor().newInstance()
         fun bind(data: Any) {
             requireNotNull(api.callbacks[assist]).intercept(Proxy.newProxyInstance(
@@ -103,46 +160,138 @@ class DefaultOriginalImageHookTest {
                 }
             } as XposedInterface.Chain)
         }
+        fun failCurrentDownload(errorCode: Int, cacheName: String? = null) {
+            val dlData = downloadDataType.getConstructor().newInstance()
+            val current = imageType.getField("data").get(image)
+            val name = cacheName ?: dataType.getField("lastDownloadName").get(current)
+            downloadDataType.getField("path").set(dlData, "/cache/$name")
+            requireNotNull(api.callbacks[onFailed]).intercept(Proxy.newProxyInstance(
+                javaClass.classLoader, arrayOf(XposedInterface.Chain::class.java),
+            ) { _, method, _ ->
+                when (method.name) {
+                    "getThisObject" -> callback
+                    "getArgs" -> listOf(dlData, errorCode, "not found")
+                    "proceed" -> onFailed.invoke(callback, dlData, errorCode, "not found")
+                    else -> error("Unexpected callback work: ${method.name}")
+                }
+            } as XposedInterface.Chain)
+        }
         fun tick() = cl.loadClass("android.view.View").getMethod("tick").invoke(null)
         fun drain() { repeat(20) { tick() } }
         fun count(field: String): Int = dataType.getField(field).getInt(imageType.getField("data").get(image))
     }
 
-    private val settingsField = ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply { isAccessible = true }
-
-    private fun withDriver(test: (Driver) -> Unit) {
-        val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val oldSettings = settingsField.get(ConfigManager)
-        val oldModule = moduleField.get(XposedCompat)
+    private fun withDriver(installHighQuality: Boolean = false, test: (Driver) -> Unit) = withHookRuntime { api ->
         fixture().use { cl ->
             try {
-                val api = FakeHookApi(allowLog = true)
-                XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
                 val d = Driver(cl, api)
+                cl.loadClass("fixture.Image").getField("directStartDispatcher").set(
+                    null,
+                    java.util.function.BiConsumer<Any, String> { receiver, name ->
+                        val intercept = api.callbacks[d.download]
+                        if (intercept == null) {
+                            d.download.invoke(receiver, name)
+                        } else {
+                            intercept.intercept(Proxy.newProxyInstance(
+                                javaClass.classLoader, arrayOf(XposedInterface.Chain::class.java),
+                            ) { _, method, callArgs ->
+                                when (method.name) {
+                                    "getThisObject" -> receiver
+                                    "getArgs" -> listOf(name)
+                                    "proceed" -> {
+                                        val effectiveArgs = if (callArgs != null && callArgs.isNotEmpty()) {
+                                            @Suppress("UNCHECKED_CAST")
+                                            callArgs[0] as Array<Any?>
+                                        } else {
+                                            arrayOf<Any?>(name)
+                                        }
+                                        d.download.invoke(receiver, effectiveArgs[0] as? String)
+                                    }
+                                    else -> error("Unexpected download chain call: ${method.name}")
+                                }
+                            } as XposedInterface.Chain)
+                        }
+                    },
+                )
                 d.enabled(true)
                 val targetsType = cl.loadClass("com.forbidad4tieba.hook.symbol.model.DefaultOriginalImageSymbols")
                 val targets = targetsType.constructors.single().newInstance(null, d.imageType, d.dataType, null, d.assist,
                     d.imageType.getMethod("getData"), d.imageType.getMethod("getOriginText"),
                     d.dataType.getField("show"), d.dataType.getField("blocked"), d.dataType.getField("process"),
                     d.dataType.getField("url"), null, null, null,
-                    d.imageType.getMethod("trigger"), d.imageType.getMethod("download", String::class.java))
+                    d.imageType.getMethod("trigger"), d.imageType.getMethod("dispatchDownload", String::class.java))
                 val hook = cl.loadClass(DefaultOriginalImageHook::class.java.name)
                 hook.declaredMethods.single { it.parameterTypes.contentEquals(arrayOf(targetsType)) }
                     .apply { isAccessible = true }.invoke(hook.getField("INSTANCE").get(null), targets)
+                if (installHighQuality) {
+                    val hqTargetsType = cl.loadClass("com.forbidad4tieba.hook.symbol.model.HighQualityImageSymbols")
+                    val hqTargets = hqTargetsType.getConstructor(
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Field::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Field::class.java,
+                        java.lang.reflect.Field::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Field::class.java,
+                        java.lang.reflect.Field::class.java,
+                        java.lang.reflect.Field::class.java,
+                        java.lang.reflect.Field::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Method::class.java,
+                        java.lang.reflect.Method::class.java,
+                    ).newInstance(
+                        d.download,
+                        d.imageType.getMethod("getData"),
+                        d.onFailed,
+                        d.callbackType.getMethod("onFileDownloadSucceed", d.downloadDataType),
+                        d.callbackType.getField("outer"),
+                        d.downloadDataType.getMethod("getPath"),
+                        d.dataType.getField("url"),
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                    )
+                    val hqHook = cl.loadClass(HighQualityImageHook::class.java.name)
+                    hqHook.declaredMethods.single { it.name.startsWith("hook") && it.parameterTypes.singleOrNull() == hqTargetsType }
+                        .apply { isAccessible = true }
+                        .invoke(hqHook.getField("INSTANCE").get(null), hqTargets)
+                }
                 test(d)
             } finally {
-                settingsField.set(ConfigManager, oldSettings)
-                moduleField.set(XposedCompat, oldModule)
-                val hooks = RuntimeHooks::class.java.getDeclaredField("hooks").apply { isAccessible = true }
-                    .get(null) as OwnedHookSet<*, *>
-                assertTrue(hooks.rollback().isEmpty())
+                runCatching {
+                    val policy = cl.loadClass("com.forbidad4tieba.hook.feature.shared.ImageOriginalUrlPolicy")
+                    policy.declaredMethods.single { it.name.startsWith("clearRuntimeCachesForTest") }
+                        .apply { isAccessible = true }
+                        .invoke(policy.getField("INSTANCE").get(null))
+                }
             }
         }
     }
 
     private fun fixture(): URLClassLoader {
-        val production = listOf(DefaultOriginalImageHook::class.java.name,
-            "com.forbidad4tieba.hook.symbol.model.DefaultOriginalImageSymbols", "com.forbidad4tieba.hook.utils.ReflectionUtils")
+        val production = listOf(
+            DefaultOriginalImageHook::class.java.name,
+            HighQualityImageHook::class.java.name,
+            "com.forbidad4tieba.hook.feature.shared.ImageOriginalUrlPolicy",
+            "com.forbidad4tieba.hook.symbol.model.DefaultOriginalImageSymbols",
+            "com.forbidad4tieba.hook.symbol.model.HighQualityImageSymbols",
+            "com.forbidad4tieba.hook.utils.ReflectionUtils",
+        )
         return object : URLClassLoader(arrayOf(compiledClassesDir.toURI().toURL()), javaClass.classLoader) {
             override fun loadClass(name: String, resolve: Boolean): Class<*> {
                 val loaded = when {
@@ -182,6 +331,7 @@ class DefaultOriginalImageHookTest {
                             Job(Runnable t, long delay) { at=now+delay; order=sequence++; task=t; }
                             public int compareTo(Job other) { int cmp=Long.compare(at,other.at); return cmp!=0?cmp:Long.compare(order,other.order); } }
                         public static void tick() { Job job=queue.poll(); if(job!=null) { now=job.at; job.task.run(); } }
+                        public boolean post(Runnable task) { return postDelayed(task, 0); }
                         public boolean postDelayed(Runnable task, long delay) { queue.add(new Job(task,delay)); return true; }
                         public ViewParent getParent() { return parent; }
                         public Object getTag() { return "0"; }
@@ -192,17 +342,29 @@ class DefaultOriginalImageHookTest {
                     }
                 """,
                 "android/view/ViewGroup.java" to "package android.view; public class ViewGroup extends View {}",
+                "fixture/DownloadData.java" to "package fixture; public class DownloadData { public String path; public String getPath() { return path; } }",
                 "fixture/Image.java" to """
                     package fixture;
                     public class Image extends android.view.View {
+                        public static java.util.function.BiConsumer<Object, String> directStartDispatcher;
                         public Data data;
-                        public static class Data { public boolean show=true, blocked; public int process=-1, triggers, downloads; public String url="https://example.com/original"; }
+                        public static class Data { public boolean show=true, blocked; public int process=-1, triggers, downloads; public String url="https://example.com/original"; public String lastDownloadName; }
                         public static class Pager extends android.view.ViewGroup { public int current; public int getCurrentItem() { return current; } }
+                        public static class DownloadCallback {
+                            public final Image outer;
+                            public DownloadCallback(Image outer) { this.outer = outer; }
+                            public void onFileDownloadFailed(DownloadData d, int code, String msg) {}
+                            public void onFileDownloadSucceed(DownloadData d) {}
+                        }
                         public void setAssistUrl(Data value) { data=value; }
                         public Data getData() { return data; }
                         public String getOriginText() { return "original"; }
                         public void trigger() { data.triggers++; }
-                        public void download(String name) { data.downloads++; data.process=0; }
+                        public void dispatchDownload(String name) {
+                            if (directStartDispatcher != null) directStartDispatcher.accept(this, name);
+                            else download(name);
+                        }
+                        public void download(String name) { data.downloads++; data.lastDownloadName=name; data.process=0; }
                     }
                 """,
             )
@@ -211,5 +373,9 @@ class DefaultOriginalImageHookTest {
                 "-proc:none", "-d", out.absolutePath, *files.map { it.absolutePath }.toTypedArray()))
             out
         }
+
+        fun md5(input: String): String =
+            MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
+                .joinToString("") { "%02x".format(it) }
     }
 }

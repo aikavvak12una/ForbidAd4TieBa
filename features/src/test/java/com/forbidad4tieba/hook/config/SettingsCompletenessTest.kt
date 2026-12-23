@@ -166,6 +166,7 @@ class SettingsCompletenessTest {
                     collect(defaultOff, preselected = false)
                 }
             },
+            onImageMedia = ::collect,
             onAutoSignIn = {}, onReplyVisibilityProbe = {},
             onTabCustomization = ::collect, onHomeTopTab = {}, onBottomTab = {},
             onBottomTabLiquidGlass = {},

@@ -14,6 +14,7 @@ internal object SettingsCatalog {
         LzlStylePreferences.preferences,
         NativeOfflineReaderPreferences.preferences,
         FreeCopyPreferences.preferences,
+        ImageMediaPreferences.preferences,
         ReplyPreferences.preferences,
         AccountPreferences.preferences,
         PerformancePreferences.preferences,

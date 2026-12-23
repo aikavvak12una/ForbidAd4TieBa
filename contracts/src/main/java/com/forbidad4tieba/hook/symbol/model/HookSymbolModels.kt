@@ -66,7 +66,11 @@ object HookFeatureKey {
     const val FREE_COPY_COMMENT_INJECTION = "free_copy_comment_injection"
     const val FREE_COPY_COMMENT_DIALOG = "free_copy_comment_dialog"
     const val DEFAULT_NOTIFY_TAB = "default_notify_tab"
+    const val IMAGE_MEDIA = "enable_image_media"
     const val DEFAULT_ORIGINAL_IMAGE = "enable_default_original_image"
+    const val PREFER_HIGH_QUALITY_IMAGE = "prefer_high_quality_image"
+    const val PREFER_ORIGINAL_UPLOAD = "prefer_original_upload"
+    const val SAFE_UPLOAD_STRIP_METADATA = "safe_upload_strip_metadata"
     const val DEFAULT_LZL_EARLIEST = "default_lzl_earliest"
     const val LZL_STYLE = "enable_lzl_style"
     const val LZL_FONT_SCALE = "lzl_font_scale"
@@ -127,7 +131,11 @@ object HookFeatureKey {
         FREE_COPY_COMMENT_INJECTION,
         FREE_COPY_COMMENT_DIALOG,
         DEFAULT_NOTIFY_TAB,
+        IMAGE_MEDIA,
         DEFAULT_ORIGINAL_IMAGE,
+        PREFER_HIGH_QUALITY_IMAGE,
+        PREFER_ORIGINAL_UPLOAD,
+        SAFE_UPLOAD_STRIP_METADATA,
         DEFAULT_LZL_EARLIEST,
         LZL_STYLE,
         LZL_FONT_SCALE,

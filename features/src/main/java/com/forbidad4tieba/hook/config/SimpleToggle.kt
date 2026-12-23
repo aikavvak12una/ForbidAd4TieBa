@@ -12,10 +12,6 @@ enum class SimpleToggle(
     val description: String,
     val group: Group = Group.EXTENSION,
 ) {
-    DEFAULT_ORIGINAL_IMAGE(
-        "enable_default_original_image", HookFeatureKey.DEFAULT_ORIGINAL_IMAGE, false,
-        UiText.Settings.DEFAULT_ORIGINAL_IMAGE_LABEL, UiText.Settings.DEFAULT_ORIGINAL_IMAGE_DESC,
-    ),
     ARCHIVE_THREAD_ON_FAVORITE(
         "archive_thread_on_favorite", HookFeatureKey.ARCHIVE_THREAD_ON_FAVORITE, false,
         UiText.NativeOfflineTrial.AUTO_ARCHIVE_ON_FAVORITE_LABEL,

@@ -50,6 +50,7 @@ class SimpleToggleIntegrationTest {
         onPbLikeAutoReply = {},
         onLzlStyle = {},
         onFreeCopy = {},
+        onImageMedia = {},
         onPerformanceOptimization = {},
         onAutoSignIn = {},
         onReplyVisibilityProbe = {},

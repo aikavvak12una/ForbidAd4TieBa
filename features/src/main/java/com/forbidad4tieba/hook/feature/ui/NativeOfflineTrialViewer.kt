@@ -45,6 +45,8 @@ internal object NativeOfflineTrialViewer {
     @Volatile private var installed = false
     private val originalRequests = NativeOfflineOriginalRequests<View>()
     private var originalEndpoint: Pair<WeakReference<Activity>, ResultReceiver>? = null
+    @Volatile private var activeLongViewer: NativeOfflineTrialLongViewer? = null
+    @Volatile private var activeGallery: NativeOfflineGalleryCapture? = null
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val boundsWorker by lazy {
         ThreadPoolExecutor(
@@ -80,6 +82,10 @@ internal object NativeOfflineTrialViewer {
             val galleryHandles = if (originalHandles.isNotEmpty()) galleryCapture?.install(api).orEmpty() else emptyList()
             handles += galleryHandles
             val gallery = galleryCapture?.takeIf { galleryHandles.isNotEmpty() }
+            if (originalHandles.isNotEmpty()) {
+                activeLongViewer = longViewer
+                activeGallery = gallery
+            }
             handles += RuntimeHooks.builder(api, viewer.create, TAG, "bindOnlineAlbum").intercept { chain ->
                 val activity = chain.thisObject as Activity
                 if (originalAction != null) originalRequests.clear()
@@ -105,9 +111,21 @@ internal object NativeOfflineTrialViewer {
             )
         } catch (failure: Throwable) {
             installed = false
+            activeLongViewer = null
+            activeGallery = null
             handles.asReversed().forEach { runCatching { it.unhook() } }
             throw failure
         }
+    }
+
+    internal fun noteOriginalDownloadStarted(photo: Any?) {
+        val view = photo as? View ?: return
+        val endpoint = originalEndpoint ?: return
+        val viewer = activeLongViewer ?: return
+        if (nativeOfflineTrialActivity(view.context) !== endpoint.first.get()) return
+        val binding = viewer.originalBinding(view) ?: return
+        activeGallery?.originalRequested(view, binding)
+        originalRequests.begin(view, binding, System.currentTimeMillis())
     }
 
     private fun installOriginalCapture(

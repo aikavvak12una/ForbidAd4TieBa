@@ -52,6 +52,9 @@ internal class ImageViewerShareConfigRule(private val shareItemClassName: String
         val fields = cls.declaredFields.filter { !Modifier.isStatic(it.modifiers) }
         val dialog = fields.singleOrNull { it.name == "isImageViewerDialog" && it.type == Boolean::class.javaPrimitiveType } ?: return null
         val item = fields.singleOrNull { it.name == "shareItem" && it.type.name == shareItemClassName } ?: return null
+        val imageUrlData = fields.singleOrNull {
+            it.name == "imageUrlData" && it.type.name == "com.baidu.tbadk.coreExtra.view.ImageUrlData"
+        }?.name.orEmpty()
         val methods = (cls.declaredMethods.toList() + cls.methods).filter { !Modifier.isStatic(it.modifiers) }
             .distinctBy { "${it.name}:${it.returnType.name}:${it.parameterTypes.joinToString { type -> type.name }}" }
         val outside = methods.singleOrNull {
@@ -64,7 +67,12 @@ internal class ImageViewerShareConfigRule(private val shareItemClassName: String
             it.name == "setRequestData" && it.returnType == Void.TYPE && it.parameterCount == 1 && Map::class.java.isAssignableFrom(it.parameterTypes[0])
         } ?: return null
         val context = methods.singleOrNull { it.name == "getContext" && it.parameterCount == 0 && Context::class.java.isAssignableFrom(it.returnType) } ?: return null
-        return ScanMatch(cls.name, listOf(outside.name, get.name, set.name, context.name).joinToString(","), "${dialog.name},${item.name}", 140)
+        return ScanMatch(
+            cls.name,
+            listOf(outside.name, get.name, set.name, context.name).joinToString(","),
+            "${dialog.name},${item.name},$imageUrlData",
+            140,
+        )
     }
 }
 

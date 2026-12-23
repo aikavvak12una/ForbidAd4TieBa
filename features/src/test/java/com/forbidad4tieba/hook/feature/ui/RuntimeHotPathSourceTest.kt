@@ -9,6 +9,7 @@ class RuntimeHotPathSourceTest {
     fun restoredFeatureConsumersDoNotRediscoverHostMembers() {
         val featureConsumers = listOf("ad/FeedAdHook.kt", "ad/CustomPostCardBlockHook.kt", "ui/HomeTabHook.kt",
             "ui/HistorySearchHook.kt", "ui/CollectionSearchHook.kt", "ui/DefaultOriginalImageHook.kt",
+            "ui/HighQualityImageHook.kt", "ui/ImageUploadHook.kt",
             "signin/AutoSignInNetwork.kt")
         val consumers = featureConsumers.map { "feature/$it" } + "ui/SettingsMenuHook.kt"
         for (file in consumers) {

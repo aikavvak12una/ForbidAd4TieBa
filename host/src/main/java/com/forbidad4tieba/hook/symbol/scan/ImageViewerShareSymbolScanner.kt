@@ -41,7 +41,7 @@ internal object ImageViewerShareSymbolScanner {
                     "imageViewerShareConfig",
                 ) ?: return@scanSubStepInto
                 val configMethods = unpackScanParts(match.methodName, 4)
-                val configFields = unpackScanParts(match.fieldName, 2)
+                val configFields = unpackScanParts(match.fieldName, 3)
                 staged[ImageSharingContract.imageViewerShareConfigClass] = match.className
                 staged[ImageSharingContract.imageViewerShareAddOutsideMethod] = configMethods[0]
                 staged[ImageSharingContract.imageViewerShareGetRequestDataMethod] = configMethods[1]
@@ -49,6 +49,7 @@ internal object ImageViewerShareSymbolScanner {
                 staged[ImageSharingContract.imageViewerShareGetContextMethod] = configMethods[3]
                 staged[ImageSharingContract.imageViewerShareIsDialogField] = configFields[0]
                 staged[ImageSharingContract.imageViewerShareItemField] = configFields[1]
+                staged[ImageSharingContract.imageViewerShareConfigImageUrlDataField] = configFields[2]
             }
         }
         scanSubStepInto("ImageViewerNativeShareHook.ItemView", logger, output) { staged ->

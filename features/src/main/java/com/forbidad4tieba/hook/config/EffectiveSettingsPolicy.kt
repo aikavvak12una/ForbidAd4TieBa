@@ -52,6 +52,12 @@ internal object EffectiveSettingsPolicy {
         val freeCopyEnabled = featureBoolean(FreeCopyPreferences.ENABLE_FREE_COPY)
         fun freeCopyChildBoolean(setting: BooleanPreference): Boolean =
             freeCopyEnabled && featureBoolean(setting)
+        val imageMediaEnabled = ImageMediaPreferences.isMasterConfigured(p) &&
+            capabilities.isAvailable(ImageMediaPreferences.ENABLE_IMAGE_MEDIA.key)
+        fun imageMediaChildBoolean(setting: BooleanPreference): Boolean =
+            imageMediaEnabled && featureBoolean(setting)
+        val safetyRequested = imageMediaEnabled && ImageMediaPreferences.SAFE_UPLOAD_STRIP_METADATA.read(p)
+        val safetyEnabled = safetyRequested && capabilities.isAvailable(ImageMediaPreferences.KEY_SAFE_UPLOAD_STRIP_METADATA)
         val freeCopyPostModes = normalizeFreeCopyPostModes(
             postButtonEnabled = freeCopyChildBoolean(FreeCopyPreferences.FREE_COPY_POST_BODY),
             longPressEnabled = freeCopyChildBoolean(FreeCopyPreferences.FREE_COPY_POST_LONG_PRESS),
@@ -280,6 +286,12 @@ internal object EffectiveSettingsPolicy {
             isPbFloorDecorationsDisabled = featureBoolean(ExtensionPreferences.DISABLE_PB_FLOOR_DECORATIONS) ||
                 performanceChildBoolean(PerformancePreferences.DISABLE_PB_FLOOR_DECORATIONS),
             isPbScrollPoolOptimized = performanceChildBoolean(PerformancePreferences.OPTIMIZE_PB_SCROLL_POOL),
+            isImageMediaEnabled = imageMediaEnabled,
+            isDefaultOriginalImageEnabled = imageMediaChildBoolean(ImageMediaPreferences.DEFAULT_ORIGINAL_IMAGE),
+            isPreferHighQualityImageEnabled = imageMediaChildBoolean(ImageMediaPreferences.PREFER_HIGH_QUALITY_IMAGE),
+            isPreferOriginalUploadEnabled = imageMediaChildBoolean(ImageMediaPreferences.PREFER_ORIGINAL_UPLOAD) &&
+                (!safetyRequested || safetyEnabled),
+            isSafeUploadStripMetadataEnabled = safetyEnabled,
         )
         return SettingsEvaluation(snapshot, normalizedBottomTabs)
     }

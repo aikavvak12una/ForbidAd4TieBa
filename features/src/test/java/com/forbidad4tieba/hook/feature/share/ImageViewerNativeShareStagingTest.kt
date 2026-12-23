@@ -65,4 +65,43 @@ class ImageViewerNativeShareStagingTest {
         assertFalse(target!!.exists())
     }
 
+    @Test
+    fun pruneStaleStagedFilesRemovesExpiredAndExcessFilesWhileKeepingOtherFiles() {
+        val dir = temp.newFolder()
+        val nowMs = 1_000_000_000L
+        val expired = File(dir, "share_expired.jpg").apply {
+            writeText("old")
+            setLastModified(nowMs - 11L * 60L * 1000L)
+        }
+        val freshOldest = File(dir, "share_fresh_1.jpg").apply {
+            writeText("1")
+            setLastModified(nowMs - 40_000L)
+        }
+        val fresh2 = File(dir, "share_fresh_2.jpg").apply {
+            writeText("2")
+            setLastModified(nowMs - 30_000L)
+        }
+        val fresh3 = File(dir, "share_fresh_3.jpg").apply {
+            writeText("3")
+            setLastModified(nowMs - 20_000L)
+        }
+        val freshNewest = File(dir, "share_fresh_4.jpg").apply {
+            writeText("4")
+            setLastModified(nowMs - 10_000L)
+        }
+        val unrelated = File(dir, "other.tmp").apply {
+            writeText("keep")
+            setLastModified(nowMs - 99L * 60L * 1000L)
+        }
+
+        ImageViewerNativeShareHook.pruneStaleStagedFiles(dir, nowMs)
+
+        assertFalse(expired.exists())
+        assertFalse(freshOldest.exists())
+        assertTrue(fresh2.exists())
+        assertTrue(fresh3.exists())
+        assertTrue(freshNewest.exists())
+        assertTrue(unrelated.exists())
+    }
+
 }

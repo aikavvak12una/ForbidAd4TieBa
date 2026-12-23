@@ -13,6 +13,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.Toast
+import com.forbidad4tieba.hook.config.ConfigManager
+import com.forbidad4tieba.hook.feature.shared.ImageOriginalUrlPolicy
 import com.forbidad4tieba.hook.symbol.model.ImageViewerNativeShareSymbols
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.ui.UiText
@@ -42,6 +44,8 @@ object ImageViewerNativeShareHook {
     private const val IMAGE_FETCH_CONNECT_TIMEOUT_MS = 10000
     private const val IMAGE_FETCH_READ_TIMEOUT_MS = 15000
     private const val SHARE_STAGING_DIR = ModuleDataPaths.SHARE_DIRECTORY
+    private const val SHARE_STAGING_MAX_AGE_MS = 10L * 60L * 1000L
+    private const val SHARE_STAGING_MAX_RETAINED_FILES = 3
     private const val PB_SHARE_ICON_INSET_RATIO = 0.14f
 
     private val entryInstalled = AtomicBoolean(false)
@@ -78,8 +82,10 @@ object ImageViewerNativeShareHook {
     private data class SharePayload(
         val title: String,
         val shareText: String?,
-        val imageContentUri: Uri?,
+        val imageUri: Uri?,
+        val localFile: String,
         val remoteImageUrl: String?,
+        val highQualityCandidates: List<String> = emptyList(),
     )
 
     private fun ensureItemNameHookInstalled(runtime: ImageViewerNativeShareSymbols) {
@@ -175,44 +181,30 @@ object ImageViewerNativeShareHook {
             XposedCompat.logW("[ImageViewerNativeShareHook] share skipped: context unavailable")
             return
         }
-        val payload = buildSharePayload(context, configObj, runtime) ?: run {
+        val payload = buildSharePayload(configObj, runtime) ?: run {
             XposedCompat.logW("[ImageViewerNativeShareHook] share aborted: no image uri available in payload")
             showShareFailedToast(context)
             return
         }
-        val localUri = payload.imageContentUri
-        if (localUri != null) {
-            launchNativeShare(context, payload.title, payload.shareText, localUri)
-            return
-        }
-        val remoteUrl = payload.remoteImageUrl
-        if (remoteUrl.isNullOrBlank()) {
-            XposedCompat.logW("[ImageViewerNativeShareHook] share aborted: remote url empty while local uri missing")
-            showShareFailedToast(context)
-            return
-        }
-
         val appContext = context.applicationContext ?: context
         thread(name = "tbhook-native-share-fetch", isDaemon = true) {
-            val downloadedUri = downloadRemoteImageToContentUri(appContext, remoteUrl, runtime)
+            val shareIntent = runCatching {
+                val uri = resolveHighQualityUri(appContext, payload, runtime)
+                    ?: resolveLocalContentUri(appContext, payload.imageUri, payload.localFile, runtime)
+                    ?: payload.remoteImageUrl?.let { downloadRemoteImageToContentUri(appContext, it, runtime) }
+                uri?.let { buildNativeShareIntent(appContext, payload.title, payload.shareText, it) }
+            }.onFailure { failure ->
+                XposedCompat.logW("[ImageViewerNativeShareHook] prepare share failed: ${failure.message}")
+            }.getOrNull()
             Handler(Looper.getMainLooper()).post {
-                if (downloadedUri != null) {
-                    launchNativeShare(context, payload.title, payload.shareText, downloadedUri)
-                } else {
-                    XposedCompat.logW("[ImageViewerNativeShareHook] share aborted: remote image cannot be converted to content uri")
-                    showShareFailedToast(context)
-                }
+                if (isContextInvalidForUi(context)) return@post
+                if (shareIntent != null) launchNativeShare(context, shareIntent)
+                else showShareFailedToast(context)
             }
         }
     }
 
-    private fun launchNativeShare(
-        context: Context,
-        title: String,
-        shareText: String?,
-        imageContentUri: Uri,
-    ) {
-        val shareIntent = buildNativeShareIntent(context, title, shareText, imageContentUri)
+    private fun launchNativeShare(context: Context, shareIntent: Intent) {
         val chooser = Intent.createChooser(shareIntent, UiText.ImageViewerNativeShare.CHOOSER_TITLE)
         if (context !is Activity) chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(chooser) }
@@ -222,7 +214,7 @@ object ImageViewerNativeShareHook {
             }
     }
 
-    private fun buildSharePayload(context: Context, configObj: Any, runtime: ImageViewerNativeShareSymbols): SharePayload? {
+    private fun buildSharePayload(configObj: Any, runtime: ImageViewerNativeShareSymbols): SharePayload? {
         val shareItem = runCatching { runtime.shareItemField.get(configObj) }.getOrNull() ?: return null
         val title = runCatching { runtime.shareItemTitleField?.get(shareItem) as? String }.getOrNull().orEmpty().trim()
         val content = runCatching { runtime.shareItemContentField?.get(shareItem) as? String }.getOrNull().orEmpty().trim()
@@ -236,17 +228,95 @@ object ImageViewerNativeShareHook {
             .getOrNull()
             .orEmpty()
             .trim()
-        val localContentUri = resolveLocalContentUri(context, imageUri, localFile, runtime)
-        val remoteImageUrl = imageUri?.toString()?.takeIf { localContentUri == null && it.isHttpUrl() }
-            ?: imageUrl.takeIf { localContentUri == null && it.isHttpUrl() }
-        if (localContentUri == null && remoteImageUrl == null) return null
+        val imageUrlData = runtime.shareDialogConfigImageUrlDataField?.let { field ->
+            runCatching { field.get(configObj) }.getOrNull()
+        }
+        val dataOriginalUrl = imageUrlData?.let { data ->
+            runtime.imageUrlDataOriginalUrlField?.let { field -> runCatching { field.get(data) as? String }.getOrNull() }
+        }
+        val dataImageUrl = imageUrlData?.let { data ->
+            runtime.imageUrlDataImageUrlField?.let { field -> runCatching { field.get(data) as? String }.getOrNull() }
+        }
+        val remoteImageUrl = imageUri?.toString()?.takeIf { it.isHttpUrl() }
+            ?: imageUrl.takeIf { it.isHttpUrl() }
+            ?: dataImageUrl?.trim()?.takeIf { it.isHttpUrl() }
+        val highQualityCandidates = if (ConfigManager.snapshot().isPreferHighQualityImageEnabled) {
+            ImageOriginalUrlPolicy.buildHighQualityCandidates(
+                originalUrl = dataOriginalUrl,
+                imageUrl = dataImageUrl?.takeIf { it.isNotBlank() } ?: imageUrl.takeIf { it.isNotBlank() } ?: remoteImageUrl,
+            )
+        } else {
+            emptyList()
+        }
+        if (localFile.isBlank() && imageUri == null && remoteImageUrl == null && highQualityCandidates.isEmpty()) return null
 
         return SharePayload(
             title = title,
             shareText = composeShareText(linkUrl, content),
-            imageContentUri = localContentUri,
+            imageUri = imageUri,
+            localFile = localFile,
             remoteImageUrl = remoteImageUrl,
+            highQualityCandidates = highQualityCandidates,
         )
+    }
+
+    private fun resolveHighQualityUri(
+        appContext: Context,
+        payload: SharePayload,
+        runtime: ImageViewerNativeShareSymbols,
+    ): Uri? {
+        val tbMd5Method = runtime.tbMd5Method
+        val storageGetInstance = runtime.storageFileGetInstanceMethod
+        val storageGetDir = runtime.storageFileGetDirectoryNameMethod
+        for (candidateUrl in payload.highQualityCandidates) {
+            if (tbMd5Method != null && storageGetInstance != null && storageGetDir != null) {
+                val hostCacheFile = ImageOriginalUrlPolicy.resolveHostOriginalCacheFile(
+                    cacheDir = appContext.cacheDir,
+                    url = candidateUrl,
+                    tbMd5Method = tbMd5Method,
+                    storageFileGetInstanceMethod = storageGetInstance,
+                    storageFileGetDirectoryNameMethod = storageGetDir,
+                )
+                if (hostCacheFile != null) {
+                    if (ImageOriginalUrlPolicy.ensureOriginal(candidateUrl, hostCacheFile)) {
+                        val uri = stageLocalFileToContentUri(
+                            appContext,
+                            hostCacheFile,
+                            runtime,
+                            guessImageExt(candidateUrl),
+                        )
+                        if (uri != null) return uri
+                    }
+                    continue
+                }
+            }
+            val uri = downloadVerifiedHighQualityToContentUri(appContext, candidateUrl, runtime)
+            if (uri != null) return uri
+        }
+        return null
+    }
+
+    private fun downloadVerifiedHighQualityToContentUri(
+        context: Context,
+        imageUrl: String,
+        runtime: ImageViewerNativeShareSymbols,
+    ): Uri? {
+        if (imageUrl.isBlank()) return null
+        return runCatching {
+            stageImage(
+                cacheDir = context.cacheDir,
+                extension = guessImageExt(imageUrl),
+                write = { targetFile ->
+                    if (!ImageOriginalUrlPolicy.downloadVerifiedImageToFile(imageUrl, targetFile)) {
+                        targetFile.delete()
+                    }
+                },
+                publish = { fileToContentUri(context, it, runtime) },
+            )
+        }.getOrElse { failure ->
+            XposedCompat.logW("[ImageViewerNativeShareHook] high-quality share download failed: ${failure.message}")
+            null
+        }
     }
 
     private fun buildNativeShareIntent(
@@ -301,11 +371,17 @@ object ImageViewerNativeShareHook {
                     connection.readTimeout = IMAGE_FETCH_READ_TIMEOUT_MS
                     connection.instanceFollowRedirects = true
                     connection.requestMethod = "GET"
+                    if (connection.responseCode !in 200..299) {
+                        return@stageImage
+                    }
                 }
                 connection.getInputStream().use { input ->
                     FileOutputStream(targetFile).use { output ->
                         input.copyTo(output, 16 * 1024)
                     }
+                }
+                if (!ImageOriginalUrlPolicy.isValidImageFile(targetFile)) {
+                    targetFile.delete()
                 }
             } finally {
                 if (connection is HttpURLConnection) {
@@ -325,8 +401,8 @@ object ImageViewerNativeShareHook {
         publish: (File) -> T?,
     ): T? {
         val dir = File(cacheDir, SHARE_STAGING_DIR)
-        if (!dir.exists() && !dir.mkdirs()) return null
-        if (!dir.isDirectory) return null
+        if (!dir.mkdirs() && !dir.isDirectory) return null
+        pruneStaleStagedFiles(dir)
         val target = File.createTempFile("share_", extension, dir)
         var published = false
         try {
@@ -341,8 +417,32 @@ object ImageViewerNativeShareHook {
         }
     }
 
-    private fun stageLocalFileToContentUri(context: Context, sourceFile: File, runtime: ImageViewerNativeShareSymbols): Uri? {
-        return runCatching { stageImage(context.cacheDir, guessImageExt(sourceFile.name), { targetFile ->
+    internal fun pruneStaleStagedFiles(dir: File, nowMs: Long = System.currentTimeMillis()) {
+        val stagedFiles = dir.listFiles()?.filter { it.isFile && it.name.startsWith("share_") }.orEmpty()
+        if (stagedFiles.isEmpty()) return
+        val retained = mutableListOf<File>()
+        for (file in stagedFiles) {
+            if (nowMs - file.lastModified() >= SHARE_STAGING_MAX_AGE_MS) {
+                runCatching { file.delete() }
+            } else {
+                retained.add(file)
+            }
+        }
+        if (retained.size > SHARE_STAGING_MAX_RETAINED_FILES) {
+            retained.sortByDescending { it.lastModified() }
+            for (index in SHARE_STAGING_MAX_RETAINED_FILES until retained.size) {
+                runCatching { retained[index].delete() }
+            }
+        }
+    }
+
+    private fun stageLocalFileToContentUri(
+        context: Context,
+        sourceFile: File,
+        runtime: ImageViewerNativeShareSymbols,
+        extension: String = guessImageExt(sourceFile.name),
+    ): Uri? {
+        return runCatching { stageImage(context.cacheDir, extension, { targetFile ->
             sourceFile.inputStream().use { input ->
                 FileOutputStream(targetFile).use { output ->
                     input.copyTo(output, 16 * 1024)
@@ -415,6 +515,7 @@ object ImageViewerNativeShareHook {
     }
 
     private fun showShareFailedToast(context: Context) {
+        if (isContextInvalidForUi(context)) return
         runCatching {
             Toast.makeText(
                 context.applicationContext ?: context,
@@ -422,6 +523,10 @@ object ImageViewerNativeShareHook {
                 Toast.LENGTH_SHORT,
             ).show()
         }
+    }
+
+    private fun isContextInvalidForUi(context: Context): Boolean {
+        return context is Activity && (context.isFinishing || context.isDestroyed)
     }
 
     private fun String.isHttpUrl(): Boolean {

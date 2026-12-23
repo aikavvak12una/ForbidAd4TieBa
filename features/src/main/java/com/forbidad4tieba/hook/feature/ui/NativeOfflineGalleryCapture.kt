@@ -7,7 +7,6 @@ import android.os.Looper
 import android.os.ResultReceiver
 import android.view.View
 import com.forbidad4tieba.hook.config.ConfigManager
-import com.forbidad4tieba.hook.config.SimpleToggle
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.NativeOfflineTrialGalleryReady
@@ -72,7 +71,7 @@ internal class NativeOfflineGalleryCapture(
 
     fun open(activity: Activity) {
         val receiver = runCatching { NativeOfflineGalleryTransfer.takeEndpoint(activity) }.getOrNull()
-        gallery = receiver?.takeUnless { ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE] }
+        gallery = receiver?.takeUnless { ConfigManager.snapshot().isDefaultOriginalImageEnabled }
             ?.let { Gallery(activity, it) }
         if (receiver != null) XposedCompat.logD { "[$TAG] archive receiver received, capture=${gallery != null}" }
     }

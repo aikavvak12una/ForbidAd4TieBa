@@ -1,8 +1,5 @@
 package com.forbidad4tieba.hook.feature.ui
 
-import com.forbidad4tieba.hook.utils.toLowerHex
-
-import com.forbidad4tieba.hook.config.SimpleToggle
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.contracts.MemberAccess
 import android.view.View
@@ -11,9 +8,9 @@ import com.forbidad4tieba.hook.symbol.model.DefaultOriginalImageSymbols
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.feature.shared.ImageOriginalUrlPolicy
 import com.forbidad4tieba.hook.utils.ReflectionUtils
 import java.lang.reflect.Method
-import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -98,7 +95,7 @@ object DefaultOriginalImageHook {
                     enterSetPrimaryDispatch()
                     val result = try { chain.proceed() } finally { exitSetPrimaryDispatch() }
 
-                    val enabled = ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE]
+                    val enabled = ConfigManager.snapshot().isDefaultOriginalImageEnabled
                     if (firstPrimaryCallbackLogged.compareAndSet(false, true)) {
                         XposedCompat.log("[DefaultOriginalImageHook] setPrimaryItem callback observed, enabled=$enabled")
                     }
@@ -137,7 +134,7 @@ object DefaultOriginalImageHook {
             runCatching { ctor.isAccessible = true }
             RuntimeHooks.builder(mod, ctor, "DefaultOriginalImageHook", "hookInternal:ctor").intercept { chain ->
                 val result = chain.proceed()
-                if (!ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE]) return@intercept result
+                if (!ConfigManager.snapshot().isDefaultOriginalImageEnabled) return@intercept result
 
                 val view = chain.thisObject as? View ?: return@intercept result
                 if (firstCtorCallbackLogged.compareAndSet(false, true)) {
@@ -164,7 +161,7 @@ object DefaultOriginalImageHook {
         if (setAssistUrlMethod != null) {
             RuntimeHooks.builder(mod, setAssistUrlMethod, "DefaultOriginalImageHook", "hookInternal:setAssistUrlMethod").intercept { chain ->
                 val result = chain.proceed()
-                if (!ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE]) return@intercept result
+                if (!ConfigManager.snapshot().isDefaultOriginalImageEnabled) return@intercept result
                 val view = chain.thisObject as? View ?: return@intercept result
                 val data = getAssistData(view)
                 view.postDelayed({
@@ -194,7 +191,7 @@ object DefaultOriginalImageHook {
         view: View,
         source: String,
     ) {
-        if (!ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE]) return
+        if (!ConfigManager.snapshot().isDefaultOriginalImageEnabled) return
         val urlDragClass = runtimeTargets?.urlDragImageViewClass ?: return
         if (!urlDragClass.isInstance(view)) return
         if (!isImageViewerScene(view)) return
@@ -256,7 +253,7 @@ object DefaultOriginalImageHook {
             return
         }
         if (retryCount == 0 && !markAutoTriggerPending(item)) return
-        if (!ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE]) {
+        if (!ConfigManager.snapshot().isDefaultOriginalImageEnabled) {
             clearAutoTriggerPending(item)
             return
         }
@@ -351,6 +348,7 @@ object DefaultOriginalImageHook {
         markDirectStartAttempted(item)
         ensureOriginalDownloadTipBypassed()
         return runCatching {
+            NativeOfflineTrialViewer.noteOriginalDownloadStarted(item)
             method.invoke(item, downloadName)
             XposedCompat.log("[DefaultOriginalImageHook] direct-start ($source)")
             true
@@ -360,19 +358,10 @@ object DefaultOriginalImageHook {
     private fun buildOriginalDownloadName(item: Any): String? {
         val targets = runtimeTargets ?: return null
         val data = getAssistData(item) ?: return null
-        val originalUrl = (targets.originalUrlField.get(data) as? String).orEmpty()
-        if (originalUrl.isBlank()) return null
+        val rawOriginalUrl = (targets.originalUrlField.get(data) as? String).orEmpty()
+        if (rawOriginalUrl.isBlank()) return null
 
-        targets.md5Method?.let { method ->
-            val fromHost = runCatching { method.invoke(null, originalUrl) as? String }.getOrNull()
-            if (!fromHost.isNullOrBlank()) return fromHost
-        }
-        return runCatching { computeMd5(originalUrl) }.getOrNull()
-    }
-
-    private fun computeMd5(input: String): String {
-        val digest = MessageDigest.getInstance("MD5").digest(input.toByteArray(Charsets.UTF_8))
-        return digest.toLowerHex()
+        return ImageOriginalUrlPolicy.originalCacheName(rawOriginalUrl, targets.md5Method)
     }
 
     // 场景和分发辅助。
@@ -385,7 +374,7 @@ object DefaultOriginalImageHook {
 
     private fun isCurrentRequest(view: View, data: Any): Boolean {
         if (getAssistData(view) !== data) return false
-        if (ConfigManager.snapshot()[SimpleToggle.DEFAULT_ORIGINAL_IMAGE] &&
+        if (ConfigManager.snapshot().isDefaultOriginalImageEnabled &&
             view.isAttachedToWindow && isImageViewerScene(view) && isCurrentPagerItem(view)) return true
         if (!isOriginalProcessingOrReady(view)) clearAutoTriggered(view)
         return false

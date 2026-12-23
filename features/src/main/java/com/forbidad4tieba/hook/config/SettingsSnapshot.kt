@@ -96,6 +96,11 @@ data class SettingsSnapshot(
     val isPbScrollPoolOptimized: Boolean,
     val isPostContentKeywordFilterEnabled: Boolean,
     val postContentKeywordList: KeywordRules,
+    val isImageMediaEnabled: Boolean,
+    val isDefaultOriginalImageEnabled: Boolean,
+    val isPreferHighQualityImageEnabled: Boolean,
+    val isPreferOriginalUploadEnabled: Boolean,
+    val isSafeUploadStripMetadataEnabled: Boolean,
 ) {
     companion object {
         /** Pre-initialization state; evaluated snapshots must supply every field explicitly. */
@@ -195,6 +200,11 @@ data class SettingsSnapshot(
             isPbSimilarRecommendFilterEnabled = false,
             isPbFloorDecorationsDisabled = false,
             isPbScrollPoolOptimized = false,
+            isImageMediaEnabled = false,
+            isDefaultOriginalImageEnabled = false,
+            isPreferHighQualityImageEnabled = false,
+            isPreferOriginalUploadEnabled = false,
+            isSafeUploadStripMetadataEnabled = false,
         )
     }
 

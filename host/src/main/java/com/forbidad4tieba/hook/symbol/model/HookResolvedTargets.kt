@@ -124,6 +124,12 @@ data class ImageViewerNativeShareSymbols(
     val itemNameByTextMethod: Method,
     val fileProviderGetUriMethod: Method,
     val shareIconResId: Int,
+    val shareDialogConfigImageUrlDataField: Field? = null,
+    val imageUrlDataOriginalUrlField: Field? = null,
+    val imageUrlDataImageUrlField: Field? = null,
+    val tbMd5Method: Method? = null,
+    val storageFileGetInstanceMethod: Method? = null,
+    val storageFileGetDirectoryNameMethod: Method? = null,
 )
 
 data class EnterForumWebSymbols(
@@ -467,4 +473,47 @@ data class AutoSignInHybridNativeProxySymbols(
     val nativeNetworkProxyMethod: Method,
     val taskConstructor: Constructor<*>,
     val doInBackgroundMethod: Method,
+)
+
+data class HighQualityImageSymbols(
+    val urlDragDirectStartMethod: Method?,
+    val urlDragAssistDataMethod: Method?,
+    val urlDragDownloadFailedMethod: Method? = null,
+    val urlDragDownloadSucceedMethod: Method? = null,
+    val urlDragDownloadOuterField: Field? = null,
+    val downloadDataGetPathMethod: Method? = null,
+    val imageUrlDataOriginalUrlField: Field?,
+    val imageUrlDataImageUrlField: Field?,
+    val saveTaskDoInBackgroundMethod: Method?,
+    val saveTaskUrlField: Field?,
+    val saveTaskHostField: Field?,
+    val saveControllerActivityField: Field?,
+    val saveControllerMultiImageViewField: Field? = null,
+    val multiImageViewCurrentUrlDragMethod: Method? = null,
+    val activityUrlMapMethod: Method?,
+    val coreAppGetInstMethod: Method?,
+    val tbMd5Method: Method?,
+    val storageFileGetInstanceMethod: Method?,
+    val storageFileGetDirectoryNameMethod: Method?,
+)
+
+data class ImageUploadSymbols(
+    val uploaderUploadInBackgroundMethod: Method?,
+    val uploaderUploadFileOrByteMethod: Method?,
+    val imageFileInfoGetFilePathMethod: Method?,
+    val imageFileInfoGetImageTypeMethod: Method?,
+    val imageFileInfoIsGifMethod: Method?,
+    val fileHelperGetCacheDirMethod: Method?,
+    val coreAppGetInstMethod: Method? = null,
+    val bitmapHelperReadPictureDegreeMethod: Method?,
+    val processorProcessMethod: Method?,
+    val processorMaxOriginSizeMethod: Method?,
+    val parallelWorkerUploadMethod: Method?,
+    val uploaderUploadMustAllSuccMethod: Method? = null,
+    val uploaderUploadInBackground3Method: Method? = null,
+    val writeImagesInfoIsOriginalField: Field? = null,
+    val writeImagesInfoGetImagesMethod: Method? = null,
+    val uploadResultErrorCodeField: Field? = null,
+    val uploadResultPicInfoField: Field? = null,
+    val interErrorFileErrorCode: Int = -1,
 )
