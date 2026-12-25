@@ -6,6 +6,7 @@ import android.view.Window
 import com.forbidad4tieba.hook.feature.ui.HomeBottomTabAutoHideHook
 import com.forbidad4tieba.hook.feature.ui.HomeTopTabAutoHideHook
 import com.forbidad4tieba.hook.feature.ui.SystemBarCompatHook
+import com.forbidad4tieba.hook.ui.UiStyle
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.lang.ref.WeakReference
@@ -17,6 +18,10 @@ import android.view.View as Target
 
 /** A weak key is ineffective when its cached value points back into the same view tree. */
 class HomeChromeCacheLifetimeTest {
+    @Test fun settingsTouchDelegatesDoNotKeepDialogTreesInGlobalCaches() {
+        assertEquals(emptySet<String>(), strongBackReferences(UiStyle::class.java))
+    }
+
     @Test fun homeChromeCachesDoNotOwnActivityViewOrBehaviorInstances() {
         for (owner in listOf(HomeTopTabAutoHideHook::class, HomeBottomTabAutoHideHook::class, SystemBarCompatHook::class)) {
             assertEquals(owner.simpleName, emptySet<String>(), strongBackReferences(owner.java))

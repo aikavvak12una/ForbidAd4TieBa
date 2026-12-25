@@ -19,7 +19,6 @@ import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.Button
 import android.widget.TextView
-import java.util.WeakHashMap
 
 /**
  * Central style entry for settings UI colors, dialog backgrounds, progress bars, and lightweight
@@ -33,8 +32,6 @@ internal object UiStyle {
     private const val CARD_CORNER_DP = 28f
     private const val CARD_INSET_DP = 14f
     internal const val MIN_TOUCH_TARGET_DP = 48f
-
-    private val compositeTouchDelegates = WeakHashMap<ViewGroup, CompositeTouchDelegate>()
 
     internal class Tokens(
         val dialogInsetPx: Int,
@@ -197,9 +194,9 @@ internal object UiStyle {
         target: View,
         minTargetDp: Float,
     ) {
-        val delegate = compositeTouchDelegates.getOrPut(parent) {
-            CompositeTouchDelegate(parent).also { parent.touchDelegate = it }
-        }
+        // The delegate references the view tree, so only its parent should own it.
+        val delegate = parent.touchDelegate as? CompositeTouchDelegate
+            ?: CompositeTouchDelegate(parent).also { parent.touchDelegate = it }
         val minTargetPx = (minTargetDp * target.resources.displayMetrics.density).toInt().coerceAtLeast(1)
         val updateBounds = Runnable { delegate.updateTarget(target, minTargetPx) }
         target.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
