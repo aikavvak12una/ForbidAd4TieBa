@@ -515,27 +515,29 @@ object HomeTopTabAutoHideHook {
         return appBar.top >= 0
     }
 
-    private fun isScrollTargetInHomeContainer(target: View, appBar: ViewGroup): Boolean {
-        val container = appBar.parent as? ViewGroup ?: return false
-        var current: View? = target
-        var depth = 0
-        while (current != null && depth < 16) {
-            if (current === container) return true
-            current = current.parent as? View
-            depth++
-        }
-        return false
-    }
-
     private fun findHomeAppBarForTarget(root: View, target: View): ViewGroup? {
-        val group = root as? ViewGroup ?: return null
-        if (isHomeAppBar(group) && isScrollTargetInHomeContainer(target, group)) return group
-        for (index in 0 until group.childCount) {
-            val child = group.getChildAt(index) ?: continue
-            val found = findHomeAppBarForTarget(child, target)
-            if (found != null) return found
+        // Only a child of one of the first 16 containers can match. At each parent,
+        // a match inside the target branch precedes any later sibling in pre-order.
+        var container: View? = target
+        var branch: View? = null
+        var match: ViewGroup? = null
+        repeat(16) {
+            val current = container ?: return match
+            if (current is ViewGroup) {
+                for (index in 0 until current.childCount) {
+                    val child = current.getChildAt(index)
+                    if (child is ViewGroup && isHomeAppBar(child)) {
+                        match = child
+                        break
+                    }
+                    if (child === branch && match != null) break
+                }
+            }
+            if (current === root) return match
+            branch = current
+            container = current.parent as? View
         }
-        return null
+        return match
     }
 
     private fun isHomeAppBar(view: View): Boolean {
