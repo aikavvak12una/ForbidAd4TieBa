@@ -29,7 +29,7 @@ class ConfigManagerTest {
     @Test
     fun earlyCloudHotUpdateGateHonorsPersistedAndPublishedLocksWithoutInitialization() {
         for ((persistedLock, publishedLock) in listOf(false to false, true to false, false to true, true to true)) {
-            val user = TestPreferences(enabledChoices, readMethods = setOf("getAll"))
+            val user = TestPreferences(enabledChoices, readMethods = setOf("getBoolean"))
             val state = TestPreferences(
                 mapOf(RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key to persistedLock),
                 readMethods = setOf("getBoolean"),
@@ -58,7 +58,7 @@ class ConfigManagerTest {
         }
         val state = TestPreferences(emptyMap<String, Boolean>(), readMethods = setOf("getBoolean"))
         for (choices in disabledChoices) {
-            val user = TestPreferences(choices, readMethods = setOf("getAll"))
+            val user = TestPreferences(choices, readMethods = setOf("getBoolean"))
 
             val context = PreferencesContext.create(user.prefs, state.prefs)
             assertFalse(choices.toString(), ConfigManager.readEarlyCloudHotUpdateBlockEnabled(context))
@@ -68,7 +68,7 @@ class ConfigManagerTest {
 
     @Test
     fun earlyCloudHotUpdateGateFailsClosedWhenPersistedRemoteLockCannotBeRead() {
-        val user = TestPreferences(enabledChoices, readMethods = setOf("getAll"))
+        val user = TestPreferences(enabledChoices, readMethods = setOf("getBoolean"))
         val unreadableState = TestPreferences(emptyMap<String, Boolean>())
 
         val context = PreferencesContext.create(user.prefs, unreadableState.prefs)

@@ -613,6 +613,7 @@ object UiText {
         const val SCAN_RESULT_LABEL = "完成"
         const val SCAN_VERSION_LABEL = "贴吧"
         const val SCAN_MODULE_LABEL = "模块"
+        const val SCAN_LOG_COPY_FAILED = "复制日志失败，请重试"
         const val SCAN_LOG_COPIED = "扫描日志已复制"
         const val FIRST_INSTALL_WARNING_TITLE = "警告"
         const val FIRST_INSTALL_WARNING_MESSAGE = "本模块仅供个人学习与技术研究使用，请勿宣传、二次分发、售卖。\n\n在安装使用本模块前应仔细审查源代码，确保已知模块功能、行为并符合预期，开发者不对使用本模块造成的任何后果承担责任。\n\n点击确认代表您已知悉并承担可能带来的后果。"
@@ -660,6 +661,10 @@ object UiText {
         fun restrictedFeatureConfirmWaiting(seconds: Int): String = "$RESTRICTED_FEATURE_CONFIRM (${seconds}s)"
         fun firstInstallWarningConfirmWaiting(seconds: Int): String = "$BUTTON_OK (${seconds}s)"
         fun clearModuleDataPartialFailed(count: Int): String = "模块数据清理存在失败项：$count 项，请重试"
+        const val WARNING_SAVE_FAILED = "未能保存确认状态，请重试"
+        fun scanResult(summary: String) = "$SCAN_RESULT_LABEL  $summary"
+        fun scanEnvironment(json: String) = "$RUNTIME_ENVIRONMENT\n$json"
+        fun integerInput(value: Int) = String.format(java.util.Locale.ROOT, "%d", value)
         fun scanActivity(name: String): String = "界面=$name"
         fun scanProcess(packageName: String): String = "进程包名=$packageName"
         fun scanClassLoader(classLoader: String): String = "类加载器=$classLoader"

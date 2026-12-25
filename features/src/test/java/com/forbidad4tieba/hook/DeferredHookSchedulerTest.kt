@@ -77,6 +77,17 @@ class DeferredHookSchedulerTest {
     }
 
     @Test
+    fun idleSliceLeavesTimeForRenderingOnHighRefreshDisplays() {
+        var clock = 0L
+        val queue = DeferredHookQueue(nanoTime = { clock }) { clock += 4_000_000L }
+        val plan = HookInstallPlan("com.baidu.tieba", "symbol",
+            listOf("a", "b", "c").map { id -> HookInstallEntry(id) { null } })
+        queue.enqueue(plan, javaClass.classLoader!!)
+        assertEquals(1, queue.drainSlice().ran)
+        assertEquals(2, queue.flushAll().ran)
+    }
+
+    @Test
     fun flushAllDrainsRemainingTasksEvenUnderReentrantFlush() {
         val executed = ArrayList<String>()
         lateinit var queue: DeferredHookQueue

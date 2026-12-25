@@ -24,6 +24,7 @@ import com.forbidad4tieba.hook.ui.AboutInfoManager
 import com.forbidad4tieba.hook.ui.MaxHeightScrollView
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_DESC_SP
 import com.forbidad4tieba.hook.ui.SETTINGS_VALUE_TEXT_SP
+import com.forbidad4tieba.hook.ui.NativeExitDiagnostics
 import com.forbidad4tieba.hook.ui.ScanController
 import com.forbidad4tieba.hook.ui.ScanMessages
 import com.forbidad4tieba.hook.ui.InitialScanDialogInstaller
@@ -74,7 +75,8 @@ internal object SettingsScanController {
         val ui = Handler(Looper.getMainLooper())
         var finished = false
         var progressSteps = 0
-        var requestedProgress = 0f
+        val requestedProgress = java.util.concurrent.atomic.AtomicReference(0f)
+        val progressPosted = java.util.concurrent.atomic.AtomicBoolean()
         var displayedProgress = 0f
         val scanLogLines = Collections.synchronizedList(mutableListOf<String>())
         var scanExceptionLine: String? = null
@@ -151,14 +153,19 @@ internal object SettingsScanController {
         }
         scanContent.addView(progressBar)
 
-        fun setScanProgress(target: Float) {
-            if (target <= requestedProgress) return
-            requestedProgress = target
-            ui.post {
-                if (target <= displayedProgress + 0.0005f) return@post
+        // A burst of scan messages needs just one animation update per frame.
+        val renderProgress = Runnable {
+            progressPosted.set(false)
+            val target = requestedProgress.get()
+            if (!finished && root.isAttachedToWindow && target > displayedProgress + 0.0005f) {
                 displayedProgress = target
                 progressBar.setProgress(target, animated = true)
             }
+        }
+        fun setScanProgress(target: Float) {
+            if (target <= requestedProgress.get()) return
+            requestedProgress.set(target)
+            if (progressPosted.compareAndSet(false, true)) root.postOnAnimation(renderProgress)
         }
 
         fun stopScanPulse() {
@@ -269,6 +276,7 @@ internal object SettingsScanController {
         var pendingStart: InitialScanStart? = null
         dialog.setOnDismissListener {
             pendingStart?.cancel()
+            root.removeCallbacks(renderProgress)
             stopScanPulse()
         }
         dialog.showSettingsDialog(density)
@@ -279,10 +287,22 @@ internal object SettingsScanController {
         }
         copyLogBtn.setOnClickListener {
             if (!finished) return@setOnClickListener
-            val text = snapshotScanLog()
-            val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-            clipboard?.setPrimaryClip(ClipData.newPlainText("tbhook_symbol_scan", text))
-            Toast.makeText(activity, UiText.Settings.SCAN_LOG_COPIED, Toast.LENGTH_SHORT).show()
+            copyLogBtn.isEnabled = false
+            thread(name = "tbhook-scan-log", isDaemon = true) {
+                val text = snapshotScanLog() + "\n" + NativeExitDiagnostics.latest(activity.applicationContext)
+                ui.post {
+                    if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
+                    copyLogBtn.isEnabled = true
+                    val message = try {
+                        val clipboard = checkNotNull(activity.getSystemService(ClipboardManager::class.java))
+                        clipboard.setPrimaryClip(ClipData.newPlainText("tbhook_symbol_scan", text))
+                        UiText.Settings.SCAN_LOG_COPIED
+                    } catch (_: RuntimeException) {
+                        UiText.Settings.SCAN_LOG_COPY_FAILED
+                    }
+                    Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+                }
+            }
         }
 
         // Map scan log hints to a rough progress ratio.
@@ -315,6 +335,13 @@ internal object SettingsScanController {
         val worker = thread(start = false, name = "tbhook-symbol-scan", isDaemon = true) {
             var scanSymbols: HookSymbols? = null
             try {
+                if (initial) {
+                    try {
+                        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+                    } catch (failure: SecurityException) {
+                        appendScanLog("Background priority unavailable: " + failure.javaClass.simpleName)
+                    }
+                }
                 updateStatus(UiText.Settings.SCAN_RUNNING)
                 scanSymbols = ScanController.rescan(activity, cl) { line ->
                     appendScanLog(line)
@@ -341,6 +368,7 @@ internal object SettingsScanController {
                 val hasScanErrors = HookSymbolResolver.hasScanErrors(scanSymbols, failedLines)
                 ui.post {
                     finished = true
+                    if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
                     stopScanPulse()
                     displayedProgress = 1f
                     progressBar.setProgress(1f)
@@ -375,7 +403,7 @@ internal object SettingsScanController {
                     // Result card replaces the inline status row after completion.
                     statusView.visibility = View.GONE
 
-                    resultStatusView.text = "${UiText.Settings.SCAN_RESULT_LABEL}  $summaryText"
+                    resultStatusView.text = UiText.Settings.scanResult(summaryText)
                     resultStatusView.setTextColor(summaryColor)
                     resultVersionView.text = UiText.Settings.scanVersionSummary(
                         tiebaBuildType = versionInfo.tiebaBuildType,
@@ -385,7 +413,7 @@ internal object SettingsScanController {
                     )
 
                     val runtimeEnvironmentView = TextView(activity).apply {
-                        text = "${UiText.Settings.RUNTIME_ENVIRONMENT}\n$runtimeEnvironmentJson"
+                        text = UiText.Settings.scanEnvironment(runtimeEnvironmentJson)
                         applySettingsCodeTextStyle(tokens, density, muted = true)
                         setPadding(0, (6 * density).toInt(), 0, 0)
                         setTextIsSelectable(true)

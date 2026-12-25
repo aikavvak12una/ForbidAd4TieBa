@@ -2,7 +2,9 @@ package com.forbidad4tieba.hook.symbol.dexkit
 
 import com.forbidad4tieba.hook.contracts.ModuleDataPaths
 
-import android.app.Application
+import android.content.Context
+import android.system.Os
+import android.system.OsConstants
 import com.forbidad4tieba.hook.contracts.ModuleLocation
 import com.forbidad4tieba.hook.contracts.ModuleLocationProvider
 import android.os.Build
@@ -150,9 +152,9 @@ internal object DexKitBridgeProvider {
     }
 
     private fun tryLoadFromModuleApk(logger: ScanLogger?): String? {
-        val app = recoverCurrentApplication()
-            ?: return "module apk extraction unavailable: currentApplication=null"
-        val moduleApkPaths = resolveModuleApkPaths(app)
+        val app = HookSymbolScanSession.get()?.appContext
+            ?: return "module apk extraction unavailable: no scan context"
+        val moduleApkPaths = resolveModuleLocation()?.apkPaths.orEmpty()
         if (moduleApkPaths.isEmpty()) return "module apk path unavailable"
 
         val entryNames = Build.SUPPORTED_ABIS.orEmpty().map { abi ->
@@ -171,8 +173,7 @@ internal object DexKitBridgeProvider {
                 ZipFile(apkFile).use { zip ->
                     val match = findNativeLibraryEntry(zip, entryNames) ?: return@use
                     sawLibraryEntry = true
-                    val extracted = extractNativeLibrary(app, apkFile, zip, match)
-                    System.load(extracted.absolutePath)
+                    loadFromEntry(app, zip, match)
                     HookSymbolScanDiagnostics.log(
                         logger,
                         "$TAG: loaded native library from module apk entry ${match.name}",
@@ -200,16 +201,9 @@ internal object DexKitBridgeProvider {
         return File(nativeLibraryDir, DEXKIT_LIBRARY_FILE_NAME)
     }
 
-
-
-
-
-    private fun resolveModuleApkPaths(app: Application): List<String> =
-        resolveModuleLocation(app)?.apkPaths.orEmpty()
-
-    private fun resolveModuleLocation(app: Application? = recoverCurrentApplication()): ModuleLocation? {
-        runCatching { ModuleLocationProvider.current() }.getOrNull()?.let { return it }
-        if (app == null) return null
+    private fun resolveModuleLocation(): ModuleLocation? {
+        ModuleLocationProvider.current()?.let { return it }
+        val app = HookSymbolScanSession.get()?.appContext ?: return null
         return try {
             @Suppress("DEPRECATION")
             val info = app.packageManager.getApplicationInfo(MODULE_PACKAGE_NAME, 0)
@@ -231,56 +225,21 @@ internal object DexKitBridgeProvider {
         }
     }
 
-    private fun extractNativeLibrary(
-        app: Application,
-        apkFile: File,
-        zip: ZipFile,
-        entry: ZipEntry,
-    ): File {
-        val abi = entry.name.substringAfter("lib/").substringBefore("/")
+    /** Last resort only. Never reuse a writable cache entry or share an output with another process. */
+    private fun loadFromEntry(app: Context, zip: ZipFile, entry: ZipEntry) {
         val directory = File(app.codeCacheDir ?: app.cacheDir, EXTRACTED_LIBRARY_DIR_NAME)
-        if (!directory.isDirectory && !directory.mkdirs()) {
-            error("extract dir unavailable: ${directory.absolutePath}")
-        }
-
-        val stamp = "${apkFile.length()}-${apkFile.lastModified()}"
-        val target = File(directory, "libdexkit-$abi-$stamp.so")
-        if (target.isFile && (entry.size < 0L || target.length() == entry.size)) {
-            return target
-        }
-
-        val temp = File(directory, "${target.name}.tmp")
-        zip.getInputStream(entry).use { input ->
+        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "extract dir unavailable" }
+        val temp = File.createTempFile("libdexkit-", ".so", directory)
+        try {
             temp.outputStream().use { output ->
-                input.copyTo(output)
+                // Seal permissions on the opened descriptor before copying any executable bytes.
+                Os.fchmod(output.fd, OsConstants.S_IRUSR or OsConstants.S_IXUSR)
+                val copied = zip.getInputStream(entry).use { input -> input.copyTo(output) }
+                check(copied > 0 && copied == entry.size) { "native library size mismatch" }
             }
-        }
-        if (entry.size >= 0L && temp.length() != entry.size) {
-            temp.delete()
-            error("extract size mismatch: ${temp.absolutePath}")
-        }
-        if (target.exists() && !target.delete()) {
-            temp.delete()
-            error("replace extracted library failed: ${target.absolutePath}")
-        }
-        if (!temp.renameTo(target)) {
-            temp.delete()
-            error("rename extracted library failed: ${target.absolutePath}")
-        }
-        target.setReadable(true, false)
-        target.setExecutable(true, false)
-        return target
-    }
-
-    private fun recoverCurrentApplication(): Application? {
-        return try {
-            val activityThread = Class.forName("android.app.ActivityThread")
-            val currentApplication = activityThread.getDeclaredMethod("currentApplication").apply {
-                isAccessible = true
-            }
-            currentApplication.invoke(null) as? Application
-        } catch (_: Throwable) {
-            null
+            System.load(temp.absolutePath)
+        } finally {
+            if (!temp.delete()) Diagnostics.logW("$TAG: temporary library cleanup failed")
         }
     }
 

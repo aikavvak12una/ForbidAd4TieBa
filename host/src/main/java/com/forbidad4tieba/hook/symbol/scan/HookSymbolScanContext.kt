@@ -1,5 +1,7 @@
 package com.forbidad4tieba.hook.symbol.scan
 
+import android.content.Context
+import com.forbidad4tieba.hook.contracts.Diagnostics
 import com.forbidad4tieba.hook.symbol.dexkit.DexKitBridgeProvider
 import com.forbidad4tieba.hook.symbol.dexkit.DexKitScanBridge
 import com.forbidad4tieba.hook.symbol.model.*
@@ -11,6 +13,7 @@ import java.util.IdentityHashMap
 internal class HookSymbolScanContext(
     private val classLoader: ClassLoader,
     val sourcePaths: List<String> = emptyList(),
+    val appContext: Context? = null,
 ) : AutoCloseable {
     private companion object {
         const val MAX_RECOVERABLE_PROBE_LOGS = 20
@@ -61,10 +64,11 @@ internal class HookSymbolScanContext(
     }
 
     override fun close() {
-        dexKitBridgeCache.values.filterNotNull().distinctBy { System.identityHashCode(it) }.forEach { bridge ->
+        dexKitBridgeCache.values.filterNotNull().forEach { bridge ->
             try {
                 bridge.close()
-            } catch (_: Throwable) {
+            } catch (failure: Throwable) {
+                Diagnostics.logW("DexKit close failed: " + failure.javaClass.simpleName)
             }
         }
         dexKitBridgeCache.clear()

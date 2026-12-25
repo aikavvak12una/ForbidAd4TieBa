@@ -8,6 +8,7 @@ import android.os.Looper
 import android.os.MessageQueue
 import com.forbidad4tieba.hook.core.StableTiebaHookPoints
 import com.forbidad4tieba.hook.core.XposedCompat
+import com.forbidad4tieba.hook.ui.InitialScanStart
 import java.util.ArrayDeque
 import java.util.Locale
 
@@ -75,38 +76,42 @@ internal class DeferredHookQueue(
     }
 
     companion object {
-        const val SLICE_BUDGET_NANOS = 12_000_000L
+        const val SLICE_BUDGET_NANOS = 4_000_000L
     }
 }
 
 /**
- * Runs secondary-page hooks on main-thread idle or timeout, which can precede the first home frame.
+ * Waits for home to draw and handle focus before consuming idle time. A service-only start
+ * still makes progress on a bounded timeout.
  * Flushes pending work synchronously when an activity other than the launcher or home is created.
  */
 internal object DeferredHookScheduler {
-    private const val INITIAL_FALLBACK_DELAY_MS = 350L
+    private const val NO_HOME_TIMEOUT_MS = 10_000L
     private const val NEXT_SLICE_FALLBACK_DELAY_MS = 80L
     private const val LOGO_ACTIVITY_CLASS = "com.baidu.tieba.LogoActivity"
 
     private val queue = DeferredHookQueue { task ->
         HookInstaller.installEntry(task.processName, task.phase, task.entry, task.classLoader)
     }
-    private val stateLock = Any()
     private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
     private var appRef: Application? = null
     private var lifecycleRegistered = false
+    private var waitingForHome: InitialScanStart? = null
     private var idleScheduled = false
     private var totalDrained = 0
     private var totalElapsedNanos = 0L
 
     private val fallbackRunnable = Runnable { runSlice("fallback") }
 
-    private val idleHandler = MessageQueue.IdleHandler {
-        val hasMore = runSlice("idle")
-        if (!hasMore) {
-            synchronized(stateLock) { idleScheduled = false }
+    private val idleHandler = MessageQueue.IdleHandler { runSlice("idle") }
+    private val beginDrain = Runnable {
+        waitingForHome?.cancel()
+        waitingForHome = null
+        if (queue.hasPending() && !idleScheduled) {
+            idleScheduled = true
+            Looper.myQueue().addIdleHandler(idleHandler)
+            mainHandler.postDelayed(fallbackRunnable, NEXT_SLICE_FALLBACK_DELAY_MS)
         }
-        hasMore
     }
 
     private val activityBarrier = object : Application.ActivityLifecycleCallbacks {
@@ -119,8 +124,19 @@ internal object DeferredHookScheduler {
         }
 
         override fun onActivityStarted(activity: Activity) = Unit
-        override fun onActivityResumed(activity: Activity) = Unit
-        override fun onActivityPaused(activity: Activity) = Unit
+        override fun onActivityResumed(activity: Activity) {
+            if (idleScheduled || !queue.hasPending() ||
+                activity.javaClass.name != StableTiebaHookPoints.MAIN_TAB_ACTIVITY_CLASS) return
+            mainHandler.removeCallbacks(beginDrain)
+            waitingForHome?.cancel()
+            waitingForHome = InitialScanStart.afterFirstFrame(activity.window.decorView) { beginDrain.run() }
+        }
+        override fun onActivityPaused(activity: Activity) {
+            if (waitingForHome == null || activity.javaClass.name != StableTiebaHookPoints.MAIN_TAB_ACTIVITY_CLASS) return
+            waitingForHome?.cancel()
+            waitingForHome = null
+            mainHandler.postDelayed(beginDrain, NO_HOME_TIMEOUT_MS)
+        }
         override fun onActivityStopped(activity: Activity) = Unit
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
         override fun onActivityDestroyed(activity: Activity) = Unit
@@ -129,33 +145,12 @@ internal object DeferredHookScheduler {
     fun schedule(app: Application, plan: HookInstallPlan, cl: ClassLoader) {
         if (plan.entries.isEmpty()) return
         val pending = queue.enqueue(plan, cl)
-        var shouldRegisterLifecycle = false
-        var shouldScheduleIdle = false
-        synchronized(stateLock) {
-            if (appRef == null) appRef = app
-            if (!lifecycleRegistered) {
-                lifecycleRegistered = true
-                shouldRegisterLifecycle = true
-            }
-            if (!idleScheduled) {
-                idleScheduled = true
-                shouldScheduleIdle = true
-            }
-        }
-        if (shouldRegisterLifecycle) {
+        // Both plans are submitted by Application.attach on the main looper.
+        if (!lifecycleRegistered) {
+            appRef = app
+            lifecycleRegistered = true
             app.registerActivityLifecycleCallbacks(activityBarrier)
-        }
-        if (shouldScheduleIdle) {
-            mainHandler.post {
-                if (queue.hasPending()) {
-                    Looper.myQueue().addIdleHandler(idleHandler)
-                    mainHandler.removeCallbacks(fallbackRunnable)
-                    mainHandler.postDelayed(fallbackRunnable, INITIAL_FALLBACK_DELAY_MS)
-                } else {
-                    synchronized(stateLock) { idleScheduled = false }
-                    cleanupIfEmpty("idle-already-drained")
-                }
-            }
+            mainHandler.postDelayed(beginDrain, NO_HOME_TIMEOUT_MS)
         }
         XposedCompat.logD {
             "[DeferredHookScheduler] queued phase=${plan.phase} added=${plan.entries.size} pending=$pending"
@@ -202,27 +197,25 @@ internal object DeferredHookScheduler {
 
     private fun recordDrain(result: DeferredDrainResult) {
         if (result.ran <= 0) return
-        synchronized(stateLock) {
-            totalDrained += result.ran
-            totalElapsedNanos += result.elapsedNanos
-        }
+        totalDrained += result.ran
+        totalElapsedNanos += result.elapsedNanos
     }
 
     private fun cleanupIfEmpty(trigger: String) {
         if (queue.hasPending()) return
-        var appToUnregister: Application? = null
-        var drainedCount = 0
-        var elapsedNanos = 0L
-        synchronized(stateLock) {
-            if (queue.hasPending()) return
-            if (lifecycleRegistered) {
-                lifecycleRegistered = false
-                appToUnregister = appRef
-            }
-            drainedCount = totalDrained
-            elapsedNanos = totalElapsedNanos
-            totalDrained = 0
-            totalElapsedNanos = 0L
+        val appToUnregister = appRef
+        appRef = null
+        lifecycleRegistered = false
+        val drainedCount = totalDrained
+        val elapsedNanos = totalElapsedNanos
+        totalDrained = 0
+        totalElapsedNanos = 0L
+        mainHandler.removeCallbacks(beginDrain)
+        waitingForHome?.cancel()
+        waitingForHome = null
+        if (idleScheduled) {
+            Looper.myQueue().removeIdleHandler(idleHandler)
+            idleScheduled = false
         }
         mainHandler.removeCallbacks(fallbackRunnable)
         appToUnregister?.unregisterActivityLifecycleCallbacks(activityBarrier)

@@ -174,7 +174,10 @@ object HookSymbolResolver {
         val memorySymbols = memoryCache.getIfFingerprint(fingerprint)
         if (memorySymbols != null) {
             HookSymbolScanDiagnostics.log(logger, "memory cache candidate: source=${memorySymbols.source}")
-            if (HookSymbolCachePolicy.isUsable(memorySymbols)) return memorySymbols
+            // A startup hit may have used only the lightweight check. Honor later full requests.
+            if (HookSymbolCachePolicy.isUsable(memorySymbols)) {
+                return acceptCachedSymbolsIfUsable(memorySymbols, cl, fingerprint, prefs, logger, "memory cache", verifyFull)
+            }
         }
 
         val cacheFp = prefs.getString(KEY_SYMBOL_FP, null)
@@ -257,9 +260,11 @@ object HookSymbolResolver {
         return symbols
     }
 
-    private inline fun <T> withScanContext(cl: ClassLoader, sourcePaths: List<String>, block: () -> T): T {
+    private inline fun <T> withScanContext(
+        app: Context, cl: ClassLoader, sourcePaths: List<String>, block: () -> T,
+    ): T {
         val previous = HookSymbolScanSession.get()
-        val context = HookSymbolScanContext(cl, sourcePaths)
+        val context = HookSymbolScanContext(cl, sourcePaths, app)
         HookSymbolScanSession.set(context)
         return try {
             block()
@@ -271,7 +276,7 @@ object HookSymbolResolver {
 
     private fun scan(context: Context, cl: ClassLoader, logger: ScanLogger?): HookSymbols {
         val sourcePaths = ScanDexQueries.sourcePaths(context)
-        return withScanContext(cl, sourcePaths) {
+        return withScanContext(context, cl, sourcePaths) {
             scanInternal(context, cl, sourcePaths, logger)
         }
     }
