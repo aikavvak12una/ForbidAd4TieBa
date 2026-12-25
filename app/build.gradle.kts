@@ -60,7 +60,7 @@ android {
 
     compileSdk = 37
 
-    val moduleVersionCode = 51
+    val moduleVersionCode = 52
     val minSupportedUserSettingsVersionCode = 20
 
     defaultConfig {
@@ -68,7 +68,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = moduleVersionCode
-        versionName = "26121501"
+        versionName = "26122601"
         buildConfigField(
             "int",
             "MIN_SUPPORTED_USER_SETTINGS_VERSION_CODE",
