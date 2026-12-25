@@ -10,21 +10,19 @@ import java.io.File
 class FeatureCatalogTest {
     @Test
     fun everyDeclaredFeatureHasOneRegistrationAndTheCatalogOwnsNoRules() {
-        val root = File(checkNotNull(System.getProperty("project.root")), "features/src/main")
+        val sources = ProductionSources.features
         val declaration = Regex("""FeatureDefinition(?:\.(?:single|observed))?\(\s*id\s*=\s*"([^"]+)"""")
-        val declared = root.walkTopDown().filter { it.extension == "kt" }
-            .flatMap { declaration.findAll(it.readText()).map { match -> match.groupValues[1] } }
-            .toList()
+        val declared = sources.values.flatMap { source ->
+            declaration.findAll(source).map { match -> match.groupValues[1] }
+        }
         val registered = FeatureCatalog.definitions.map { it.id }
         assertTrue("The declaration check must find production definitions", declared.isNotEmpty())
         assertEquals("Duplicate declaration", declared.size, declared.toSet().size)
         assertEquals("Duplicate registration", registered.size, registered.toSet().size)
         assertEquals("Missing or obsolete registration", declared.toSet(), registered.toSet())
 
-        val catalog = File(
-            checkNotNull(System.getProperty("project.root")),
-            "features/src/main/java/com/forbidad4tieba/hook/FeatureCatalog.kt",
-        ).readText()
+        val catalogFile = File(ProductionSources.root, "features/src/main/java/com/forbidad4tieba/hook/FeatureCatalog.kt")
+        val catalog = sources.getValue(catalogFile)
         listOf("symbol.contract.", "settings.is", "symbols[", "canInstall").forEach { forbidden ->
             assertFalse("Feature rules belong to their owner: $forbidden", forbidden in catalog)
         }

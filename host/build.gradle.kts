@@ -17,3 +17,9 @@ dependencies {
     testImplementation(libs.json)
     testImplementation(libs.junit)
 }
+
+tasks.withType<Test>().configureEach {
+    // SymbolContractCompletenessTest discovers declarations directly in Kotlin source.
+    inputs.files(fileTree("src/main/java") { include("**/*.kt") })
+        .withPropertyName("contractSources").withPathSensitivity(PathSensitivity.RELATIVE)
+}

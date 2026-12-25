@@ -1,8 +1,10 @@
 package com.forbidad4tieba.hook.ui
 
 import com.forbidad4tieba.hook.core.Constants
+import com.forbidad4tieba.hook.testing.forEachCall
 import com.forbidad4tieba.hook.ui.settings.SettingsEffects
-import java.io.File
+import org.junit.Assert.assertEquals
+import org.objectweb.asm.ClassReader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -28,12 +30,18 @@ class SettingsRestartScopeTest {
 
     @Test
     fun restartHostAppStopsPeerProcessesBeforeRelaunch() {
-        val source = File("src/main/java/com/forbidad4tieba/hook/ui/settings/SettingsEffects.kt").readText()
-        val restartBody = source.substringAfter("fun restartHostApp(context: Context): Boolean {")
-        val stopIndex = restartBody.indexOf("stopSettingsRestartPeers(")
-        val startIndex = restartBody.indexOf("context.startActivity(restartIntent)")
-        assertTrue("restartHostApp must stop peer processes", stopIndex >= 0)
-        assertTrue("restartHostApp must launch MainTabActivity", startIndex >= 0)
-        assertTrue("peer processes must be stopped before relaunch", stopIndex < startIndex)
+        val effects = SettingsEffects::class.java
+        val reader = effects.getResourceAsStream(effects.simpleName + ".class").use { ClassReader(checkNotNull(it)) }
+        val calls = mutableListOf<String>()
+        reader.forEachCall { caller, owner, name, descriptor ->
+            if (caller != SettingsEffects::restartHostApp.name) return@forEachCall
+            if (owner == reader.className && name.substringBefore('$') == SettingsEffects::stopSettingsRestartPeers.name) {
+                calls += "stop"
+            }
+            if (owner == "android/content/Context" && name == "startActivity" && descriptor == "(Landroid/content/Intent;)V") {
+                calls += "launch"
+            }
+        }
+        assertEquals(listOf("stop", "launch"), calls)
     }
 }

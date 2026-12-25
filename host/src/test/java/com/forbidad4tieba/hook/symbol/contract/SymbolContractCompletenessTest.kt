@@ -9,9 +9,10 @@ import java.io.File
 class SymbolContractCompletenessTest {
     @Test fun everyDeclaredContractIsRegisteredOnce() {
         val source = File(System.getProperty("project.root"), "host/src/main/java")
-        val declared = source.walkTopDown().filter { it.extension == "kt" }.flatMap { file ->
-            Regex("(?:object|class) (\\w+)\\s*:\\s*SymbolContract\\(").findAll(file.readText()).map { it.groupValues[1] }
-        }.toSet()
+        val declaration = Regex("(?:object|class) (\\w+)\\s*:\\s*SymbolContract\\(")
+        val declared = source.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .map { it.readText() }.filter { "SymbolContract" in it }
+            .flatMap { declaration.findAll(it) }.map { it.groupValues[1] }.toSet()
         val registered = SymbolContracts.all.map { it.javaClass.simpleName }
         assertEquals(declared, registered.toSet())
         assertEquals(registered.size, registered.distinct().size)

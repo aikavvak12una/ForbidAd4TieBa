@@ -323,14 +323,7 @@ class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
     @Test
     fun failedImportCommitRemovesNewImagesAndAvatars() {
         val db = InMemoryArchiveDb().apply { beforeApply = { error("injected commit failure") } }
-        val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
-        val image = temporary.newFile("commit.jpg").apply { writeBytes(sampleJpeg) }
-        val avatar = temporary.newFile("commit.png").apply { writeBytes(samplePng) }
-        val plan = NativeOfflineArchiveTransfer.ImportPlan("1001", NativeOfflineArchiveDb.BatchWrite(
-            threadHeader = portableHeader(), posts = listOf(portablePost(10L, 1, 1)),
-        ), listOf(NativeOfflineArchiveTransfer.ArchiveImage("a".repeat(64), image, null, null)), listOf("b".repeat(64) to avatar))
-
-        assertThrows(IllegalStateException::class.java) { NativeOfflineArchiveTransfer.apply(repo, "34", plan) { true } }
+        val repo = applyFailingImport(db)
         assertFalse(File(repo.archiveDir(), "blobs").walkTopDown().any { it.isFile })
         assertNull(repo.readPortableThread("34", "1001", portableStamp))
     }
@@ -344,17 +337,22 @@ class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
                 error("injected failure after commit")
             }
         }
+        val repo = applyFailingImport(db)
+        val saved = requireNotNull(repo.readPortableThread("34", "1001", portableStamp))
+        assertArrayEquals(sampleJpeg, saved.media.single().file.readBytes())
+        assertArrayEquals(samplePng, saved.avatars.single().file.readBytes())
+    }
+
+    private fun applyFailingImport(db: NativeOfflineArchiveDb): NativeOfflineArchiveRepository {
         val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
-        val image = temporary.newFile("committed.jpg").apply { writeBytes(sampleJpeg) }
-        val avatar = temporary.newFile("committed.png").apply { writeBytes(samplePng) }
+        val image = temporary.newFile("import.jpg").apply { writeBytes(sampleJpeg) }
+        val avatar = temporary.newFile("import.png").apply { writeBytes(samplePng) }
         val plan = NativeOfflineArchiveTransfer.ImportPlan("1001", NativeOfflineArchiveDb.BatchWrite(
             threadHeader = portableHeader(), posts = listOf(portablePost(10L, 1, 1)),
         ), listOf(NativeOfflineArchiveTransfer.ArchiveImage("a".repeat(64), image, null, null)), listOf("b".repeat(64) to avatar))
 
         assertThrows(IllegalStateException::class.java) { NativeOfflineArchiveTransfer.apply(repo, "34", plan) { true } }
-        val saved = requireNotNull(repo.readPortableThread("34", "1001", portableStamp))
-        assertArrayEquals(sampleJpeg, saved.media.single().file.readBytes())
-        assertArrayEquals(samplePng, saved.avatars.single().file.readBytes())
+        return repo
     }
 
     @Test

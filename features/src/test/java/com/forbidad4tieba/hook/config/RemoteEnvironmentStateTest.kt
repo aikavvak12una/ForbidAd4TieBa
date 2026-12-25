@@ -1,33 +1,14 @@
 package com.forbidad4tieba.hook.config
 
 import android.content.Context
-import android.content.ContextWrapper
-import android.content.SharedPreferences
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
-import sun.misc.Unsafe
 
 class RemoteEnvironmentStateTest {
-    private val prefsField = ConfigManager::class.java.getDeclaredField("prefs").apply { isAccessible = true }
-    private var previousPrefs: SharedPreferences? = null
-    private var previousUnlockBlocked = false
-
-    @Before
-    fun preservePublishedState() {
-        previousPrefs = prefsField.get(null) as? SharedPreferences
-        previousUnlockBlocked = RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote
-        RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = false
-    }
-
-    @After
-    fun restorePublishedState() {
-        prefsField.set(null, previousPrefs)
-        RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = previousUnlockBlocked
-    }
+    @get:Rule val config = ConfigManagerFixture()
 
     @Test
     fun remoteLockBlocksRestrictedFeatureUnlockFromEitherMemoryOrStorage() {
@@ -55,7 +36,7 @@ class RemoteEnvironmentStateTest {
     @Test
     fun persistedRemoteLockIsReadableBeforeInitializationWithoutPublishingOrWritingState() {
         val fixture = fixture(unlocked = true, unlockBlocked = true)
-        prefsField.set(null, null)
+        config.usePreferences(null)
         assertFalse(ConfigManager.isInitialized())
         assertFalse(RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote)
 
@@ -88,11 +69,8 @@ class RemoteEnvironmentStateTest {
         val state = preferences(linkedMapOf(
             RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key to unlockBlocked,
         ))
-        val unsafeField = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }
-        val context = (unsafeField.get(null) as Unsafe).allocateInstance(PreferencesContext::class.java)
-            as PreferencesContext
-        context.moduleStatePrefs = state.prefs
-        prefsField.set(null, user.prefs)
+        val context = PreferencesContext.create(user = null, state = state.prefs)
+        config.usePreferences(user.prefs)
         return Fixture(context, user, state)
     }
 
@@ -101,17 +79,6 @@ class RemoteEnvironmentStateTest {
         readMethods = setOf("getBoolean"),
         editorMethods = setOf("putBoolean", "apply"),
     )
-
-    private class PreferencesContext : ContextWrapper(null) {
-        lateinit var moduleStatePrefs: SharedPreferences
-
-        override fun getApplicationContext(): Context = this
-
-        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
-            check(name == ConfigManager.MODULE_STATE_PREFS_NAME) { "Unexpected preferences: $name" }
-            return moduleStatePrefs
-        }
-    }
 
     private data class Fixture(
         val context: Context,

@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsBackupTest {
-    @Test fun customRulesTextsDynamicTabsAndBlockCountsSurviveExportWhileLocalConfirmationIsExcluded() {
+    @Test fun portableRulesTextsDynamicTabsAndCountsRoundTripWithoutLocalStateOrHostMetadata() {
         val rules = listOf(
             ReplyPreferences.PB_LIKE_AUTO_REPLY_TEXT to "+3",
             PostFilterPreferences.FILTER_POST_USER_ID_LIST to "1001,1002",
@@ -30,33 +30,22 @@ class SettingsBackupTest {
         stored[AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key] = true
         stored[FirstInstallWarningState.KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED] = true
         stored[TabPreferences.HOME_TOP_TAB_CATALOG_JSON.key] = """[{"key":"code:tab_a"}]"""
-        val counts = BlockCountStats.Snapshot(120L, 45L)
-        val encoded = SettingsBackupDocument(BackupPreferences.collect(UserSettings(stored)), counts).encode()
-        val decoded = SettingsBackupDocument.decode(encoded)
-        rules.forEach { (pref, expected) ->
-            assertEquals("Expected ${pref.key} to survive export", expected, decoded.settings[pref.key])
-        }
-        assertEquals(counts, decoded.blockCounts)
-        assertFalse(AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key in decoded.settings)
-        assertFalse(FirstInstallWarningState.KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED in decoded.settings)
-        assertFalse(TabPreferences.HOME_TOP_TAB_CATALOG_JSON.key in decoded.settings)
-    }
-    @Test fun portableChoicesExcludeLocalConfirmationAndHostMetadataWhileLegacyCountsRemainReadable() {
-        val unlock = AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key
         val remoteLock = RemoteEnvironmentState.REMOTE_RESTRICTED_FEATURES_LOCK_ACTIVE.key
-        val stored = UserSettings(mapOf(
-            unlock to true,
-            remoteLock to true,
-            "user_settings_version_code" to 51,
-            "account_cookie" to "not a module setting",
-        ))
-        val portable = BackupPreferences.collect(stored)
+        stored[remoteLock] = true
+        stored["user_settings_version_code"] = 51
+        stored["account_cookie"] = "not a module setting"
+        val portable = BackupPreferences.collect(UserSettings(stored))
+        assertFalse(FirstInstallWarningState.KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED in portable)
         val counts = BlockCountStats.Snapshot(3_000_000_000L, 14L)
         val encoded = SettingsBackupDocument(portable, counts).encode()
         val decoded = SettingsBackupDocument.read(encoded.byteInputStream(Charsets.UTF_8))
 
         assertEquals(portable, decoded.settings)
-        assertFalse(unlock in decoded.settings)
+        rules.forEach { (pref, expected) ->
+            assertEquals("Expected ${pref.key} to survive export", expected, decoded.settings[pref.key])
+        }
+        assertFalse(AccountPreferences.RESTRICTED_FEATURES_UNLOCKED.key in decoded.settings)
+        assertFalse(TabPreferences.HOME_TOP_TAB_CATALOG_JSON.key in decoded.settings)
         assertEquals(counts, decoded.blockCounts)
         assertFalse(encoded.contains(remoteLock))
         assertFalse(encoded.contains("user_settings_version_code"))

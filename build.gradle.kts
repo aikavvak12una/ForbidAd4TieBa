@@ -13,9 +13,19 @@ plugins {
 tasks.register("verify") {
     group = "verification"
     description = "Run architecture and unit tests, release Lint, and build the release APK."
-    dependsOn("verifyModuleGraph", ":contracts:test", ":app:assembleRelease")
-    listOf("app", "host", "runtime", "features").forEach { module ->
-        dependsOn(":$module:testDebugUnitTest", ":$module:lintRelease")
+    dependsOn("verifyQuick", ":features:testDebugArchitecture", ":app:testDebugUnitTest",
+        ":app:lintRelease", ":app:assembleRelease")
+}
+
+// AGP skips the vital report during full Lint but still schedules its analysis for each module.
+// Only skip that duplicate work when the same module is in the full Release analysis graph.
+gradle.taskGraph.whenReady {
+    if (hasTask(":verify") && hasTask(":app:lintRelease")) {
+        for (task in allTasks) {
+            if (task.name == "lintVitalAnalyzeRelease" && hasTask("${task.project.path}:lintAnalyzeRelease")) {
+                task.enabled = false
+            }
+        }
     }
 }
 
@@ -37,17 +47,19 @@ val allowedProjectDependencies = mapOf(
 tasks.register("verifyModuleGraph") {
     group = "verification"
     description = "Reject reverse project dependencies, including unused ones."
-    doLast {
-        subprojects.forEach { owner ->
+    val violations = providers.provider {
+        subprojects.flatMap { owner ->
             val allowed = allowedProjectDependencies.getValue(owner.path)
-            owner.configurations.forEach { configuration ->
-                configuration.dependencies.withType<org.gradle.api.artifacts.ProjectDependency>().forEach { dependency ->
-                    check(dependency.path == owner.path || dependency.path in allowed) {
-                        "Forbidden project dependency: ${owner.path} -> ${dependency.path} (${configuration.name})"
-                    }
-                }
+            owner.configurations.flatMap { configuration ->
+                configuration.dependencies.withType<ProjectDependency>()
+                    .filterNot { it.path == owner.path || it.path in allowed }
+                    .map { "Forbidden project dependency: ${owner.path} -> ${it.path} (${configuration.name})" }
             }
         }
+    }
+    doLast {
+        val errors = violations.get()
+        check(errors.isEmpty()) { errors.joinToString("\n") }
     }
 }
 
@@ -62,6 +74,7 @@ subprojects {
         }
     }
     tasks.withType<Test>().configureEach {
-        systemProperty("project.root", rootProject.projectDir.absolutePath)
+        // Test workers start in the module directory. Keep cache keys independent of the checkout.
+        systemProperty("project.root", rootProject.projectDir.relativeTo(projectDir).path)
     }
 }

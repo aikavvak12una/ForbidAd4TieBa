@@ -99,10 +99,12 @@ class CapabilityRulesTest {
 
     @Test fun missingRecyclerAdapterRetainsTheOtherPostAdPathAndPartialParent() {
         val symbols = textSymbols(listOf("typeAdapterSetDataMethod", "typeAdapterDataItemClass", "typeAdapterDataGetTypeMethod"))
-        assertEquals(HookPointState.FOUND, point(symbols, "PostAdHook.DataFilter.TypeAdapter").state)
-        assertEquals(HookPointState.MISSING, point(symbols, "PostAdHook.DataFilter.RecyclerViewTypeAdapter").state)
-        assertEquals(HookFeatureState.PARTIAL, status(symbols, HookFeatureKey.BLOCK_AD_POST_PAGE).state)
-        assertTrue(status(symbols, HookFeatureKey.BLOCK_AD_POST_PAGE).missingOptional.contains("recyclerViewTypeAdapterSetDataMethod"))
+        val points = HookSymbolStatusFormatter.collectHookPointStatuses(symbols)
+        assertEquals(HookPointState.FOUND, points.single { it.name == "PostAdHook.DataFilter.TypeAdapter" }.state)
+        assertEquals(HookPointState.MISSING, points.single { it.name == "PostAdHook.DataFilter.RecyclerViewTypeAdapter" }.state)
+        val postPage = status(symbols, HookFeatureKey.BLOCK_AD_POST_PAGE)
+        assertEquals(HookFeatureState.PARTIAL, postPage.state)
+        assertTrue(postPage.missingOptional.contains("recyclerViewTypeAdapterSetDataMethod"))
         assertEquals(HookFeatureState.PARTIAL, status(symbols, HookFeatureKey.BLOCK_AD).state)
     }
 
@@ -132,7 +134,7 @@ class CapabilityRulesTest {
             .getValue(HookFeatureKey.BLOCK_FIRST_LIKE_POPUP).missingCritical)
     }
 
-    private fun status(symbols: HookSymbols, key: String) = HookFeatureStatusDeriver.derive(symbols).getValue(key)
+    private fun status(symbols: HookSymbols, key: String) = symbols.featureStatuses.getValue(key)
     private fun point(symbols: HookSymbols, name: String) = HookSymbolStatusFormatter.collectHookPointStatuses(symbols)
         .single { it.name == name }
 }

@@ -1,6 +1,7 @@
 package com.forbidad4tieba.hook.config
 
 import com.forbidad4tieba.hook.config.ConfigManager.ScanFeatureAvailabilityState
+import com.forbidad4tieba.hook.config.TabPreferences.BottomTabSelection
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -145,6 +146,47 @@ class EffectiveSettingsPolicyTest {
     }
 
     @Test
+    fun freeCopyDefaultsRemainDisabledWithoutExplicitChildChoices() {
+        val host = HostCapabilities(mapOf(
+            HookFeatureKey.FREE_COPY to ScanFeatureAvailabilityState.AVAILABLE,
+            HookFeatureKey.FREE_COPY_POST_BODY to ScanFeatureAvailabilityState.AVAILABLE,
+            HookFeatureKey.FREE_COPY_POST_LONG_PRESS to ScanFeatureAvailabilityState.AVAILABLE,
+            HookFeatureKey.FREE_COPY_COMMENT_INJECTION to ScanFeatureAvailabilityState.AVAILABLE,
+            HookFeatureKey.FREE_COPY_COMMENT_DIALOG to ScanFeatureAvailabilityState.AVAILABLE,
+        ))
+        fun derive(values: Map<String, Any>) = EffectiveSettingsPolicy.derive(
+            UserSettings(values),
+            host,
+            RemoteSettingsPolicy(false),
+        ).snapshot
+
+        val empty = derive(emptyMap())
+        assertFalse(empty.isFreeCopyEnabled)
+        assertFalse(empty.isFreeCopyPostBodyEnabled)
+        assertFalse(empty.isFreeCopyPostLongPressEnabled)
+        assertFalse(empty.isFreeCopyCommentInjectionEnabled)
+        assertFalse(empty.isFreeCopyCommentDialogEnabled)
+
+        val masterOnly = derive(mapOf(FreeCopyPreferences.KEY_ENABLE_FREE_COPY to true))
+        assertTrue(masterOnly.isFreeCopyEnabled)
+        assertFalse(masterOnly.isFreeCopyPostBodyEnabled)
+        assertFalse(masterOnly.isFreeCopyPostLongPressEnabled)
+        assertFalse(masterOnly.isFreeCopyCommentInjectionEnabled)
+        assertFalse(masterOnly.isFreeCopyCommentDialogEnabled)
+
+        val childrenWithoutMaster = derive(mapOf(
+            FreeCopyPreferences.KEY_FREE_COPY_POST_BODY to true,
+            FreeCopyPreferences.KEY_FREE_COPY_COMMENT_INJECTION to true,
+            FreeCopyPreferences.KEY_FREE_COPY_COMMENT_DIALOG to true,
+        ))
+        assertFalse(childrenWithoutMaster.isFreeCopyEnabled)
+        assertFalse(childrenWithoutMaster.isFreeCopyPostBodyEnabled)
+        assertFalse(childrenWithoutMaster.isFreeCopyPostLongPressEnabled)
+        assertFalse(childrenWithoutMaster.isFreeCopyCommentInjectionEnabled)
+        assertFalse(childrenWithoutMaster.isFreeCopyCommentDialogEnabled)
+    }
+
+    @Test
     fun policyInputsAreStableAndBottomNormalizationIsAnEffect() {
         val values = mutableMapOf<String, Any>(
             TabPreferences.KEY_ENABLE_TAB_CUSTOMIZATION to true,
@@ -160,7 +202,20 @@ class EffectiveSettingsPolicyTest {
         values.clear()
         val evaluation = EffectiveSettingsPolicy.derive(user, host, RemoteSettingsPolicy(false))
         assertTrue(evaluation.snapshot.isBottomTabHomeEnabled)
-        assertNotNull(evaluation.normalizedBottomTabs)
+        assertFalse(evaluation.snapshot.isBottomTabEnterForumEnabled)
+        assertFalse(evaluation.snapshot.isBottomTabRetailStoreEnabled)
+        assertFalse(evaluation.snapshot.isBottomTabMessageEnabled)
+        assertFalse(evaluation.snapshot.isBottomTabMineEnabled)
+        assertEquals(
+            BottomTabSelection(
+                homeEnabled = true,
+                enterForumEnabled = false,
+                retailStoreEnabled = false,
+                messageEnabled = false,
+                mineEnabled = false,
+            ),
+            evaluation.normalizedBottomTabs,
+        )
         assertNull(
             EffectiveSettingsPolicy.derive(
                 UserSettings(mapOf(TabPreferences.KEY_ENABLE_TAB_CUSTOMIZATION to false)),

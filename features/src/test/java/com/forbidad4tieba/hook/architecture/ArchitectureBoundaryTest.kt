@@ -1,5 +1,6 @@
 package com.forbidad4tieba.hook.architecture
 
+import com.forbidad4tieba.hook.ProductionSources
 import com.lemonappdev.konsist.api.Konsist
 import com.lemonappdev.konsist.api.declaration.KoFileDeclaration
 import org.junit.Assert.assertEquals
@@ -9,22 +10,27 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 
+private fun productionFiles(module: String): List<KoFileDeclaration> {
+    val directory = File(ProductionSources.root, "$module/src/main").canonicalPath
+    val files = Konsist.scopeFromExternalDirectory(directory).files
+    check(files.isNotEmpty()) { "$module must contain production code" }
+    return files
+}
+
+internal val featureDeclarations by lazy { productionFiles("features") }
+
 class ArchitectureBoundaryTest {
     @get:Rule val temporary = TemporaryFolder()
-    private val root = File(checkNotNull(System.getProperty("project.root")))
 
     @Test fun lowerModulesDoNotImportApplicationOrFeatureImplementation() {
         for (module in listOf("contracts", "host", "runtime")) {
-            val files = productionFiles(module)
-            assertTrue("$module must contain production code", files.isNotEmpty())
-            val violations = files.flatMap { forbiddenImports(it, module) }
+            val violations = productionFiles(module).flatMap { forbiddenImports(it, module) }
             assertEquals("$module imports cross its build boundary", emptyList<String>(), violations)
         }
     }
 
     @Test fun featureDomainsUseSharedContractsInsteadOfOtherInstallers() {
-        val files = productionFiles("features")
-        val violations = files.flatMap { file ->
+        val violations = featureDeclarations.flatMap { file ->
             val owner = featureDomain(file.packagee?.name.orEmpty())
             file.imports.mapNotNull { dependency ->
                 val target = featureDomain(dependency.name)
@@ -37,9 +43,8 @@ class ArchitectureBoundaryTest {
     }
 
     @Test fun hooksCannotImportDiscoveryOrCacheImplementations() {
-        val files = productionFiles("features")
         val forbidden = listOf("symbol.scan.", "symbol.dexkit.", "symbol.validation.", "symbol.cache.")
-        val violations = files.flatMap { file ->
+        val violations = featureDeclarations.flatMap { file ->
             file.imports.filter { dependency -> forbidden.any { dependency.name.contains(it) } }
                 .map { "${file.name}: ${it.name}" }
         }
@@ -47,8 +52,7 @@ class ArchitectureBoundaryTest {
     }
 
     @Test fun settingsFormsDoNotInstallHooksOrDriveScanAndMenuControllers() {
-        val files = productionFiles("features")
-        assertEquals(emptyList<String>(), files.flatMap(::settingsFormViolations))
+        assertEquals(emptyList<String>(), featureDeclarations.flatMap(::settingsFormViolations))
     }
 
     @Test fun forbiddenImportsAreRejectedEvenWhenAliased() {
@@ -103,20 +107,5 @@ class ArchitectureBoundaryTest {
                 dependency.name.startsWith("java.lang.reflect.") ||
                 dependency.name.startsWith("io.github.libxposed.")
         }.map { "${file.name}: ${it.name}" }
-    }
-
-    private fun productionFiles(module: String): List<KoFileDeclaration> {
-        val directory = File(root, "$module/src/main").canonicalPath
-        return synchronized(productionFilesByDirectory) {
-            productionFilesByDirectory.getOrPut(directory) {
-                Konsist.scopeFromExternalDirectory(directory).files
-            }
-        }
-    }
-
-    private companion object {
-        // Production sources are immutable within one test worker. Negative fixtures
-        // still use fresh scopes so this cache cannot hide their source changes.
-        val productionFilesByDirectory = HashMap<String, List<KoFileDeclaration>>()
     }
 }

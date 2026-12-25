@@ -1,5 +1,6 @@
 [versions]
 agp = "9.2.1"
+asm = "9.9"
 junit = "4.13.2"
 json = "20260814"
 re2j = "1.9"
@@ -9,6 +10,7 @@ konsist = "0.18.1"
 androidx-annotation = "1.11.0"
 
 [libraries]
+asm = { group = "org.ow2.asm", name = "asm", version.ref = "asm" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 json = { group = "org.json", name = "json", version.ref = "json" }
 re2j = { group = "com.google.re2j", name = "re2j", version.ref = "re2j" }

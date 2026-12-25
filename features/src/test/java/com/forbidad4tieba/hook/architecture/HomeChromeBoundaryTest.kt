@@ -10,11 +10,9 @@ import org.junit.rules.TemporaryFolder
 
 class HomeChromeBoundaryTest {
     @get:Rule val temporary = TemporaryFolder()
-    private val root = File(checkNotNull(System.getProperty("project.root")))
 
     @Test fun sharedHomeChromeDoesNotLoadTheFloatingRenderer() {
-        val files = Konsist.scopeFromExternalDirectory(File(root, "features/src/main").path).files
-        assertEquals(emptyList<String>(), files.flatMap(::rendererDependencies))
+        assertEquals(emptyList<String>(), featureDeclarations.flatMap(::rendererDependencies))
     }
 
     @Test fun boundaryRejectsRendererDependenciesEvenWhenAliased() {

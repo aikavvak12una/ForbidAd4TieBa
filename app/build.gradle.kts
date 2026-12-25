@@ -128,6 +128,10 @@ android {
             isUniversalApk = false
         }
     }
+    lint {
+        // Include library findings in the application report while retaining per-module analysis.
+        checkDependencies = true
+    }
 }
 
 dependencies {

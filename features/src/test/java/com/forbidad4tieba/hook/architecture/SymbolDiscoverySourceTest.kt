@@ -1,20 +1,20 @@
 package com.forbidad4tieba.hook.architecture
 
+import com.forbidad4tieba.hook.ProductionSources
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /** A lexical regression gate for known name shortcuts, complemented by semantic selection tests. */
 class SymbolDiscoverySourceTest {
     @Test fun productionDiscoveryDoesNotUseSampleNamesOrDexFile() {
-        val root = File(checkNotNull(System.getProperty("project.root")))
-        val sources = listOf("contracts", "host", "features", "runtime", "app").flatMap { module ->
-            File(root, module + "/src/main").walkTopDown()
-                .filter { it.isFile && it.extension == "kt" }.toList()
+        val textByPath = buildMap {
+            for (module in listOf("contracts", "host", "features", "runtime", "app")) {
+                for ((file, source) in ProductionSources.kotlinFiles(module)) {
+                    put(file.relativeTo(ProductionSources.root).invariantSeparatorsPath, source)
+                }
+            }
         }
-        assertTrue("Production source roots must be present", sources.size > 100)
-        val textByPath = sources.associate { it.relativeTo(root).invariantSeparatorsPath to it.readText() }
         assertEquals(emptyList<String>(), SymbolDiscoverySourceGuard.violations(textByPath))
     }
 
@@ -88,22 +88,29 @@ internal object SymbolDiscoverySourceGuard {
     private val names = setOf("name", "simpleName", "methodName", "fieldName", "className", "typeName", "declaredClassName")
     private val reflectionCalls = setOf("getMethod", "getDeclaredMethod", "getField", "getDeclaredField")
     private val shortName = Regex("[A-Za-z][A-Za-z0-9]?")
+    private val memberConstant = Regex(".*(?:_METHOD|_FIELD|_CLASS|_NAME)$")
+    private val interpolation = Regex("""(?<!\\)\$[A-Za-z_{]""")
+    private val hostPrefixes = listOf("com.baidu.tieba.", "com.baidu.tbadk.", "com.baidu.adp.widget.ListView.")
     // Kotlin's published Metadata ABI, not host obfuscation.
     private val metadataMembers = setOf("d1", "d2")
 
+    private class Source(text: String) {
+        val tokens = lexer.findAll(text).filterNot { it.value.startsWith("//") || it.value.startsWith("/*") }
+            .map { Token(it.value, it.range.first) }.toList()
+        val declarations = tokens.indices.filter { tokens[it].text == "val" }
+    }
+
     fun violations(sources: Map<String, String>): List<String> {
-        val tokens = sources.mapValues { (_, source) ->
-            lexer.findAll(source).filterNot { it.value.startsWith("//") || it.value.startsWith("/*") }
-                .map { Token(it.value, it.range.first) }.toList()
-        }
+        val files = sources.mapValues { Source(it.value) }
         val globals = mutableMapOf<String, String>()
         // Only constants cross files. Ordinary local names must not contaminate other files.
-        while (tokens.values.map { expandAliases(it, globals, onlyConstants = true) }.any { it }) { /* fixed point */ }
+        while (files.values.map { expandAliases(it, globals, onlyConstants = true) }.any { it }) { /* fixed point */ }
 
-        return tokens.flatMap { (path, file) ->
+        return files.flatMap { (path, source) ->
+            val file = source.tokens
             val constants = globals.toMutableMap()
-            while (expandAliases(file, constants, onlyConstants = false)) { /* fixed point */ }
-            val nameAliases = nameAliases(file)
+            while (expandAliases(source, constants, onlyConstants = false)) { /* fixed point */ }
+            val nameAliases = nameAliases(source)
             val discovery = path.startsWith("host/src/main/") &&
                 ("/symbol/scan/" in path || "/symbol/dexkit/" in path)
             val failures = linkedSetOf<String>()
@@ -136,13 +143,13 @@ internal object SymbolDiscoverySourceGuard {
                     report(index, "simple type name does not establish type identity")
                 }
                 if (discovery && token.text in names && next == "(") {
-                    val arguments = file.drop(index + 2).takeWhile { it.text != ")" }.map { it.text }
+                    val arguments = file.subList(index + 2, file.size).takeWhile { it.text != ")" }.map { it.text }
                     if ("StringMatchType" in arguments && arguments.any { it in setOf("Contains", "StartsWith", "EndsWith", "SimilarRegex") }) {
                         report(index, "partial DexKit target name matcher")
                     }
                 }
                 if (discovery && token.text == "matches" && next == "(") {
-                    val arguments = file.drop(index + 2).takeWhile { it.text != ")" }
+                    val arguments = file.subList(index + 2, file.size).takeWhile { it.text != ")" }
                     if (arguments.none { it.text == "," || it.text == ":" } && arguments.any { it.text in nameAliases }) {
                         report(index, "target name regex predicate")
                     }
@@ -156,7 +163,7 @@ internal object SymbolDiscoverySourceGuard {
                     }
                     if (operand != null && opaqueMember(value(file, operand, constants))) report(index, "sample member name")
                 }
-                if (token.text in setOf("==", "!=") && opaqueMember(value(file, index - 1, constants))) {
+                if ((token.text == "==" || token.text == "!=") && opaqueMember(value(file, index - 1, constants))) {
                     var end = index + 1
                     while (file.getOrNull(end + 1)?.text == ".") end += 2
                     if (memberName(end)) report(index, "sample member name")
@@ -166,7 +173,7 @@ internal object SymbolDiscoverySourceGuard {
                 }
                 if (token.text == "val") {
                     val name = file.getOrNull(index + 1)?.text.orEmpty()
-                    if (Regex(".*(?:_METHOD|_FIELD|_CLASS|_NAME)$").matches(name) && opaqueMember(constants[name])) {
+                    if (memberConstant.matches(name) && opaqueMember(constants[name])) {
                         report(index, "sample member constant: " + name)
                     }
                 }
@@ -178,11 +185,12 @@ internal object SymbolDiscoverySourceGuard {
     private fun opaqueMember(value: String?): Boolean =
         value != null && shortName.matches(value) && value !in metadataMembers
 
-    private fun nameAliases(file: List<Token>): Set<String> {
+    private fun nameAliases(source: Source): Set<String> {
+        val file = source.tokens
         val aliases = names.toMutableSet()
         do {
             var changed = false
-            file.indices.filter { file[it].text == "val" }.forEach { index ->
+            source.declarations.forEach { index ->
                 if (file.getOrNull(index + 2)?.text != "=") return@forEach
                 var last = index + 3
                 while (file.getOrNull(last + 1)?.text == "." && file.getOrNull(last + 3)?.text != "(") last += 2
@@ -194,9 +202,10 @@ internal object SymbolDiscoverySourceGuard {
         return aliases
     }
 
-    private fun expandAliases(file: List<Token>, constants: MutableMap<String, String>, onlyConstants: Boolean): Boolean {
+    private fun expandAliases(source: Source, constants: MutableMap<String, String>, onlyConstants: Boolean): Boolean {
+        val file = source.tokens
         var changed = false
-        file.indices.filter { file[it].text == "val" }.forEach { index ->
+        source.declarations.forEach { index ->
             if (onlyConstants && file.getOrNull(index - 1)?.text != "const") return@forEach
             val name = file.getOrNull(index + 1)?.text ?: return@forEach
             var equals = index + 2
@@ -219,12 +228,12 @@ internal object SymbolDiscoverySourceGuard {
         if (!text.startsWith("\"")) return null
         val width = if (text.startsWith("\"\"\"")) 3 else 1
         val body = text.substring(width, text.length - width)
-        if (Regex("""(?<!\\)\$[A-Za-z_{]""").containsMatchIn(body)) return null
+        if (interpolation.containsMatchIn(body)) return null
         return body.replace("\\$", "$")
     }
 
     private fun opaqueHostClass(value: String): Boolean {
-        if (listOf("com.baidu.tieba.", "com.baidu.tbadk.", "com.baidu.adp.widget.ListView.").none(value::startsWith)) return false
+        if (hostPrefixes.none(value::startsWith)) return false
         val simple = value.substringAfterLast('.')
         if (simple == "R" || simple.startsWith("R$")) return false
         return Regex("[a-z][a-z0-9]{0,5}").matches(simple.substringBefore('$')) ||

@@ -1,5 +1,6 @@
 package com.forbidad4tieba.hook.ui.about
 
+import com.forbidad4tieba.hook.ProductionSources
 import com.forbidad4tieba.hook.ui.TiebaAccountIdentity
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -132,11 +133,10 @@ class AboutPolicyTest {
         assertNull(ManifestSignatureVerifier.verifyEnvelope(envelope.toString(), ManifestSignatureVerifier.DEFAULT_PUBLIC_KEY_BASE64, warnings::add))
         assertEquals(2, warnings.size)
 
-        val repoManifest = locateRepoManifestFile()
-        assertNotNull("Expected repository root manifest.json to exist", repoManifest)
+        val repoManifest = File(ProductionSources.root, "manifest.json")
         val repoWarnings = mutableListOf<String>()
         val verifiedJson = ManifestSignatureVerifier.verifyEnvelope(
-            repoManifest!!.readText(Charsets.UTF_8),
+            repoManifest.readText(Charsets.UTF_8),
             ManifestSignatureVerifier.DEFAULT_PUBLIC_KEY_BASE64,
             repoWarnings::add,
         )
@@ -416,14 +416,4 @@ class AboutPolicyTest {
 
     private fun evaluate(condition: String) =
         RemoteControlPolicy.evaluate(listOf(rule(condition)), context(null))
-
-    private fun locateRepoManifestFile(): File? {
-        var dir: File? = File(System.getProperty("user.dir") ?: ".").absoluteFile
-        repeat(4) {
-            val candidate = File(dir, "manifest.json")
-            if (candidate.isFile) return candidate
-            dir = dir?.parentFile
-        }
-        return null
-    }
 }

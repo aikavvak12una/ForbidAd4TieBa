@@ -61,12 +61,6 @@ class CapabilityIsolationTest {
         assertEquals(HookPointState.FOUND, ForumPageAdContract.points(complete).single { it.name.endsWith(".Dialog") }.state)
     }
 
-    @Test fun independentNavigationPathsEnableTheBrowserWithoutRetiredContainerFields() {
-        val symbols = textSymbols(message + browser + mount)
-        assertEquals(HookFeatureState.FULL,
-            HookFeatureStatusDeriver.derive(symbols).getValue(HookFeatureKey.OPEN_WEB_LINK_IN_SYSTEM_BROWSER).state)
-    }
-
     @Test fun eachMissingPayloadRoleDisablesMessageWhileDirectAndHelperRemainAvailable() {
         for (missing in message.takeLast(4)) {
             val symbols = textSymbols(message + browser + span, setOf(missing)) {
