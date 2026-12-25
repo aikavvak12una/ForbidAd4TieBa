@@ -2,7 +2,7 @@ package com.forbidad4tieba.hook.feature.ui.liquidglass
 
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.contracts.MemberAccess
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -52,7 +52,7 @@ import kotlin.math.roundToInt
  * `HookSymbolResolver`. Anything missing fails closed: the panel is never attached and the host bar
  * is left exactly as it was.
  */
-@TargetApi(Build.VERSION_CODES.TIRAMISU)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal object BottomTabLiquidGlassRuntime : HomeBottomBarOwnership.Owner {
     private const val TAG = "[BottomTabLiquidGlassHook]"
 

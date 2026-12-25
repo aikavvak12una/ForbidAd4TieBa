@@ -17,7 +17,7 @@ internal object BackupDocumentPicker {
     private const val REQUEST_BASE = 0xFA40
     private const val REQUEST_COUNT = 64
     private var nextRequest = 0
-    private var active: Selection? = null
+    private var activeRequest: Any? = null
 
     fun launch(activity: Activity, onSelected: (Uri) -> Unit) {
         launchSelection(
@@ -67,10 +67,10 @@ internal object BackupDocumentPicker {
         intent: Intent,
         onSelected: (Uri) -> Unit,
     ) {
-        if (active != null) return
+        if (activeRequest != null) return
         val selection = Selection(activity, REQUEST_BASE + nextRequest, tag, intent, onSelected)
         nextRequest = (nextRequest + 1) % REQUEST_COUNT
-        active = selection
+        activeRequest = selection.token
         try {
             selection.open()
         } catch (failure: Throwable) {
@@ -86,6 +86,7 @@ internal object BackupDocumentPicker {
         private val intent: Intent,
         private val onSelected: (Uri) -> Unit,
     ) : Application.ActivityLifecycleCallbacks {
+        val token = Any()
         private var handle: XposedInterface.HookHandle? = null
 
         @Suppress("DEPRECATION")
@@ -97,7 +98,7 @@ internal object BackupDocumentPicker {
                     MemberAccess.findMethodOrNull(type, "onActivityResult", Integer.TYPE, Integer.TYPE, Intent::class.java)
                 })
             handle = RuntimeHooks.builder(module, callback, tag, "selectDocument").intercept { chain ->
-                if (active !== this || chain.thisObject !== owner || chain.args.getOrNull(0) != requestCode) {
+                if (activeRequest !== token || chain.thisObject !== owner || chain.args.getOrNull(0) != requestCode) {
                     return@intercept chain.proceed()
                 }
                 val uri = if (chain.args.getOrNull(1) == Activity.RESULT_OK) {
@@ -120,8 +121,8 @@ internal object BackupDocumentPicker {
         }
 
         fun close() {
-            if (active !== this) return
-            active = null
+            if (activeRequest !== token) return
+            activeRequest = null
             owner.application.unregisterActivityLifecycleCallbacks(this)
             handle?.let { installed ->
                 runCatching { installed.unhook() }.onFailure { failure ->

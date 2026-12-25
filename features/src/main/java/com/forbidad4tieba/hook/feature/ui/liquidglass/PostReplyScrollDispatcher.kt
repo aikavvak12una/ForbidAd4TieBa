@@ -1,10 +1,13 @@
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
+import android.os.Build
 import android.view.View
+import androidx.annotation.RequiresApi
 import java.lang.ref.WeakReference
 import java.util.WeakHashMap
 
 /** UI-thread bindings route exact native deltas to their page without retaining an Activity. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal object PostReplyScrollDispatcher {
     private val pages = WeakHashMap<View, WeakReference<PostReplyGlassSession>>()
 

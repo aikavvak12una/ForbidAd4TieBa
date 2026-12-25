@@ -6,7 +6,6 @@ import android.content.ContentValues
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Environment
@@ -83,7 +82,7 @@ internal class NativeOfflineReaderPhotos(
                 val y = height / 2f
                 val unit = density * 8
                 val radius = unit * 1.45f
-                canvas.drawArc(RectF(x - radius, y - radius, x + radius, y + radius), -45f, 270f, false, pen)
+                canvas.drawArc(x - radius, y - radius, x + radius, y + radius, -45f, 270f, false, pen)
                 canvas.drawLine(x, y - unit * 1.3f, x, y + unit * .6f, pen)
                 canvas.drawLine(x - unit * .6f, y, x, y + unit * .6f, pen)
                 canvas.drawLine(x + unit * .6f, y, x, y + unit * .6f, pen)

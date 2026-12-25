@@ -71,7 +71,7 @@ internal object ReplyVisibilityForm {
                     setSingleLine(true)
                     inputType = android.text.InputType.TYPE_CLASS_NUMBER
                     imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-                    setText(value.toString())
+                    setText(UiText.Settings.integerInput(value))
                     textSize = SETTINGS_VALUE_TEXT_SP
                     gravity = Gravity.CENTER
                     typeface = Typeface.DEFAULT_BOLD

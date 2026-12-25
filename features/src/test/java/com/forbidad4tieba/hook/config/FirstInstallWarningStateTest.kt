@@ -39,6 +39,21 @@ class FirstInstallWarningStateTest {
     }
 
     @Test
+    fun failedAcknowledgementDoesNotDismissTheWarningInMemory() {
+        config.installBuild(ModuleBuildInfo("test", 52, 20, debug = true))
+        val user = TestPreferences(
+            mutableMapOf<String, Any>(),
+            readMethods = setOf("getBoolean", "getInt", "getString", "getAll"),
+            editorMethods = setOf("putBoolean", "putInt", "remove", "clear", "apply", "commit"),
+            onCommit = { false },
+        )
+        val context = contextWith(user)
+        reinitConfigManager(context)
+        FirstInstallWarningState.markAcknowledged(context)
+        assertTrue(FirstInstallWarningState.isPending(context))
+    }
+
+    @Test
     fun upgradingExistingUserSeedsAcknowledgedSoWarningDoesNotAppear() {
         config.installBuild(ModuleBuildInfo("test", 51, 20, debug = true))
         val user = preferences(mutableMapOf("user_settings_version_code" to 50))

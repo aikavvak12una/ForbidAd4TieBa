@@ -3,7 +3,7 @@
 // Source revisions, local changes and full notices: app/src/main/assets/open-source-licenses.txt.
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -20,7 +20,7 @@ import java.lang.ref.WeakReference
 import kotlin.math.abs
 
 /** A painted selection pill, or an independent lens over the page and inner tab backdrop. */
-@TargetApi(Build.VERSION_CODES.TIRAMISU)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class DropletPanel(
     context: Context,
     backdrop: LiquidGlassPanel,

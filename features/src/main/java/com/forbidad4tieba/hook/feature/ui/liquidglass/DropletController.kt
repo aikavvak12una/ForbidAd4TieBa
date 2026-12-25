@@ -4,7 +4,7 @@
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
 import android.animation.ValueAnimator
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
@@ -19,7 +19,7 @@ import kotlin.math.abs
 import kotlin.math.sign
 
 /** Owns the selection lens only; native tabs still own clicks, long presses and accessibility. */
-@TargetApi(Build.VERSION_CODES.TIRAMISU)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class DropletController(
     droplet: DropletPanel,
     tabRow: ViewGroup,

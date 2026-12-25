@@ -139,8 +139,23 @@ internal object FirstInstallWarningInstaller {
                 handler.postDelayed(countdownRunnable!!, 1000L)
 
                 confirmButton.setOnClickListener {
-                    FirstInstallWarningState.markAcknowledged(activity)
-                    dialog.dismiss()
+                    confirmButton.updateButtonEnabledState(false)
+                    kotlin.concurrent.thread(name = "tbhook-warning-save", isDaemon = true) {
+                        val saved = try {
+                            FirstInstallWarningState.markAcknowledged(activity)
+                        } catch (failure: Exception) {
+                            XposedCompat.logW("[FirstInstallWarning] save failed: " + failure.javaClass.simpleName)
+                            false
+                        }
+                        handler.post {
+                            if (!dialog.isShowing || activity.isFinishing || activity.isDestroyed) return@post
+                            if (saved) dialog.dismiss() else {
+                                confirmButton.updateButtonEnabledState(true)
+                                android.widget.Toast.makeText(activity, UiText.Settings.WARNING_SAVE_FAILED,
+                                    android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
                 }
             }
             dialog.setOnDismissListener {

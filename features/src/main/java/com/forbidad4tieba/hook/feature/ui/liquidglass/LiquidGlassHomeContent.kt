@@ -1,6 +1,6 @@
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
@@ -9,7 +9,7 @@ import com.forbidad4tieba.hook.symbol.contract.HomeTabContentContract
 import java.util.WeakHashMap
 
 /** Owns only the home web/live padding released while this host has a floating bottom bar. */
-@TargetApi(Build.VERSION_CODES.TIRAMISU)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class LiquidGlassHomeContent(private val targets: HomeTabContentContract.Targets?) {
     private var active = false
     private val released = WeakHashMap<ViewGroup, Int>()

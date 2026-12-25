@@ -49,11 +49,14 @@ internal object BlockCountStats {
     fun prepareBackupRestore(context: Context, counts: Snapshot): Pair<SharedPreferences.Editor, SharedPreferences.Editor> {
         check(ConfigManager.getAppContext() == null) { "Counts must be restored before initialization" }
         val prefs = ConfigManager.getModuleStatePrefs(context)
-        val previous = prefs.edit()
+        return editCounts(prefs, counts) to prepareRollback(prefs)
+    }
+
+    /** The restore transaction commits this editor only on rollback. Preserve absent keys. */
+    private fun prepareRollback(prefs: SharedPreferences): SharedPreferences.Editor = prefs.edit().also { previous ->
         for (key in listOf(KEY_AD_TOTAL, KEY_CUSTOM_POST_TOTAL)) {
             if (prefs.contains(key)) previous.putLong(key, prefs.getLong(key, 0L)) else previous.remove(key)
         }
-        return editCounts(prefs, counts) to previous
     }
 
     private fun persistedCounts(prefs: SharedPreferences): Snapshot = Snapshot(

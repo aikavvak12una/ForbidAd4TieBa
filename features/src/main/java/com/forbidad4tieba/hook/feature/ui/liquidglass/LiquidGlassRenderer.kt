@@ -3,7 +3,7 @@
 // Native View adapter for the reference shaders; see app/src/main/assets/open-source-licenses.txt.
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Color
@@ -16,7 +16,7 @@ import android.os.Build
 import com.forbidad4tieba.hook.core.XposedCompat
 import kotlin.math.min
 
-@TargetApi(Build.VERSION_CODES.TIRAMISU)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class LiquidGlassRenderer(
     liquidEffects: Boolean = true,
     selectionLens: Boolean = false,

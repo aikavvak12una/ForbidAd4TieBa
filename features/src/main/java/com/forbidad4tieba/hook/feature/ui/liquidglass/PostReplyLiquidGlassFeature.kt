@@ -1,6 +1,6 @@
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.app.Activity
 import android.app.Application
 import android.os.Build
@@ -77,7 +77,7 @@ internal val PostReplyLiquidGlassFeature = FeatureDefinition.single(
 }
 
 /** A page owns its listeners; no process-wide map retains an Activity or its Views. */
-@TargetApi(Build.VERSION_CODES.TIRAMISU)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private class PostReplyGlassAttachment(
     private val content: ViewGroup,
     private val targets: PostReplyBarContract.Targets,

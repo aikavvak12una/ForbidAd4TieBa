@@ -4,7 +4,7 @@
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
 import android.graphics.Rect
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
@@ -28,7 +28,7 @@ internal object LiquidGlassGeom {
         else desired.coerceIn(0.01f, available / size)
 
     /** Release only the host's navigation-sized fixed-height reservation after edge-to-edge. */
-    @TargetApi(Build.VERSION_CODES.R)
+    @RequiresApi(Build.VERSION_CODES.R)
     @Suppress("DEPRECATION")
     fun expandContentThroughNavigationBar(content: ViewGroup, navigationInsetBottom: Int): Boolean {
         if (content.rootView.systemUiVisibility and View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION == 0) return false

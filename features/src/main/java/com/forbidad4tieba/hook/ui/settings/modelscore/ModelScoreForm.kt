@@ -164,7 +164,7 @@ internal object ModelScoreForm {
                 inputType = android.text.InputType.TYPE_CLASS_NUMBER
                 imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
                 hint = UiText.Settings.CUSTOM_POST_FILTER_MODEL_SCORE_STATS_LIMIT_HINT
-                setText(initialStatsPostLimit.toString())
+                setText(UiText.Settings.integerInput(initialStatsPostLimit))
                 textSize = SETTINGS_VALUE_TEXT_SP
                 gravity = Gravity.CENTER
                 typeface = Typeface.DEFAULT_BOLD

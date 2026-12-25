@@ -302,9 +302,7 @@ object SystemBarCompatHook {
         if (decor.systemUiVisibility != targetFlags) {
             decor.systemUiVisibility = targetFlags
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP &&
-            window.navigationBarColor != Color.TRANSPARENT
-        ) {
+        if (window.navigationBarColor != Color.TRANSPARENT) {
             window.navigationBarColor = Color.TRANSPARENT
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && window.isNavigationBarContrastEnforced) {

@@ -3,7 +3,6 @@ package com.forbidad4tieba.hook.utils
 import android.app.Activity
 import android.content.Context
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -176,12 +175,7 @@ internal object NavBarSearchButton {
 
     fun getDrawableCompat(context: Context, resId: Int): Drawable? {
         return runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                context.resources.getDrawable(resId, context.theme)
-            } else {
-                @Suppress("DEPRECATION")
-                context.resources.getDrawable(resId)
-            }
+            context.resources.getDrawable(resId, context.theme)
         }.getOrNull()?.let(::cloneDrawable)
     }
 

@@ -83,7 +83,37 @@ internal class NativeOfflineReaderSubfloors(
         isFocusable = true
         setOnClickListener { back() }
     }
-    private val header = FrameLayout(context).apply {
+    // The header background only handles drags. Child controls own clicks and accessibility actions.
+    private val header = object : FrameLayout(context) {
+        private val headerDrag = NativeOfflineSubfloorDrag(
+            ViewConfiguration.get(context).scaledTouchSlop.toFloat(), dp(80).toFloat(),
+        )
+        private var childOwnsTouch = false
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                childOwnsTouch = super.dispatchTouchEvent(event)
+                if (!childOwnsTouch) headerDrag.begin(event.rawX, event.rawY)
+                return true
+            }
+            if (childOwnsTouch) return super.dispatchTouchEvent(event)
+            when {
+                event.pointerCount > 1 || event.actionMasked == MotionEvent.ACTION_CANCEL -> {
+                    headerDrag.cancel()
+                    sheet.animate().translationY(0f).setDuration(160).start()
+                }
+                event.actionMasked == MotionEvent.ACTION_MOVE &&
+                    headerDrag.move(event.rawX, event.rawY, atTop = true) -> {
+                    sheet.animate().cancel()
+                    sheet.translationY = headerDrag.distance
+                }
+                event.actionMasked == MotionEvent.ACTION_UP && headerDrag.dragging -> {
+                    if (headerDrag.end()) dismiss() else sheet.animate().translationY(0f).setDuration(160).start()
+                }
+            }
+            return true
+        }
+    }.apply {
         addView(title, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(44); rightMargin = dp(44) })
         addView(close, FrameLayout.LayoutParams(dp(44), -1, Gravity.END))
     }
@@ -102,19 +132,6 @@ internal class NativeOfflineReaderSubfloors(
         header.addView(photos.scope, FrameLayout.LayoutParams(dp(80), dp(24), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = dp(12) })
         overlay.addView(sheet, FrameLayout.LayoutParams(-1, -1).apply { topMargin = dp(24) })
         overlay.setOnClickListener { dismiss() }
-        // The header always dismisses; reply content admits downward dragging only at its top.
-        var startY = 0f
-        header.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> startY = event.rawY
-                MotionEvent.ACTION_MOVE -> sheet.translationY = (event.rawY - startY).coerceAtLeast(0f)
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    if (event.actionMasked == MotionEvent.ACTION_UP && sheet.translationY > dp(80)) dismiss()
-                    else sheet.animate().translationY(0f).setDuration(160).start()
-                }
-            }
-            true
-        }
         try {
             configure(web) { open && isActive() }
         } catch (failure: Throwable) {

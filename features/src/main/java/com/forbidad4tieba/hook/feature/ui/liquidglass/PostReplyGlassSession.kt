@@ -1,7 +1,7 @@
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
 import android.animation.ValueAnimator
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.graphics.Rect
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -22,7 +22,7 @@ import com.forbidad4tieba.hook.symbol.contract.PostReplyBarContract
 import kotlin.math.roundToInt
 
 /** Keeps native parents, click listeners, accessibility and host visibility ownership intact. */
-@TargetApi(Build.VERSION_CODES.TIRAMISU)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class PostReplyGlassSession(
     private val page: PostReplyBarContract.Page,
     private val targets: PostReplyBarContract.Targets,

@@ -3,6 +3,8 @@
 
     <application
         android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
         android:label="ForbidAd4TieBa"
         android:description="@string/module_description"
         android:icon="@mipmap/ic_launcher"

@@ -3,7 +3,7 @@
 // Source revisions, local changes and full notices: app/src/main/assets/open-source-licenses.txt.
 package com.forbidad4tieba.hook.feature.ui.liquidglass
 
-import android.annotation.TargetApi
+import androidx.annotation.RequiresApi
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Canvas
@@ -22,7 +22,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** One page capture feeds the outer bar and the independent, smaller tab backdrop inside its lens. */
-@TargetApi(Build.VERSION_CODES.TIRAMISU)
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class LiquidGlassPanel(
     context: Context,
     backdrop: ViewGroup,

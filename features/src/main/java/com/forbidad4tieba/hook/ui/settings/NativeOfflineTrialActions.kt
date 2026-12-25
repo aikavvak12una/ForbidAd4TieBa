@@ -48,7 +48,7 @@ internal object NativeOfflineTrialActions {
     private val numericThread = Regex("[1-9][0-9]{0,23}")
     private val unsafeFileNameCharacters = Regex("[\\\\/:*?\"<>|\\u0000-\\u001F\\u007F]")
     private val whitespace = Regex("\\s+")
-    private val archiveTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+    private val archiveTimeFormat = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
 
     fun show(context: Context) {
         val activity = owner(context) ?: return

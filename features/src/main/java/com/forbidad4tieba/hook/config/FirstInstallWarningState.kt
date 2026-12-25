@@ -42,10 +42,12 @@ object FirstInstallWarningState {
 
     fun isPending(context: Context): Boolean = !isAcknowledged(context)
 
-    fun markAcknowledged(context: Context) {
+    fun markAcknowledged(context: Context): Boolean {
         val appCtx = context.applicationContext ?: context
-        ConfigManager.getPrefs(appCtx).edit()
-            .putBoolean(KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED, true)
-            .commit()
+        val prefs = ConfigManager.getPrefs(appCtx)
+        val saved = prefs.edit().putBoolean(KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED, true).commit()
+        // SharedPreferences publishes to memory even if the disk write fails.
+        if (!saved) prefs.edit().putBoolean(KEY_FIRST_INSTALL_WARNING_ACKNOWLEDGED, false).apply()
+        return saved
     }
 }
