@@ -1,6 +1,7 @@
 package com.forbidad4tieba.hook.feature.perf
 
 import com.forbidad4tieba.hook.config.SettingsSnapshot
+import com.forbidad4tieba.hook.symbol.contract.SmallAppPreloadTarget
 import com.forbidad4tieba.hook.symbol.model.PerformanceAbTarget
 import com.forbidad4tieba.hook.testing.setTestSettings
 import com.forbidad4tieba.hook.testing.withHookRuntime
@@ -58,15 +59,41 @@ class PerformanceRuntimeHooksTest {
         assertEquals(1, originalCalls)
     }
 
+    @Test
+    fun smallAppPreloadSkipsOnlyCommonPoolFillsWhileEnabled() = withHookRuntime { api ->
+        val common = CommonHelper()
+        val fill = PreloadHelper::class.java.getDeclaredMethod("fillPool")
+        val target = SmallAppPreloadTarget(fill, common.javaClass)
+        var enabled = false
+        SmallAppPreloadHook.install(api.value, target) { enabled }
+        assertTrue(api.callbacks.isEmpty())
+
+        enabled = true
+        SmallAppPreloadHook.install(api.value, target) { enabled }
+        assertEquals(setOf(fill), api.callbacks.keys)
+        val callback = api.callbacks.getValue(fill)
+
+        var originalCalls = 0
+        assertEquals(false, callback.call(common) { originalCalls++; true })
+        assertEquals(0, originalCalls)
+        assertEquals(true, callback.call(OtherHelper()) { originalCalls++; true })
+        assertEquals(1, originalCalls)
+
+        enabled = false
+        assertEquals(true, callback.call(common) { originalCalls++; true })
+        assertEquals(2, originalCalls)
+    }
+
     private fun setEnabled(enabled: Boolean) {
         setTestSettings(SettingsSnapshot.bootstrap().copy(isCookieSyncDedupEnabled = enabled))
     }
 
     private fun method(name: String): Method = Fixture::class.java.getDeclaredMethod(name)
 
-    private fun XposedInterface.Hooker.call(original: () -> Any?): Any? =
+    private fun XposedInterface.Hooker.call(receiver: Any? = null, original: () -> Any?): Any? =
         intercept(Proxy.newProxyInstance(javaClass.classLoader, arrayOf(XposedInterface.Chain::class.java)) { _, method, _ ->
             when (method.name) {
+                "getThisObject" -> receiver
                 "proceed" -> original()
                 else -> error("Unexpected callback work: ${method.name}")
             }
@@ -77,4 +104,11 @@ class PerformanceRuntimeHooksTest {
         fun unrelatedAdAb() = true
         fun execute() = Unit
     }
+
+    abstract class PreloadHelper {
+        fun fillPool() = true
+    }
+
+    class CommonHelper : PreloadHelper()
+    class OtherHelper : PreloadHelper()
 }

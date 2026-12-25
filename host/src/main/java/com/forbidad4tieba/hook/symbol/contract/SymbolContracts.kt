@@ -14,6 +14,7 @@ internal object SymbolContracts {
         VideoDisableContract,
         YyBackgroundContract,
         SwanPreloadContract,
+        SmallAppPreloadContract,
         CrashReportContract,
         DefaultPopupsContract,
         ProfileContract,

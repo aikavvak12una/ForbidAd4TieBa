@@ -489,6 +489,8 @@ object UiText {
         const val DISABLE_AI_IMAGE_CREATION_LABEL = "禁用图片 AI 创作／加料"
         const val DISABLE_AI_IMAGE_CREATION_DESC = "隐藏图片 AI 创作入口并阻止其页面打开，减少图片编码、上传和生成轮询。保留普通图片、草稿及其他网页\n* 会导致某些AI功能无法使用"
         const val DISABLE_SWAN_PRELOAD_DESC = "阻止小程序预加载调度与预加载服务启动，保留主动打开小程序和公共组件\n* 首次打开小程序可能等待更久"
+        const val DISABLE_SMALL_APP_PRELOAD_LABEL = "禁止小应用预加载"
+        const val DISABLE_SMALL_APP_PRELOAD_DESC = "阻止冷启动及空闲时预加载通用小应用 WebView，手动进入小应用仍可正常使用\n* 首次手动打开小应用可能等待更久"
         const val OPTIMIZE_PB_SCROLL_POOL_LABEL = "帖子页滚动复用池优化"
         const val OPTIMIZE_PB_SCROLL_POOL_DESC = "修复列表文本控件空池异常并提高评论楼层视图复用上限，降低快速滑动时的卡顿"
 

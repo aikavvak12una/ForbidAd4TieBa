@@ -70,6 +70,50 @@ class BackgroundPreloadContractTest {
         assertNull(SwanPreloadContract.resolveStartupTask(loader, AbstractStartupTaskFixture::class.java.name))
     }
 
+    @Test fun smallAppPreloadRestoresBasePoolFillWithCommonReceiverAndRejectsEnableGates() {
+        val baseName = BasePreloadHelperFixture::class.java.name
+        val commonName = CommonPreloadHelperFixture::class.java.name
+        val symbols = buildHookSymbols {
+            this[SmallAppPreloadContract.commonPoolFill] = "$baseName#renamedFill"
+        }
+        val copy = requireNotNull(HookSymbols.fromJson(symbols.toJson()))
+        val resolved = requireNotNull(SmallAppPreloadContract.resolve(loader, copy, baseName, commonName))
+        assertEquals(BasePreloadHelperFixture::class.java.getDeclaredMethod("renamedFill"), resolved.fillPool)
+        assertEquals(CommonPreloadHelperFixture::class.java, resolved.commonHelperClass)
+        assertTrue(SmallAppPreloadContract.isCacheValid(copy, loader, baseName, commonName))
+        assertEquals(
+            HookFeatureState.FULL,
+            SmallAppPreloadContract.capabilities(copy).getValue(HookFeatureKey.DISABLE_SMALL_APP_PRELOAD).state,
+        )
+
+        val empty = buildHookSymbols {}
+        assertNull(SmallAppPreloadContract.resolve(loader, empty, baseName, commonName))
+        assertTrue(SmallAppPreloadContract.isCacheValid(empty, loader, baseName, commonName))
+        assertEquals(
+            HookFeatureState.DISABLED,
+            SmallAppPreloadContract.capabilities(empty).getValue(HookFeatureKey.DISABLE_SMALL_APP_PRELOAD).state,
+        )
+
+        for (descriptor in listOf("$commonName#renamedEnable", "$baseName#renamedEnable", "$baseName#wrongReturn")) {
+            val invalid = buildHookSymbols { this[SmallAppPreloadContract.commonPoolFill] = descriptor }
+            assertNull(SmallAppPreloadContract.resolve(loader, invalid, baseName, commonName))
+            assertFalse(SmallAppPreloadContract.isCacheValid(invalid, loader, baseName, commonName))
+        }
+        val unrelated = String::class.java.name
+        assertNull(SmallAppPreloadContract.resolve(loader, copy, baseName, unrelated))
+        assertFalse(SmallAppPreloadContract.isCacheValid(copy, loader, baseName, unrelated))
+    }
+
+    abstract class BasePreloadHelperFixture {
+        abstract fun renamedEnable(): Boolean
+        fun renamedFill(): Boolean = true
+        fun wrongReturn() = Unit
+    }
+
+    class CommonPreloadHelperFixture : BasePreloadHelperFixture() {
+        override fun renamedEnable(): Boolean = true
+    }
+
     class ValidStartupTaskFixture {
         fun execute() = Unit
     }

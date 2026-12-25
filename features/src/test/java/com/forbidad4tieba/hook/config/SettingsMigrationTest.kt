@@ -111,6 +111,7 @@ class SettingsMigrationTest {
             PerformancePreferences.KEY_DISABLE_VIDEO_COMPONENTS to false,
             PerformancePreferences.KEY_DISABLE_YY_BACKGROUND to true,
             PerformancePreferences.KEY_DISABLE_SWAN_PRELOAD to true,
+            PerformancePreferences.KEY_DISABLE_SMALL_APP_PRELOAD to true,
             "unrelated" to 3,
         )
         val stale = mutableMapOf<String, Any>().apply {

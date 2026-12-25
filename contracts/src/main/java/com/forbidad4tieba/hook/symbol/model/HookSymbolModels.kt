@@ -56,6 +56,7 @@ object HookFeatureKey {
     const val DISABLE_VIDEO_COMPONENTS = "disable_video_components"
     const val DISABLE_YY_BACKGROUND = "disable_yy_background"
     const val DISABLE_SWAN_PRELOAD = "disable_swan_preload"
+    const val DISABLE_SMALL_APP_PRELOAD = "disable_small_app_preload"
     const val OPTIMIZE_PB_SCROLL_POOL = "optimize_pb_scroll_pool"
     const val DISABLE_PB_GESTURE_FONT_SCALE = "disable_pb_gesture_font_scale"
     const val DISABLE_PB_DOUBLE_CLICK_LIKE = "disable_pb_double_click_like"
@@ -121,6 +122,7 @@ object HookFeatureKey {
         DISABLE_VIDEO_COMPONENTS,
         DISABLE_YY_BACKGROUND,
         DISABLE_SWAN_PRELOAD,
+        DISABLE_SMALL_APP_PRELOAD,
         OPTIMIZE_PB_SCROLL_POOL,
         DISABLE_PB_GESTURE_FONT_SCALE,
         DISABLE_PB_DOUBLE_CLICK_LIKE,

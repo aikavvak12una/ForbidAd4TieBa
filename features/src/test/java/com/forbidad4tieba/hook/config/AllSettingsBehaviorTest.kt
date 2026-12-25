@@ -228,6 +228,7 @@ class AllSettingsBehaviorTest {
         val preset = available && performance
         assertEquals("YY", preset, isYyBackgroundDisabled)
         assertEquals("Swan", preset, isSwanPreloadDisabled)
+        assertEquals("SmallApp", preset, isSmallAppPreloadDisabled)
         assertEquals("AI image", preset, isAiImageCreationDisabled)
         assertEquals("scroll pool", preset, isPbScrollPoolOptimized)
         assertEquals("AB flags", preset, isAbFlagsOptimized)

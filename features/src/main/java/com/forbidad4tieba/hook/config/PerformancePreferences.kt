@@ -14,6 +14,7 @@ object PerformancePreferences {
     const val KEY_DISABLE_VIDEO_COMPONENTS = "disable_video_components"
     const val KEY_DISABLE_YY_BACKGROUND = "disable_yy_background"
     const val KEY_DISABLE_SWAN_PRELOAD = "disable_swan_preload"
+    const val KEY_DISABLE_SMALL_APP_PRELOAD = "disable_small_app_preload"
     const val KEY_DISABLE_AI_IMAGE_CREATION = "disable_ai_image_creation"
     const val KEY_OPTIMIZE_PB_SCROLL_POOL = "optimize_pb_scroll_pool"
     const val KEY_DISABLE_PB_FLOOR_DECORATIONS = "performance_disable_pb_floor_decorations"
@@ -50,6 +51,10 @@ object PerformancePreferences {
     internal val DISABLE_SWAN_PRELOAD = BooleanPreference(
         KEY_DISABLE_SWAN_PRELOAD, true, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_SWAN_PRELOAD,
         SwitchPresentation(UiText.Settings.DISABLE_SWAN_PRELOAD_LABEL, UiText.Settings.DISABLE_SWAN_PRELOAD_DESC),
+    )
+    internal val DISABLE_SMALL_APP_PRELOAD = BooleanPreference(
+        KEY_DISABLE_SMALL_APP_PRELOAD, true, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_SMALL_APP_PRELOAD,
+        SwitchPresentation(UiText.Settings.DISABLE_SMALL_APP_PRELOAD_LABEL, UiText.Settings.DISABLE_SMALL_APP_PRELOAD_DESC),
     )
     internal val DISABLE_AI_IMAGE_CREATION = BooleanPreference(
         KEY_DISABLE_AI_IMAGE_CREATION, true, PreferenceUse.SWITCH, HookFeatureKey.DISABLE_AI_IMAGE_CREATION,
@@ -103,6 +108,7 @@ object PerformancePreferences {
         DISABLE_VIDEO_COMPONENTS,
         DISABLE_YY_BACKGROUND,
         DISABLE_SWAN_PRELOAD,
+        DISABLE_SMALL_APP_PRELOAD,
         DISABLE_AI_IMAGE_CREATION,
         OPTIMIZE_PB_SCROLL_POOL,
         DISABLE_PB_FLOOR_DECORATIONS,

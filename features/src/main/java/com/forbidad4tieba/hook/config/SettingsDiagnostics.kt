@@ -78,6 +78,7 @@ object SettingsDiagnostics {
             childLine(PerformancePreferences.DISABLE_VIDEO_COMPONENTS, settings.isVideoPreloadDisabled),
             childLine(PerformancePreferences.DISABLE_YY_BACKGROUND, settings.isYyBackgroundDisabled),
             childLine(PerformancePreferences.DISABLE_SWAN_PRELOAD, settings.isSwanPreloadDisabled),
+            childLine(PerformancePreferences.DISABLE_SMALL_APP_PRELOAD, settings.isSmallAppPreloadDisabled),
             childLine(PerformancePreferences.DISABLE_AI_IMAGE_CREATION, settings.isAiImageCreationDisabled),
             childLine(PerformancePreferences.OPTIMIZE_PB_SCROLL_POOL, settings.isPbScrollPoolOptimized),
             "PerformanceFeature[${AdPreferences.KEY_FILTER_PB_SIMILAR_RECOMMEND}] " +
