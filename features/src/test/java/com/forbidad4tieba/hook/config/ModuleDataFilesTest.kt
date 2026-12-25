@@ -16,10 +16,10 @@ class ModuleDataFilesTest {
     @get:Rule val temporary = TemporaryFolder()
 
     @Test
-    fun scanAndFullResetDeleteOnlyOwnedFixtures() {
+    fun fullResetDeletesOnlyOwnedFixtures() {
         val roots = ModuleDataPaths.Area.entries.associateWith { temporary.newFolder(it.name) }
         val prefs = temporary.newFolder("shared_prefs")
-        for (name in ModuleDataPaths.preferenceNames(true)) {
+        for (name in ModuleDataPaths.preferenceNames) {
             File(prefs, "$name.xml").writeText("settings, including unknown and retired keys")
             File(prefs, "$name.xml.bak").writeText("backup")
         }
@@ -38,27 +38,17 @@ class ModuleDataFilesTest {
         }
         val hostPrefs = File(prefs, "tieba_settings.xml").apply { writeText("keep") }
 
-        for (name in ModuleDataPaths.preferenceNames(false)) {
-            ModuleDataFiles.delete(prefs, "$name.xml")
-            ModuleDataFiles.delete(prefs, "$name.xml.bak")
-        }
-        for (entry in ModuleDataPaths.files.filterNot { it.fullResetOnly }) {
-            ModuleDataFiles.delete(roots.getValue(entry.area), entry.relativePath)
-        }
         assertTrue(File(prefs, "${ModuleDataPaths.USER_SETTINGS}.xml").isFile)
-        assertEquals("keep", hostFile.readText())
-        assertEquals("keep", hostPrefs.readText())
-
-        for (name in ModuleDataPaths.preferenceNames(true)) {
+        for (name in ModuleDataPaths.preferenceNames) {
             ModuleDataFiles.delete(prefs, "$name.xml")
             ModuleDataFiles.delete(prefs, "$name.xml.bak")
+            assertFalse(File(prefs, "$name.xml").exists())
+            assertFalse(File(prefs, "$name.xml.bak").exists())
         }
         for (entry in ModuleDataPaths.files) {
             ModuleDataFiles.delete(roots.getValue(entry.area), entry.relativePath)
             assertFalse(ModuleDataFiles.resolve(roots.getValue(entry.area), entry.relativePath).exists())
         }
-        assertFalse(File(prefs, "${ModuleDataPaths.USER_SETTINGS}.xml").exists())
-        assertFalse(File(prefs, "${ModuleDataPaths.USER_SETTINGS}.xml.bak").exists())
         assertEquals("keep", hostFile.readText())
         assertEquals("keep", hostPrefs.readText())
     }

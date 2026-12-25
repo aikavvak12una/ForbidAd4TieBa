@@ -190,9 +190,11 @@ class ConfigManagerTest {
     }
 
     @Test
-    fun resetReinstallsOneListenerAndRejectsDetachedPreferencesAtPublication() {
+    fun initializationRegistersOneListenerAndRefreshUsesTheCurrentPreferencesAtPublication() {
         val previousPrefs = prefsField.get(null)
         val previousContext = contextField.get(null)
+        val cachedSettings = ConfigManager::class.java.getDeclaredField("cachedUserSettings").apply { isAccessible = true }
+        val previousSettings = cachedSettings.get(null)
         val previousListener = listenerField.get(null)
         val previousSnapshot = snapshotField.get(null)
         val previousVersion = versionField.getLong(null)
@@ -231,7 +233,8 @@ class ConfigManagerTest {
             availabilityField.set(ConfigManager, emptyMap<String, ConfigManager.ScanFeatureAvailabilityState>())
             RemoteEnvironmentState.restrictedFeatureUnlockBlockedByRemote = false
 
-            ConfigManager.resetRuntimeAfterUserDataClear(context)
+            ConfigManager.init(context)
+            ConfigManager.init(context)
 
             assertTrue(ConfigManager.snapshotVersion() > 7L)
             assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
@@ -269,7 +272,7 @@ class ConfigManagerTest {
             assertFalse(ConfigManager.isScanFeatureAvailable(AccountPreferences.KEY_ENABLE_AUTO_SIGN_IN))
             assertFalse(ConfigManager.snapshot().isAutoSignInEnabled)
 
-            // A refresh waiting for publication must not revive preferences detached by a reset.
+            // A refresh waiting for publication must read the owner selected inside the lock.
             user.prefs.edit().putBoolean(ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST, true).apply()
             context.user = preferences(mutableMapOf(
                 "user_settings_version_code" to build.versionCode,
@@ -286,10 +289,13 @@ class ConfigManagerTest {
                         Thread.yield()
                     }
                     assertEquals(Thread.State.BLOCKED, refresher.state)
-                    ConfigManager.resetRuntimeAfterUserDataClear(context)
+                    prefsField.set(null, context.user)
                 }
                 refresh.get(10, TimeUnit.SECONDS)
                 assertFalse(ConfigManager.snapshot().isReplyVisibilityProbeEnabled)
+                val current = ConfigManager.snapshot()
+                user.notifyChanged(ReplyPreferences.KEY_VERIFY_REPLY_AFTER_POST)
+                assertSame(current, ConfigManager.snapshot())
             } finally {
                 refresher.join(10000)
                 check(!refresher.isAlive)
@@ -297,6 +303,7 @@ class ConfigManagerTest {
         } finally {
             prefsField.set(null, previousPrefs)
             contextField.set(null, previousContext)
+            cachedSettings.set(null, previousSettings)
             listenerField.set(null, previousListener)
             snapshotField.set(null, previousSnapshot)
             versionField.setLong(null, previousVersion)

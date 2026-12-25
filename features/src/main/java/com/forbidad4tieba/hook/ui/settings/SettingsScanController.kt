@@ -1,6 +1,6 @@
 package com.forbidad4tieba.hook.ui.settings
 
-import com.forbidad4tieba.hook.config.SettingsDiagnostics
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -18,12 +18,8 @@ import android.widget.Toast
 import com.forbidad4tieba.hook.HookInstaller
 import com.forbidad4tieba.hook.HookSymbolResolver
 import com.forbidad4tieba.hook.config.ConfigManager
-import com.forbidad4tieba.hook.config.FeatureFailureStore
-import com.forbidad4tieba.hook.config.ModuleUserDataCleaner
-import com.forbidad4tieba.hook.core.XposedCompat
-import com.forbidad4tieba.hook.diagnostic.HookSymbolScanDiagnostics
+import com.forbidad4tieba.hook.config.SettingsDiagnostics
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
-import com.forbidad4tieba.hook.symbol.model.ScanLogger
 import com.forbidad4tieba.hook.ui.AboutInfoManager
 import com.forbidad4tieba.hook.ui.MaxHeightScrollView
 import com.forbidad4tieba.hook.ui.SETTINGS_ROW_DESC_SP
@@ -31,6 +27,7 @@ import com.forbidad4tieba.hook.ui.SETTINGS_VALUE_TEXT_SP
 import com.forbidad4tieba.hook.ui.ScanController
 import com.forbidad4tieba.hook.ui.ScanMessages
 import com.forbidad4tieba.hook.ui.InitialScanDialogInstaller
+import com.forbidad4tieba.hook.ui.InitialScanStart
 import com.forbidad4tieba.hook.ui.SettingsVersionInfoProvider
 import com.forbidad4tieba.hook.ui.UiStyle
 import com.forbidad4tieba.hook.ui.UiText
@@ -57,24 +54,14 @@ internal object SettingsScanController {
 
     private const val SCAN_RUNNING_PULSE_INTERVAL_MS = 1500L
 
-    fun ensureInitialScanDialogHook(classLoader: ClassLoader) {
-        InitialScanDialogInstaller.ensureInstalled(classLoader) { activity, cl ->
-            startSymbolScanWithDialog(activity, cl, clearUserData = false)
+    fun ensureInitialScanDialog(classLoader: ClassLoader) {
+        InitialScanDialogInstaller.ensureInstalled { activity ->
+            startSymbolScanWithDialog(activity, classLoader, initial = true)
         }
     }
 
-    private fun startSymbolScanWithDialog(context: Context, classLoader: ClassLoader?, clearUserData: Boolean) {
+    private fun startSymbolScanWithDialog(activity: Activity, classLoader: ClassLoader?, initial: Boolean = false) {
         com.forbidad4tieba.hook.DeferredHookScheduler.flushIfPending("scan")
-        val activity = ReflectionUtils.findActivityFromContext(context)
-        if (activity == null) {
-            Toast.makeText(context, UiText.Settings.CONTEXT_UNAVAILABLE, Toast.LENGTH_SHORT).show()
-            ScanController.manualRescanAsync(
-                context,
-                classLoader ?: context.classLoader,
-                clearUserData = clearUserData,
-            )
-            return
-        }
         val cl = classLoader ?: activity.classLoader
         if (cl == null) {
             Toast.makeText(activity, UiText.Settings.CLASSLOADER_UNAVAILABLE, Toast.LENGTH_SHORT).show()
@@ -87,6 +74,7 @@ internal object SettingsScanController {
         val ui = Handler(Looper.getMainLooper())
         var finished = false
         var progressSteps = 0
+        var requestedProgress = 0f
         var displayedProgress = 0f
         val scanLogLines = Collections.synchronizedList(mutableListOf<String>())
         var scanExceptionLine: String? = null
@@ -163,12 +151,13 @@ internal object SettingsScanController {
         }
         scanContent.addView(progressBar)
 
-        fun setScanProgress(target: Float, animated: Boolean = true) {
-            val clamped = target.coerceIn(0f, 1f)
+        fun setScanProgress(target: Float) {
+            if (target <= requestedProgress) return
+            requestedProgress = target
             ui.post {
-                if (clamped <= displayedProgress + 0.0005f) return@post
-                displayedProgress = clamped
-                progressBar.setProgress(clamped, animated)
+                if (target <= displayedProgress + 0.0005f) return@post
+                displayedProgress = target
+                progressBar.setProgress(target, animated = true)
             }
         }
 
@@ -277,7 +266,9 @@ internal object SettingsScanController {
                 }
             } else false
         }
+        var pendingStart: InitialScanStart? = null
         dialog.setOnDismissListener {
+            pendingStart?.cancel()
             stopScanPulse()
         }
         dialog.showSettingsDialog(density)
@@ -299,10 +290,7 @@ internal object SettingsScanController {
             progressSteps++
             val ratio = when {
                 hint.contains("fingerprint") -> 0.05f
-                hint.contains("disk cache") -> 0.10f
                 hint.contains("scan begin") -> 0.15f
-                hint.contains("nav class") -> 0.25f
-                hint.contains("settings match") -> 0.35f
                 hint.contains("plainUrl") -> 0.55f
                 hint.contains("pbEarlyAd") -> 0.65f
                 hint.contains("collection") -> 0.75f
@@ -324,54 +312,16 @@ internal object SettingsScanController {
         progressBar.setProgress(0.02f, animated = false)
         startScanPulse()
 
-        thread(name = "tbhook-symbol-scan", isDaemon = true) {
-            var source = "unsupported"
+        val worker = thread(start = false, name = "tbhook-symbol-scan", isDaemon = true) {
             var scanSymbols: HookSymbols? = null
-            var runtimeEnvironmentJson: String? = null
             try {
-                if (clearUserData) {
-                    updateStatus(UiText.Settings.SCAN_CLEARING)
-                    val clearResult = ModuleUserDataCleaner.clearBeforeManualScan(activity)
-                    if (!clearResult.success) {
-                        source = "cleanup_failed"
-                        appendScanLog(UiText.Settings.scanUserDataClearFailed(clearResult.failedTargets.size))
-                        return@thread
-                    }
-                    appendScanLog(UiText.Settings.scanUserDataCleared(clearResult.deletedTargets.size))
-                }
                 updateStatus(UiText.Settings.SCAN_RUNNING)
-                FeatureFailureStore.clear(activity)
-                val symbols = HookSymbolResolver.resolve(
-                    context = activity,
-                    cl = cl,
-                    forceRescan = true,
-                    logger = ScanLogger { line ->
-                        appendScanLog(line)
-                        advanceProgress(line)
-                    },
-                )
-                val statusMap = HookSymbolResolver.featureStatusMap(symbols)
-                FeatureFailureStore.recordScanFailures(activity, symbols, statusMap)
-                ConfigManager.applyScanAvailability(
-                    activity,
-                    statusMap,
-                    refreshRuntime = true,
-                )
-                source = symbols.source
-                scanSymbols = symbols
+                scanSymbols = ScanController.rescan(activity, cl) { line ->
+                    appendScanLog(line)
+                    advanceProgress(line)
+                }
             } catch (t: Throwable) {
-                val exceptionText = HookSymbolScanDiagnostics.formatScanException(t)
-                FeatureFailureStore.recordRuntimeFailure(
-                    source = "scan",
-                    owner = "SymbolScan",
-                    prefKey = null,
-                    message = exceptionText,
-                    showToast = false,
-                )
-                scanExceptionLine = UiText.Settings.scanException(exceptionText)
-                appendScanLog(scanExceptionLine ?: exceptionText)
-                XposedCompat.log("[SettingsMenuHook] scan exception: $exceptionText")
-                XposedCompat.log(t)
+                scanExceptionLine = ScanController.recordFailure(t).also(::appendScanLog)
             } finally {
                 if (!scanLogContains("Feature[")) {
                     HookSymbolResolver.formatFeatureStatusLines(scanSymbols).forEach(::appendScanLog)
@@ -381,7 +331,7 @@ internal object SettingsScanController {
                 }
                 SettingsDiagnostics.formatPerformanceStatusLines(ConfigManager.snapshot()).forEach(::appendScanLog)
                 HookInstaller.snapshot().forEach { appendScanLog(it.formatLine()) }
-                runtimeEnvironmentJson = runCatching {
+                val runtimeEnvironmentJson = runCatching {
                     AboutInfoManager.runtimeEnvironmentJsonForSettings(activity)
                 }.getOrElse { t ->
                     UiText.Settings.scanException(t.message ?: UiText.Settings.UNKNOWN)
@@ -413,7 +363,7 @@ internal object SettingsScanController {
 
                     val summaryText = when {
                         !hasScanErrors -> UiText.Settings.SCAN_COMPLETED
-                        source == "scan" || source == "partial" -> UiText.Settings.SCAN_PARTIALLY_COMPLETED
+                        scanSymbols?.source == "scan" || scanSymbols?.source == "partial" -> UiText.Settings.SCAN_PARTIALLY_COMPLETED
                         else -> UiText.Settings.SCAN_FAILED
                     }
                     val summaryColor = when {
@@ -481,13 +431,24 @@ internal object SettingsScanController {
                 }
             }
         }
+        if (!initial) {
+            worker.start()
+            return
+        }
+
+        // Defer the resource-intensive indexing until the dialog itself can handle input.
+        pendingStart = InitialScanStart.afterFirstFrame(root) {
+            pendingStart = null
+            if (dialog.isShowing && !activity.isFinishing && !activity.isDestroyed) worker.start()
+        }
     }
 
     fun showSymbolScanActionDialog(context: Context, classLoader: ClassLoader?) {
         val activity = ReflectionUtils.findActivityFromContext(context)
         if (activity == null) {
             Toast.makeText(context, UiText.Settings.CONTEXT_UNAVAILABLE, Toast.LENGTH_SHORT).show()
-            startSymbolScanWithDialog(context, classLoader ?: context.classLoader, clearUserData = false)
+            com.forbidad4tieba.hook.DeferredHookScheduler.flushIfPending("scan")
+            ScanController.manualRescanAsync(context, classLoader ?: context.classLoader)
             return
         }
 
@@ -495,7 +456,7 @@ internal object SettingsScanController {
         val density = activity.resources.displayMetrics.density
         val actions: List<Pair<String, () -> Unit>> = listOf(
             UiText.Settings.SCAN_ACTION_RESCAN_ONLY to {
-                startSymbolScanWithDialog(activity, classLoader ?: activity.classLoader, clearUserData = false)
+                startSymbolScanWithDialog(activity, classLoader)
             },
             UiText.Settings.SCAN_ACTION_CLEAR_DATA_RESTART to { clearModuleDataAndRestart(activity) },
             UiText.Settings.BACKUP_ACTION to { SettingsBackupActions.export(activity) },

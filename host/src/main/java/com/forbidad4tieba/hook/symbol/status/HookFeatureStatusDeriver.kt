@@ -3,6 +3,7 @@ package com.forbidad4tieba.hook.symbol.status
 import com.forbidad4tieba.hook.symbol.contract.SymbolContracts
 import com.forbidad4tieba.hook.symbol.contract.CapabilityPolicy
 import com.forbidad4tieba.hook.symbol.model.*
+import java.util.Collections
 
 /** Aggregates declarations; feature-specific dependency policy stays with its contract. */
 internal object HookFeatureStatusDeriver {
@@ -34,6 +35,14 @@ internal object HookFeatureStatusDeriver {
                 out[key] = CapabilityPolicy.combineSubFeatureStatuses(children.map(out::getValue))
             }
         }
-        return out
+        // Missing members are also shared with settings and scan diagnostics.
+        out.replaceAll { _, status ->
+            if (status.missingCritical.isEmpty() && status.missingOptional.isEmpty()) status
+            else status.copy(
+                missingCritical = Collections.unmodifiableList(status.missingCritical),
+                missingOptional = Collections.unmodifiableList(status.missingOptional),
+            )
+        }
+        return Collections.unmodifiableMap(out)
     }
 }

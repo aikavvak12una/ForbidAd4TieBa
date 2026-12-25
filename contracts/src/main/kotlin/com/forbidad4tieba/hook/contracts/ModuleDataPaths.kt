@@ -17,10 +17,9 @@ object ModuleDataPaths {
     const val RESTORE_REQUEST_FILE = "tbhook_restore_request"
 
     enum class Area { FILES, CACHE, CODE_CACHE }
-    data class Entry(val area: Area, val relativePath: String, val fullResetOnly: Boolean = false)
+    data class Entry(val area: Area, val relativePath: String)
 
-    fun preferenceNames(fullReset: Boolean): List<String> =
-        listOfNotNull(USER_SETTINGS.takeIf { fullReset }, MODULE_STATE, SYMBOL_CACHE, FEATURE_FAILURES, LEGACY_SETTINGS)
+    val preferenceNames = listOf(USER_SETTINGS, MODULE_STATE, SYMBOL_CACHE, FEATURE_FAILURES, LEGACY_SETTINGS)
 
     val files = listOf(
         Entry(Area.FILES, LEGACY_ABOUT_FILE),
@@ -32,7 +31,7 @@ object ModuleDataPaths {
         Entry(Area.FILES, "$MODEL_STATS_FILE.tmp"),
         Entry(Area.FILES, "$MODEL_STATS_FILE.bak"),
         Entry(Area.CACHE, SHARE_DIRECTORY),
-        Entry(Area.CODE_CACHE, NATIVE_DIRECTORY, fullResetOnly = true),
-        Entry(Area.CACHE, NATIVE_DIRECTORY, fullResetOnly = true),
+        Entry(Area.CODE_CACHE, NATIVE_DIRECTORY),
+        Entry(Area.CACHE, NATIVE_DIRECTORY),
     )
 }

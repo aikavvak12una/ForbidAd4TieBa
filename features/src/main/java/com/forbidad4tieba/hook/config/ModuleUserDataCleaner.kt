@@ -18,14 +18,6 @@ internal object ModuleUserDataCleaner {
         val success: Boolean get() = failedTargets.isEmpty()
     }
 
-    /** A scan invalidates caches, preserving preferences and exports. */
-    fun clearBeforeManualScan(context: Context): Result {
-        val app = context.applicationContext ?: context
-        val result = clearOwnedData(app, fullReset = false)
-        ConfigManager.resetRuntimeAfterUserDataClear(app)
-        return result
-    }
-
     /** Persist the user's request; the next main-process bootstrap cleans before any writers start. */
     @Synchronized
     fun requestClearAllModuleData(context: Context): Boolean = try {
@@ -65,7 +57,7 @@ internal object ModuleUserDataCleaner {
             check(!file.exists() && !backup.exists() && !temporary.exists()) { "Reset request could not be consumed" }
             check(request == RESET_REQUEST) { "Invalid reset request" }
             if (!stopRemoteWriter(app)) return Result(emptyList(), listOf("process/image-viewer"))
-            clearOwnedData(app, fullReset = true)
+            clearOwnedData(app)
         } catch (failure: Exception) {
             XposedCompat.logW("[ModuleUserDataCleaner] pending reset failed: ${failure.message}")
             Result(emptyList(), listOf("no_backup/${ModuleDataPaths.RESET_REQUEST_FILE}"))
@@ -99,11 +91,11 @@ internal object ModuleUserDataCleaner {
     internal fun isResetWorker(name: String, uid: Int, ownerUid: Int, pid: Int, selfPid: Int): Boolean =
         uid == ownerUid && pid > 0 && pid != selfPid && HookProcess.isImageViewerRemote(name)
 
-    private fun clearOwnedData(context: Context, fullReset: Boolean): Result {
+    private fun clearOwnedData(context: Context): Result {
         val deleted = ArrayList<String>()
         val failed = ArrayList<String>()
         val preferencesRoot = File(context.applicationInfo.dataDir, "shared_prefs")
-        for (name in ModuleDataPaths.preferenceNames(fullReset)) {
+        for (name in ModuleDataPaths.preferenceNames) {
             val label = "shared_prefs/$name.xml"
             try {
                 // Validate both paths before asking Android to remove its cached preferences instance.
@@ -125,7 +117,6 @@ internal object ModuleUserDataCleaner {
             ModuleDataPaths.Area.CODE_CACHE to (context.codeCacheDir ?: context.cacheDir),
         )
         for (entry in ModuleDataPaths.files) {
-            if (entry.fullResetOnly && !fullReset) continue
             val label = entry.area.name.lowercase(Locale.ROOT) + "/" + entry.relativePath
             try {
                 if (ModuleDataFiles.delete(checkNotNull(roots[entry.area]), entry.relativePath)) deleted.add(label)
@@ -135,7 +126,7 @@ internal object ModuleUserDataCleaner {
             }
         }
         return Result(deleted.distinct(), failed.distinct()).also {
-            XposedCompat.log("[ModuleUserDataCleaner] full=$fullReset success=${it.success} deleted=${it.deletedTargets.size} failed=${it.failedTargets}")
+            XposedCompat.log("[ModuleUserDataCleaner] success=${it.success} deleted=${it.deletedTargets.size} failed=${it.failedTargets}")
         }
     }
 }

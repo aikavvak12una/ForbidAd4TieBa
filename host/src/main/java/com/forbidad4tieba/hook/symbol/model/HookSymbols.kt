@@ -2,6 +2,7 @@ package com.forbidad4tieba.hook.symbol.model
 
 import com.forbidad4tieba.hook.symbol.contract.SymbolContracts
 import com.forbidad4tieba.hook.symbol.contract.SymbolField
+import com.forbidad4tieba.hook.symbol.status.HookFeatureStatusDeriver
 import org.json.JSONObject
 
 /** Immutable values keyed by their owning contract, plus scan-wide metadata. */
@@ -10,6 +11,11 @@ data class HookSymbols internal constructor(
     private val values: Map<SymbolField<*>, Any?> = emptyMap(),
     val meta: ScanMeta = ScanMeta(),
 ) {
+    // Only contract facts are shared. Each scan, cache decode or metadata copy owns its result.
+    internal val featureStatuses: Map<String, HookFeatureStatus> by lazy {
+        HookFeatureStatusDeriver.derive(this)
+    }
+
     @Suppress("UNCHECKED_CAST")
     operator fun <T> get(field: SymbolField<T>): T =
         if (values.containsKey(field)) values[field] as T else field.default
@@ -38,30 +44,9 @@ data class HookSymbols internal constructor(
         targetVersionCode: Long? = scanTargetVersionCode,
         targetVersionName: String? = scanTargetVersionName,
         targetVersionType: String? = scanTargetVersionType,
-    ): HookSymbols {
-        return withMeta(
-            ScanMeta(
-                availability = ScanAvailabilityMeta(
-                    scanSupportState = state,
-                    scanTargetVersionCode = targetVersionCode,
-                    scanTargetVersionName = targetVersionName,
-                    scanTargetVersionType = targetVersionType,
-                ),
-                scanErrors = meta.scanErrors,
-                source = meta.source,
-                createdAt = meta.createdAt,
-                cacheSchemaVersion = meta.cacheSchemaVersion,
-                dexKitRuleVersion = meta.dexKitRuleVersion,
-            ),
-        )
-    }
-
-    private fun withMeta(meta: ScanMeta): HookSymbols {
-        return HookSymbols(
-            values = values,
-            meta = meta,
-        )
-    }
+    ): HookSymbols = copy(
+        meta = meta.copy(availability = ScanAvailabilityMeta(state, targetVersionCode, targetVersionName, targetVersionType)),
+    )
 
     fun toJson(): String = JSONObject().apply {
         values.forEach { (field, value) -> field.writeValue(this, value) }

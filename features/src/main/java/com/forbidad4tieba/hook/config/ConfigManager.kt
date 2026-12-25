@@ -21,10 +21,6 @@ object ConfigManager {
 
     const val MODULE_STATE_PREFS_NAME = ModuleDataPaths.MODULE_STATE
 
-    const val SYMBOL_CACHE_PREFS_NAME = ModuleDataPaths.SYMBOL_CACHE
-
-    const val LEGACY_MIXED_PREFS_NAME = ModuleDataPaths.LEGACY_SETTINGS
-
     const val PREFS_NAME = USER_SETTINGS_PREFS_NAME
 
     private const val KEY_USER_SETTINGS_VERSION_CODE = "user_settings_version_code"
@@ -180,21 +176,6 @@ object ConfigManager {
     }
 
     fun getAppContext(): Context? = appContext
-
-    fun resetRuntimeAfterUserDataClear(context: Context) {
-        synchronized(this) {
-            prefsListener?.let { listener ->
-                prefs?.unregisterOnSharedPreferenceChangeListener(listener)
-            }
-            prefsListener = null
-            prefs = null
-            appContext = null
-            cachedUserSettings = null
-            settingsSnapshot = SettingsSnapshot.bootstrap()
-            settingsSnapshotVersion++
-        }
-        init(context.applicationContext ?: context)
-    }
 
     private fun refreshUserSettingsSnapshot(p: SharedPreferences, reloadUserSettings: Boolean) {
         replaceSettingsSnapshot(buildSettingsSnapshot(p, reloadUserSettings))

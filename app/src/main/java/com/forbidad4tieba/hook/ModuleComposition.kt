@@ -10,7 +10,7 @@ import com.forbidad4tieba.hook.core.XposedCompat
 import io.github.libxposed.api.XposedModule
 
 internal object ModuleComposition {
-    fun initialize(module: XposedModule, processName: String) {
+    fun initialize(module: XposedModule) {
         BuildIdentity.initialize(ModuleBuildInfo(
             BuildConfig.VERSION_NAME,
             BuildConfig.VERSION_CODE,

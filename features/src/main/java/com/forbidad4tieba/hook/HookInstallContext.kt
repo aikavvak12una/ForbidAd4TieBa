@@ -1,6 +1,5 @@
 package com.forbidad4tieba.hook
 
-import com.forbidad4tieba.hook.symbol.model.HookFeatureStatus
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 
 /** Immutable inputs for one installation phase. Never retained by hook callbacks. */
@@ -14,9 +13,5 @@ internal class HookInstallContext(
     val isImageViewerRemote: Boolean = HookProcess.isImageViewerRemote(processName)
     val isImageViewerProcess: Boolean = HookProcess.isImageViewerProcess(processName)
 
-    private val statusMap: Map<String, HookFeatureStatus> by lazy(LazyThreadSafetyMode.NONE) {
-        HookSymbolResolver.featureStatusMap(symbols)
-    }
-
-    fun available(featureKey: String): Boolean = statusMap[featureKey]?.isSupported() == true
+    fun available(featureKey: String): Boolean = HookSymbolResolver.featureStatusMap(symbols)[featureKey]?.isSupported() == true
 }

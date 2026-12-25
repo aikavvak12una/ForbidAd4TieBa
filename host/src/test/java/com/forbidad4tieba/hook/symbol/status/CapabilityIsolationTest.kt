@@ -1,5 +1,6 @@
 package com.forbidad4tieba.hook.symbol.status
 
+import com.forbidad4tieba.hook.HookSymbolResolver
 import com.forbidad4tieba.hook.symbol.contract.*
 import com.forbidad4tieba.hook.symbol.model.*
 import com.forbidad4tieba.hook.symbol.textSymbols
@@ -20,6 +21,19 @@ class CapabilityIsolationTest {
         "mountCardLinkInfoDataClass", "mountCardLinkInfoGetUrlMethod")
     private val span = listOf("plainUrlClickableSpanClass", "plainUrlClickableSpanOnClickMethod", "plainUrlClickableSpanTypeField",
         "plainUrlClickableSpanUrlField", "plainUrlClickableSpanTextField")
+
+    @Test fun publishedStatusesAreReadOnlyAndBelongToOneSymbolSnapshot() {
+        val symbols = textSymbols(message + browser + mount)
+        val states = HookSymbolResolver.featureStatusMap(symbols)
+        assertSame(states, HookSymbolResolver.featureStatusMap(symbols))
+        assertThrows(UnsupportedOperationException::class.java) { (states as MutableMap).clear() }
+        val key = HookFeatureKey.OPEN_WEB_LINK_IN_SYSTEM_BROWSER
+        assertEquals(HookFeatureState.FULL, states.getValue(key).state)
+        val disabled = HookSymbolResolver.featureStatusMap(HookSymbols()).getValue(key)
+        assertEquals(HookFeatureState.DISABLED, disabled.state)
+        assertThrows(UnsupportedOperationException::class.java) { (disabled.missingCritical as MutableList).clear() }
+        assertNotSame(states, HookSymbolResolver.featureStatusMap(symbols.copy()))
+    }
 
     @Test fun missingRainAndOptionalDialogDoNotRemoveTheResponseRoute() {
         for (missing in rain + "forumBusinessPromotShowMethod") {

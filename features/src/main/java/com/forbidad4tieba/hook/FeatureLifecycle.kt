@@ -50,15 +50,6 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
         XposedCompat.log("[MainHook] onModuleLoaded: process=${processName}")
     }
 
-    override fun onPackageLoaded(packageName: String, defaultClassLoader: ClassLoader) {
-        XposedCompat.log("[MainHook] onPackageLoaded: pkg=${packageName}, cl=${defaultClassLoader}")
-
-        if (packageName != Constants.TARGET_PACKAGE) return
-        // Titan patch loading only runs in the main process.
-        if (!HookProcess.isMain(processName)) return
-        // Install before Application.attach so Titan patch loading can be blocked early.
-    }
-
     override fun onPackageReady(packageName: String, classLoader: ClassLoader) {
         XposedCompat.log("[MainHook] onPackageReady: pkg=${packageName}, process=$processName")
 
@@ -72,12 +63,12 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             XposedCompat.log("[MainHook] onPackageReady: SKIP - non-target package (${packageName})")
             return
         }
-        if (!isTargetProcess(processName)) {
+        if (!HookProcess.isTargetTiebaProcess(processName)) {
             XposedCompat.log("[MainHook] onPackageReady: SKIP - non-target process ($processName)")
             detach()
             return
         }
-        if (!shouldHandleProcess(processName)) {
+        if (!FeatureCatalog.shouldHandleProcess(processName)) {
             XposedCompat.logD("[MainHook] onPackageReady: SKIP - process not in hook whitelist ($processName)")
             detach()
             return
@@ -92,7 +83,7 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
         XposedCompat.log("[MainHook] handleLoadPackage: pkg=$packageName, cl=$cl")
         installStaticHooks(cl)
 
-        if (!shouldInstallAttachHook(processName)) {
+        if (!FeatureCatalog.shouldInstallAttachHook(processName)) {
             XposedCompat.logD("[MainHook] Application.attach hook skipped by process whitelist: $processName")
             return
         }
@@ -322,8 +313,8 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
         XposedCompat.log("[MainHook] > Installing symbol-dependent hooks...")
         val needsInitialScanDialog = symbolLoadResult.pendingScan || symbols.source == "unsupported"
         if (needsInitialScanDialog) {
-            XposedCompat.log("[MainHook] > Symbols unavailable, installing initial scan dialog hook")
-            SettingsScanController.ensureInitialScanDialogHook(cl)
+            XposedCompat.log("[MainHook] > Symbols unavailable, scheduling initial scan dialog")
+            SettingsScanController.ensureInitialScanDialog(cl)
         } else if (FirstInstallWarningState.isPending(appContext)) {
             XposedCompat.log("[MainHook] > Installing first-install warning listener")
             FirstInstallWarningInstaller.ensureListening()
@@ -344,8 +335,8 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
         } catch (t: Throwable) {
             synchronized(this@FeatureLifecycle) { sSymbolHooksInstalled = false }
             if (needsInitialScanDialog) {
-                XposedCompat.log("[MainHook] > Reinstall initial scan dialog hook after symbol init failure")
-                SettingsScanController.ensureInitialScanDialogHook(cl)
+                XposedCompat.log("[MainHook] > Ensure initial scan dialog after symbol init failure")
+                SettingsScanController.ensureInitialScanDialog(cl)
             }
             XposedCompat.log("[MainHook] > symbol hook init FAILED: ${t.message}")
             XposedCompat.log(t)
@@ -422,18 +413,4 @@ internal class FeatureLifecycle(private val detach: () -> Unit) : HookLifecycle 
             XposedCompat.logW("[MainHook] auto sign in schedule failed")
         }
     }
-
-    private fun isTargetProcess(name: String): Boolean {
-        return HookProcess.isTargetTiebaProcess(name)
-    }
-
-    private fun shouldHandleProcess(name: String): Boolean {
-        return FeatureCatalog.shouldHandleProcess(name)
-    }
-
-    private fun shouldInstallAttachHook(name: String): Boolean {
-        // The catalog selects processes that need published settings and restored targets.
-        return FeatureCatalog.shouldInstallAttachHook(name)
-    }
-
 }

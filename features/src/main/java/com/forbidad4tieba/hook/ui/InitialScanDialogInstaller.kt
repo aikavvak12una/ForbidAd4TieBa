@@ -1,75 +1,38 @@
 package com.forbidad4tieba.hook.ui
 
-import com.forbidad4tieba.hook.core.RuntimeHooks
 import android.app.Activity
-import com.forbidad4tieba.hook.core.Constants
 import com.forbidad4tieba.hook.core.XposedCompat
-import io.github.libxposed.api.XposedInterface
+import java.lang.ref.WeakReference
 
-/**
- * One-shot installer for the initial symbol scan dialog.
- *
- * After the first target Activity resumes and the dialog is shown, all onResume hooks installed here
- * are removed so this path no longer adds runtime overhead.
- */
+/** Main process only. Showing a dialog inside onResume gives it input focus
+ * while the host may still spend several seconds laying out the first feed. */
 internal object InitialScanDialogInstaller {
-    @Volatile private var hookInstalled = false
-    @Volatile private var dialogShown = false
-    @Volatile private var resumeUnhooks: Array<XposedInterface.HookHandle>? = null
+    private var installed = false
 
-    fun ensureInstalled(
-        classLoader: ClassLoader,
-        onFirstResume: (Activity, ClassLoader) -> Unit,
-    ) {
-        val mod = XposedCompat.module ?: return
-        synchronized(this) {
-            if (hookInstalled) return
-            hookInstalled = true
-        }
-        try {
-            val handles = mutableListOf<XposedInterface.HookHandle>()
-            for (method in Activity::class.java.declaredMethods) {
-                if (method.name != "onResume") continue
-                method.isAccessible = true
-                val handle = RuntimeHooks.builder(mod, method, "InitialScanDialogInstaller", "ensureInstalled:method").intercept { chain ->
-                    val result = chain.proceed()
-                    val activity = chain.thisObject as? Activity
-                    if (
-                        activity != null &&
-                        activity.packageName == Constants.TARGET_PACKAGE &&
-                        !activity.isFinishing
-                    ) {
-                        val shouldShow = synchronized(this@InitialScanDialogInstaller) {
-                            if (dialogShown) false else {
-                                dialogShown = true
-                                true
-                            }
-                        }
-                        if (shouldShow) {
-                            unhookAll()
-                            onFirstResume(activity, classLoader)
-                        }
+    fun ensureInstalled(show: (Activity) -> Unit) {
+        if (installed) return
+        installed = true
+
+        val listener = object : (Activity) -> Unit {
+            // A transient activity can disappear without ever drawing its window.
+            private var pending: WeakReference<InitialScanStart>? = null
+
+            override fun invoke(activity: Activity) {
+                pending?.get()?.cancel()
+                val decor = activity.window?.decorView ?: return
+                val task = InitialScanStart.afterFirstFrame(decor) {
+                    if (ModuleForegroundActivityTracker.currentActivity() !== activity) return@afterFirstFrame
+                    try {
+                        show(activity)
+                        ModuleForegroundActivityTracker.removeResumeListener(this)
+                    } catch (failure: RuntimeException) {
+                        XposedCompat.logW("[InitialScanDialogInstaller] show failed: ${failure.javaClass.simpleName}")
                     }
-                    result
                 }
-                handles.add(handle)
-            }
-            resumeUnhooks = handles.toTypedArray()
-        } catch (t: Throwable) {
-            XposedCompat.log("[InitialScanDialogInstaller] install FAILED: ${t.message}")
-            XposedCompat.log(t)
-        }
-    }
-
-    private fun unhookAll() {
-        val handles = resumeUnhooks ?: return
-        resumeUnhooks = null
-        for (handle in handles) {
-            try {
-                handle.unhook()
-            } catch (t: Throwable) {
-                XposedCompat.logD { "InitialScanDialogInstaller: ${t.message}" }
+                pending = WeakReference(task)
             }
         }
+        ModuleForegroundActivityTracker.addResumeListener(listener)
+        ModuleForegroundActivityTracker.currentActivity()?.let(listener)
     }
 }
