@@ -62,6 +62,16 @@ object ImageMediaPreferences {
         return DEFAULT_ORIGINAL_IMAGE.read(prefs)
     }
 
+    internal fun prepareRestore(replacement: MutableMap<String, Any?>, stored: Map<String, *>) {
+        if (replacement[KEY_DEFAULT_ORIGINAL_IMAGE] != true || KEY_ENABLE_IMAGE_MEDIA in replacement) return
+        // The legacy switch stood alone. A partial modern restore must not wake unrelated saved choices.
+        for (choice in preferences) {
+            if (choice === ENABLE_IMAGE_MEDIA || choice === DEFAULT_ORIGINAL_IMAGE) continue
+            if (choice.key in replacement || stored[choice.key] == true) return
+        }
+        replacement[KEY_ENABLE_IMAGE_MEDIA] = true
+    }
+
     fun ensureInitialized(prefs: SharedPreferences) {
         if (prefs.contains(KEY_ENABLE_IMAGE_MEDIA)) return
         prefs.edit()

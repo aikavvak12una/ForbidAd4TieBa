@@ -89,8 +89,19 @@ internal object BottomTabLiquidGlassPreferences {
         SURFACE_ALPHA_RECALIBRATED_SETTING,
     )
 
-    fun legacyEnablementPreferences() = preferences.filter { it.use == PreferenceUse.LEGACY } +
-        TabPreferences.BOTTOM_TAB_LIQUID_GLASS
+    fun prepareRestore(replacement: MutableMap<String, Any?>) {
+        if (ENABLED in replacement) {
+            replacement[FLOATING] = null
+            replacement[POST_REPLY_BAR] = null
+            replacement[TabPreferences.BOTTOM_TAB_LIQUID_GLASS.key] = null
+        }
+        // Backups carry the selected tint but omit the local migration markers.
+        if (SURFACE_ALPHA_PERCENT in replacement) {
+            replacement[SURFACE_ALPHA_RECALIBRATED] = true
+            replacement[RETIRED_SURFACE_ALPHA_RECALIBRATED_V2] = null
+            replacement[RETIRED_SURFACE_ALPHA_RECALIBRATED_V1] = null
+        }
+    }
 
     fun isEnabled(prefs: SettingsValues): Boolean {
         if (prefs.contains(ENABLED)) return ENABLED_SETTING.read(prefs)

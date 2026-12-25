@@ -53,12 +53,11 @@ internal object BackupPreferences {
         } else if (performanceFloor.key in replacement && replacement[performanceFloor.key] == null) {
             replacement[performanceFloor.key] = performanceFloor.defaultValue
         }
+        ImageMediaPreferences.prepareRestore(replacement, stored)
+        BottomTabLiquidGlassPreferences.prepareRestore(replacement)
         val keys = replacement.keys.toMutableSet()
         if (TabPreferences.HOME_TOP_TAB_DISABLED_KEYS.key in values) {
             TabPreferences.legacyHomeTopTabPreferences().mapTo(keys) { it.key }
-        }
-        if (BottomTabLiquidGlassPreferences.ENABLED in values) {
-            BottomTabLiquidGlassPreferences.legacyEnablementPreferences().mapTo(keys) { it.key }
         }
         return edit(prefs.edit(), keys, replacement) to edit(prefs.edit(), keys, stored)
     }

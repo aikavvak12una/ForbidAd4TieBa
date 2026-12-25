@@ -69,6 +69,57 @@ class SettingsBackupTest {
         assertEquals(15, BottomTabLiquidGlassPreferences.read(restored).surfaceAlphaPercent)
     }
 
+    @Test fun fullBackupRestoresExplicitGlassTintAndDefaultAcrossRepeatedInitialization() {
+        val glass = BottomTabLiquidGlassPreferences
+        val choices = listOf(0, 4, 10, 30, 40, null)
+        val restored = choices.map { choice ->
+            val source = glassStore(mapOf(glass.ENABLED to true))
+            glass.ensureInitialized(source.prefs)
+            if (choice != null) glass.save(source.prefs, BottomTabLiquidGlassConfig(surfaceAlphaPercent = choice))
+            val settings = BackupPreferences.collect(UserSettingsReader.read(source.prefs))
+            val document = SettingsBackupDocument.read(SettingsBackupDocument(settings, null).encodeBytes().inputStream())
+            assertFalse(glass.SURFACE_ALPHA_RECALIBRATED in document.settings)
+            val target = glassStore(mapOf(glass.SURFACE_ALPHA_PERCENT to 18, glass.SURFACE_ALPHA_RECALIBRATED to true))
+            val edits = BackupPreferences.prepareReplace(target.prefs, document.settings)
+            assertEquals(SettingsBackup.RestoreResult.APPLIED, SettingsBackup.commitRestore(listOf(edits)) { true })
+            assertEquals(choice, target.values[glass.SURFACE_ALPHA_PERCENT])
+            glass.ensureInitialized(target.prefs)
+            val writes = target.writes
+            val result = glass.read(target.prefs).surfaceAlphaPercent
+            glass.ensureInitialized(target.prefs)
+            assertEquals(result, glass.read(target.prefs).surfaceAlphaPercent)
+            assertEquals(writes, target.writes)
+            result
+        }
+        assertEquals(choices.map { it ?: BottomTabLiquidGlassConfig.DEFAULT_SURFACE_ALPHA_PERCENT }, restored)
+    }
+
+    @Test fun partialGlassRestoreKeepsTintMigrationIndependentOfEnablementAndRollsBackMarkers() {
+        val glass = BottomTabLiquidGlassPreferences
+        val original = mapOf(glass.SURFACE_ALPHA_PERCENT to 4, glass.SURFACE_ALPHA_RECALIBRATED to true)
+        val target = glassStore(original)
+        val (enable, _) = BackupPreferences.prepareReplace(target.prefs, mapOf(glass.ENABLED to true))
+        assertTrue(enable.commit())
+        glass.ensureInitialized(target.prefs)
+        assertEquals(4, glass.read(target.prefs).surfaceAlphaPercent)
+
+        val v2 = "floating_bottom_bar_surface_alpha_recalibrated_v2"
+        val previous = mapOf(glass.ENABLED to true, glass.SURFACE_ALPHA_PERCENT to 0, v2 to true)
+        val legacy = glassStore(previous)
+        val (replace, rollback) = BackupPreferences.prepareReplace(legacy.prefs, mapOf(glass.SURFACE_ALPHA_PERCENT to 10))
+        assertTrue(replace.commit())
+        glass.ensureInitialized(legacy.prefs)
+        assertEquals(10, glass.read(legacy.prefs).surfaceAlphaPercent)
+        assertFalse(legacy.prefs.contains(v2))
+        assertTrue(rollback.commit())
+        assertEquals(previous, legacy.values)
+    }
+
+    private fun glassStore(values: Map<String, Any>) = TestPreferences(
+        values.toMutableMap(), readMethods = setOf("getAll", "getBoolean", "getInt"),
+        editorMethods = setOf("putBoolean", "putInt", "putString", "remove", "apply", "commit"),
+    )
+
     @Test fun automaticModelScoreRulesDoNotCarryTheirPreviouslyComputedThreshold() {
         val thresholds = PostFilterPreferences.FILTER_POST_MODEL_SCORE_THRESHOLDS.key
         val percentiles = PostFilterPreferences.FILTER_POST_MODEL_SCORE_AUTO_PERCENTILES.key
@@ -138,6 +189,34 @@ class SettingsBackupTest {
         assertEquals(mapOf(unlock to true, "unrecognized" to "local"), stored.values)
         assertTrue(previous.commit())
         assertEquals(true, stored.values[autoSignIn])
+    }
+
+    @Test fun legacyOriginalImageRestoreSurvivesInitializationWithoutEnablingOtherMediaChoices() {
+        val master = ImageMediaPreferences.KEY_ENABLE_IMAGE_MEDIA
+        val original = ImageMediaPreferences.KEY_DEFAULT_ORIGINAL_IMAGE
+        val upload = ImageMediaPreferences.KEY_PREFER_ORIGINAL_UPLOAD
+        val legacy = BackupPreferences.collect(UserSettings(mapOf(original to true))) -
+            ImageMediaPreferences.preferences.map { it.key }.filter { it != original }.toSet()
+        val store = TestPreferences(mutableMapOf<String, Any>(), readMethods = setOf("getAll", "getBoolean"),
+            editorMethods = setOf("putBoolean", "putInt", "putString", "remove", "commit", "apply"))
+        ImageMediaPreferences.ensureInitialized(store.prefs)
+        fun restoredMaster(settings: Map<String, Any?>): Boolean {
+            val before = store.values.toMap()
+            val document = SettingsBackupDocument.read(SettingsBackupDocument(settings, null).encodeBytes().inputStream())
+            val (apply, rollback) = BackupPreferences.prepareReplace(store.prefs, document.settings)
+            assertTrue(apply.commit())
+            ImageMediaPreferences.ensureInitialized(store.prefs)
+            val enabled = ImageMediaPreferences.isMasterConfigured(UserSettings(store.values))
+            assertTrue(store.prefs.getBoolean(original, false))
+            assertTrue(rollback.commit())
+            assertEquals(before, store.values)
+            return enabled
+        }
+        assertTrue(restoredMaster(legacy))
+        assertFalse(restoredMaster(legacy + (master to false)))
+        assertFalse(restoredMaster(mapOf(original to true, upload to true)))
+        store.prefs.edit().putBoolean(upload, true).apply()
+        assertFalse(restoredMaster(mapOf(original to true)))
     }
 
     @Test fun commentRestoreDistinguishesOldMasterFromExplicitLevelChoiceAndRollsBackBoth() {
