@@ -22,7 +22,7 @@ data class BottomTabLiquidGlassConfig(
         const val MAX_BLUR_PERCENT = 100
         const val MAX_SURFACE_ALPHA_PERCENT = 100
         const val DEFAULT_BLUR_PERCENT = 17
-        const val DEFAULT_SURFACE_ALPHA_PERCENT = 4
+        const val DEFAULT_SURFACE_ALPHA_PERCENT = 5
         val DEFAULT = BottomTabLiquidGlassConfig()
     }
 
@@ -49,6 +49,9 @@ internal object BottomTabLiquidGlassPreferences {
     const val FLOATING = "bottom_tab_liquid_glass_floating"
     const val LIQUID_GLASS = "bottom_tab_liquid_glass_effect"
     const val POST_REPLY_BAR = "bottom_tab_liquid_glass_post_reply_bar"
+    const val SURFACE_ALPHA_RECALIBRATED = "floating_bottom_bar_surface_alpha_recalibrated_v3"
+    private const val RETIRED_SURFACE_ALPHA_RECALIBRATED_V2 = "floating_bottom_bar_surface_alpha_recalibrated_v2"
+    private const val RETIRED_SURFACE_ALPHA_RECALIBRATED_V1 = "floating_bottom_bar_surface_alpha_recalibrated"
 
     val ENABLED_SETTING = BooleanPreference(
         ENABLED, false, PreferenceUse.SWITCH, null,
@@ -74,12 +77,16 @@ internal object BottomTabLiquidGlassPreferences {
     val POST_REPLY_BAR_SETTING = BooleanPreference(
         POST_REPLY_BAR, false, PreferenceUse.LEGACY, null,
     )
+    val SURFACE_ALPHA_RECALIBRATED_SETTING = BooleanPreference(
+        SURFACE_ALPHA_RECALIBRATED, false, PreferenceUse.LEGACY, null,
+    )
     val preferences: List<Preference<*>> = listOf(
         ENABLED_SETTING, HOME_WIDTH_ADJUSTMENT_SETTING, REPLY_WIDTH_ADJUSTMENT_SETTING,
         HEIGHT_ADJUSTMENT_SETTING, POSITION_ADJUSTMENT_SETTING,
         BLUR_SETTING, BLUR_PERCENT_SETTING,
         SURFACE_ALPHA_PERCENT_SETTING,
         FLOATING_SETTING, LIQUID_GLASS_SETTING, POST_REPLY_BAR_SETTING,
+        SURFACE_ALPHA_RECALIBRATED_SETTING,
     )
 
     fun legacyEnablementPreferences() = preferences.filter { it.use == PreferenceUse.LEGACY } +
@@ -98,12 +105,31 @@ internal object BottomTabLiquidGlassPreferences {
     fun ensureInitialized(prefs: SharedPreferences) {
         val initializeEnabled = !prefs.contains(ENABLED)
         val migrateWidth = !prefs.contains(REPLY_WIDTH_ADJUSTMENT) && prefs.contains(HOME_WIDTH_ADJUSTMENT)
-        if (!initializeEnabled && !migrateWidth) return
+        val recalibrateSurfaceAlpha = !SURFACE_ALPHA_RECALIBRATED_SETTING.read(prefs)
+        if (!initializeEnabled && !migrateWidth && !recalibrateSurfaceAlpha) return
         val editor = prefs.edit()
         if (initializeEnabled) editor.putBoolean(ENABLED, isEnabled(prefs.readOnlyValues()))
         if (migrateWidth) editor.putInt(REPLY_WIDTH_ADJUSTMENT,
             HOME_WIDTH_ADJUSTMENT_SETTING.read(prefs).coerceIn(
                 BottomTabLiquidGlassConfig.MIN_ADJUSTMENT, BottomTabLiquidGlassConfig.MAX_ADJUSTMENT))
+        if (recalibrateSurfaceAlpha) {
+            if (prefs.contains(SURFACE_ALPHA_PERCENT)) {
+                val stored = prefs.getInt(SURFACE_ALPHA_PERCENT, BottomTabLiquidGlassConfig.DEFAULT_SURFACE_ALPHA_PERCENT)
+                // v2 already migrated 4 and 30. Those values can now be deliberate choices.
+                val wasV2 = prefs.getBoolean(RETIRED_SURFACE_ALPHA_RECALIBRATED_V2, false)
+                val wasDefault = if (wasV2) stored == 10 else stored == 4 || stored == 30
+                if (wasDefault) {
+                    editor.putInt(SURFACE_ALPHA_PERCENT, BottomTabLiquidGlassConfig.DEFAULT_SURFACE_ALPHA_PERCENT)
+                }
+            }
+            if (prefs.contains(RETIRED_SURFACE_ALPHA_RECALIBRATED_V2)) {
+                editor.remove(RETIRED_SURFACE_ALPHA_RECALIBRATED_V2)
+            }
+            if (prefs.contains(RETIRED_SURFACE_ALPHA_RECALIBRATED_V1)) {
+                editor.remove(RETIRED_SURFACE_ALPHA_RECALIBRATED_V1)
+            }
+            editor.putBoolean(SURFACE_ALPHA_RECALIBRATED, true)
+        }
         editor.apply()
     }
 
@@ -136,6 +162,7 @@ internal object BottomTabLiquidGlassPreferences {
             .putBoolean(LIQUID_GLASS, value.liquidGlassEnabled)
             .putInt(BLUR_PERCENT, value.blurPercent)
             .putInt(SURFACE_ALPHA_PERCENT, value.surfaceAlphaPercent)
+            .putBoolean(SURFACE_ALPHA_RECALIBRATED, true)
             .apply()
     }
 }

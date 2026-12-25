@@ -37,6 +37,7 @@ internal class LiquidGlassTouchOverlay(
     private var nativeOffsetX = 0f
     private var nativeOffsetY = 0f
     private var downTime = 0L
+    private var downLocalY = 0f
     private var lastX = 0f
     private var lastY = 0f
 
@@ -99,22 +100,27 @@ internal class LiquidGlassTouchOverlay(
 
         // Leaving the surface cancels a native tap, but it is still an animated gesture end.
         // Immediate cancellation is reserved for losing the host, focus or pointer ownership.
-        if (event.actionMasked == MotionEvent.ACTION_UP && controller?.isDragging != true &&
-            !hitsSurface(event.x, event.y)) {
+        val inSurface = hitsSurface(event.x, event.y)
+        if (event.actionMasked == MotionEvent.ACTION_MOVE && !inSurface) {
+            cancelNative(event)
+        }
+        if (event.actionMasked == MotionEvent.ACTION_UP && controller?.commitsOutsideSurface != true &&
+            !inSurface) {
             val cancel = MotionEvent.obtain(event)
             try {
                 cancel.action = MotionEvent.ACTION_CANCEL
-                dispatchInteraction(cancel)
+                dispatchInteraction(cancel, inSurface = false)
             } finally {
                 cancel.recycle()
             }
-        } else dispatchInteraction(event)
+        } else dispatchInteraction(event, inSurface = inSurface)
         return true
     }
 
-    private fun dispatchInteraction(event: MotionEvent) {
-        map(rowMatrix, event.x, event.y)
-        val dragging = controller?.onTouch(event, point[0]) == true
+    private fun dispatchInteraction(event: MotionEvent, inSurface: Boolean) {
+        // Track horizontal movement only; vertical finger excursion outside the bar is ignored.
+        map(rowMatrix, event.x, downLocalY)
+        val dragging = controller?.onTouch(event, point[0], inSurface) == true
         if (dragging) {
             // Send a real CANCEL, not just isPressed=false: native click/long-press callbacks must
             // also be removed when the horizontal drag takes ownership.
@@ -152,6 +158,7 @@ internal class LiquidGlassTouchOverlay(
         nativeCancelled = false
         ownsGesture = true
         downTime = event.downTime
+        downLocalY = event.y
         parent?.requestDisallowInterceptTouchEvent(true)
         return true
     }

@@ -42,7 +42,7 @@ internal class LiquidGlassPanel(
     private val shadowCasterPath = Path()
     private val actionsShadowPath = Path()
     private val actionsShadowCasterPath = Path()
-    private var shadowMargin = (2 * LiquidGlassStyle.SHADOW_RADIUS_DP + LiquidGlassStyle.SHADOW_OFFSET_Y_DP) * density
+    private var shadowMargin = computeShadowMargin(density)
     private var shadowDirty = true
     private var cachedOuterParams: LiquidGlassStyle.Material? = null
     private var cachedOuterMargin = 0
@@ -73,9 +73,6 @@ internal class LiquidGlassPanel(
     private var tabInset = -1
     private var selectionHeight = 0
     private var selectionInset = 0
-    private var outgoingLeft = 0f
-    private var outgoingWidth = 0f
-    private var outgoingAlpha = 0f
     private var captureX = 0
     private var captureY = 0
     private var captureWidth = 0
@@ -114,18 +111,10 @@ internal class LiquidGlassPanel(
         invalidate()
     }
 
-    fun setOutgoingSelection(left: Float, width: Float, alpha: Float) {
-        if (alpha == 0f && outgoingAlpha == 0f) return
-        outgoingLeft = left
-        outgoingWidth = width
-        outgoingAlpha = alpha
-        invalidate()
-    }
-
     fun updateDensity(value: Float) {
         if (density == value) return
         density = value
-        shadowMargin = (2 * LiquidGlassStyle.SHADOW_RADIUS_DP + LiquidGlassStyle.SHADOW_OFFSET_Y_DP) * value
+        shadowMargin = computeShadowMargin(value)
         shadowDirty = true
         source.discardDisplayList()
         capturedGeneration = -1L
@@ -229,12 +218,6 @@ internal class LiquidGlassPanel(
                 }
             } else drawSurfaceTint(canvas)
         } else drawSurfaceTint(canvas, outerParameters().tint)
-        if (outgoingAlpha > 0f) {
-            val radius = min(outgoingWidth, selectionHeight.toFloat()) / 2f
-            val top = selectionInset.toFloat()
-            paint.color = LiquidGlassStyle.selectionTint(night, 1f - outgoingAlpha)
-            canvas.drawRoundRect(outgoingLeft, top, outgoingLeft + outgoingWidth, top + selectionHeight, radius, radius, paint)
-        }
         canvas.restoreToCount(save)
     }
 
@@ -246,12 +229,13 @@ internal class LiquidGlassPanel(
             shadowCasterPath.reset()
             actionsShadowPath.reset()
             actionsShadowCasterPath.reset()
+            val glass = config.liquidGlassEnabled
             val split = inputWidth > 0 && actionsLeft < width
             val w = if (split) inputWidth.toFloat() else width.toFloat()
             val h = height.toFloat()
             val radius = min(w, h) / 2f
             shadowPath.addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW)
-            val inset = 1.5f
+            val inset = if (glass) 4.5f * density else 1.5f
             if (w > inset * 2f && h > inset * 2f) {
                 val casterRadius = (radius - inset).coerceAtLeast(0f)
                 shadowCasterPath.addRoundRect(inset, inset, w - inset, h - inset, casterRadius, casterRadius, Path.Direction.CW)
@@ -269,9 +253,19 @@ internal class LiquidGlassPanel(
                     )
                 }
             }
-            shadowPaint.setShadowLayer(LiquidGlassStyle.SHADOW_RADIUS_DP * density, 0f,
-                LiquidGlassStyle.SHADOW_OFFSET_Y_DP * density,
-                if (night) LiquidGlassStyle.DARK_SHADOW_COLOR else LiquidGlassStyle.LIGHT_SHADOW_COLOR)
+            val radiusDp = if (glass) LiquidGlassStyle.GLASS_SHADOW_RADIUS_DP else LiquidGlassStyle.SHADOW_RADIUS_DP
+            val offsetYDp = if (glass) LiquidGlassStyle.GLASS_SHADOW_OFFSET_Y_DP else LiquidGlassStyle.SHADOW_OFFSET_Y_DP
+            val shadowColor = if (glass) {
+                if (night) LiquidGlassStyle.DARK_GLASS_SHADOW_COLOR else LiquidGlassStyle.LIGHT_GLASS_SHADOW_COLOR
+            } else {
+                if (night) LiquidGlassStyle.DARK_SHADOW_COLOR else LiquidGlassStyle.LIGHT_SHADOW_COLOR
+            }
+            shadowPaint.setShadowLayer(
+                radiusDp * density,
+                0f,
+                offsetYDp * density,
+                shadowColor,
+            )
         }
         val save = canvas.save()
         // Keep the translucent glass and the gap between reply capsules free of a solid underlay.
@@ -281,6 +275,12 @@ internal class LiquidGlassPanel(
         if (!shadowCasterPath.isEmpty) canvas.drawPath(shadowCasterPath, shadowPaint)
         if (!actionsShadowCasterPath.isEmpty) canvas.drawPath(actionsShadowCasterPath, shadowPaint)
         canvas.restoreToCount(save)
+    }
+
+    private fun computeShadowMargin(scale: Float): Float {
+        val radiusDp = if (config.liquidGlassEnabled) LiquidGlassStyle.GLASS_SHADOW_RADIUS_DP else LiquidGlassStyle.SHADOW_RADIUS_DP
+        val offsetYDp = if (config.liquidGlassEnabled) LiquidGlassStyle.GLASS_SHADOW_OFFSET_Y_DP else LiquidGlassStyle.SHADOW_OFFSET_Y_DP
+        return (2 * radiusDp + offsetYDp) * scale
     }
 
     private fun outerParameters(): LiquidGlassStyle.Material {

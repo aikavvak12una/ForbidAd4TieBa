@@ -42,10 +42,13 @@ internal object LiquidGlassBlur {
         return Levels(boundaries.size, boundaries.size, 0f)
     }
 
-    fun kernel(radius: Float, level: Int): Kernel {
+    fun kernel(radius: Float, level: Int, bilinearHalf: Boolean = false): Kernel {
         val scale = (1 shl level).toFloat()
         val sigma = radius * 0.45f
-        val variance = ((sigma * sigma - boxVariance[level]) / (scale * scale)).coerceAtLeast(0.1f)
+        // A 2:1 bilinear sample averages two adjacent pixels per axis (variance 0.25).
+        // The half-size glass pass only uses the bilinear sample, without a separate pre-blur.
+        val inputVariance = if (bilinearHalf) 0.25f else boxVariance[level]
+        val variance = ((sigma * sigma - inputVariance) / (scale * scale)).coerceAtLeast(0.1f)
         if (radius <= 0f || variance <= 0.25f) return Kernel(FloatArray(0), FloatArray(0))
         val raw = DoubleArray(KERNEL_RADIUS + 1) { exp(-0.5 * it.toDouble() * it / variance) }
         var total = raw[0]

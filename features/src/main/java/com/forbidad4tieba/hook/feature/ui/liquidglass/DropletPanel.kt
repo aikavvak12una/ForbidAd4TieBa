@@ -6,19 +6,18 @@ package com.forbidad4tieba.hook.feature.ui.liquidglass
 import android.annotation.TargetApi
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.BlendMode
-import android.graphics.BlendModeColorFilter
+import android.graphics.Color
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.RenderNode
 import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import com.forbidad4tieba.hook.config.BottomTabLiquidGlassConfig
 import com.forbidad4tieba.hook.symbol.contract.BottomTabArtworkContract
 import java.lang.ref.WeakReference
-import kotlin.math.ceil
+import kotlin.math.abs
 
 /** A painted selection pill, or an independent lens over the page and inner tab backdrop. */
 @TargetApi(Build.VERSION_CODES.TIRAMISU)
@@ -35,23 +34,17 @@ internal class DropletPanel(
     private val renderer = if (config.liquidGlassEnabled) LiquidGlassRenderer(selectionLens = true) else null
     private val artworkPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val selectionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val restingPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val selectionClip = Path()
-    private val shadowPath = Path()
-    private val shadowCasterPath = Path()
-    private val shadowNode = RenderNode("DropletElevationShadow")
     private val screenToLens = Matrix()
     private val rowToScreen = Matrix()
-    private val lensCentre = FloatArray(2)
     private var selectedTabIndex = -1
     private var artwork: List<BottomTabArtworkContract.Artwork> = emptyList()
     private var pressProgress = 0f
-    private var barScale = 1f
-    private var artworkCentreY = 0f
+    private var zoom: List<ArtworkZoom> = emptyList()
+    private var coveredContent: View? = null
+    private var rowCenter = Float.NaN
+    private var shown = false
     private var frame = 0L
-    private var shadowDirty = true
-    private var shadowPad = 0
 
     val isSupported: Boolean get() = renderer?.isAvailable != false
     val isLensActive: Boolean get() = config.liquidGlassEnabled && pressProgress > 0f
@@ -61,21 +54,22 @@ internal class DropletPanel(
         isClickable = false
         isFocusable = false
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        updateSelectionTint()
         if (config.liquidGlassEnabled) backdrop.setDependent(this)
     }
 
     fun setTheme(value: Boolean) {
         if (night == value) return
         night = value
-        shadowDirty = true
-        updateArtworkColor()
+        updateSelectionTint()
         invalidate()
     }
 
     fun setSelectedTabIndex(index: Int) {
         if (selectedTabIndex == index) return
         selectedTabIndex = index
-        updateArtworkColor()
+        if (index < 0) resetArtwork()
+        updateCoveredContent()
         invalidate()
     }
 
@@ -84,7 +78,6 @@ internal class DropletPanel(
     fun updateDensity(value: Float) {
         if (density == value) return
         density = value
-        shadowDirty = true
         invalidate()
     }
 
@@ -92,21 +85,79 @@ internal class DropletPanel(
         if (value.size == artwork.size && value.indices.all {
                 value[it].content === artwork[it].content && value[it].label === artwork[it].label
             }) return
+        resetArtwork()
         artwork = value
-        updateArtworkColor()
+        zoom = if (renderer != null) value.map { ArtworkZoom(it.content) } else emptyList()
+        updateCoveredContent()
         invalidate()
     }
 
-    fun setInteraction(progress: Float, barScale: Float, artworkCentreY: Float) {
-        if (pressProgress == progress && this.barScale == barScale && this.artworkCentreY == artworkCentreY) return
+    // The pill draws the selected content itself. Leaving the native copy underneath
+    // blends its black/white anti-aliased edges into the blue a second time. Only mask
+    // the centred artwork, never the hit target or badge siblings. View.draw(canvas)
+    // still supplies its original coverage and the host retains its own alpha.
+    private fun updateCoveredContent() {
+        val tab = if (shown && selectedTabIndex >= 0) rowRef.get()?.getChildAt(selectedTabIndex) else null
+        val content = artwork.getOrNull(selectedTabIndex)?.content
+        val next = if (tab != null && tab.width > 0 && content?.parent === tab &&
+            abs(rowCenter - tab.left - tab.translationX - tab.width / 2f) <= tab.width / 8f
+        ) content else null
+        if (next === coveredContent) return
+        coveredContent?.let { if (it.transitionAlpha == 0f) it.transitionAlpha = 1f }
+        coveredContent = next?.takeIf { it.transitionAlpha == 1f }
+        coveredContent?.transitionAlpha = 0f
+    }
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        shown = isVisible
+        updateCoveredContent()
+    }
+
+    // Both the native row and the lens draw the same transformed icon/label view. The tab
+    // itself retains its hit box, and badges in sibling views keep their scale and colour.
+    private class ArtworkZoom(val view: View) {
+        private var originalX = 1f
+        private var originalY = 1f
+        private var applied = 1f
+
+        fun applyScale(scale: Float) {
+            if (applied == scale) return
+            if (applied == 1f) {
+                originalX = view.scaleX
+                originalY = view.scaleY
+            }
+            view.scaleX = originalX * scale
+            view.scaleY = originalY * scale
+            applied = scale
+        }
+    }
+
+    private fun resetArtwork() {
+        for (item in zoom) item.applyScale(1f)
+    }
+
+    fun setInteraction(progress: Float, barScale: Float, rowX: Float) {
+        rowCenter = rowX
+        updateCoveredContent()
+        if (progress > 0f) {
+            val row = rowRef.get() ?: return
+            for (index in zoom.indices) {
+                val tab = row.getChildAt(index) ?: continue
+                if (tab.width <= 0 || zoom[index].view.parent !== tab) continue
+                val distance = (rowX - tab.left - tab.translationX) / tab.width - 0.5f
+                zoom[index].applyScale(LiquidGlassStyle.artworkScale(distance, progress, barScale))
+            }
+        } else if (pressProgress > 0f) resetArtwork()
+        if (pressProgress == progress) return
         pressProgress = progress
-        this.barScale = barScale
-        this.artworkCentreY = artworkCentreY
         invalidate()
     }
 
     override fun onDetachedFromWindow() {
-        shadowNode.discardDisplayList()
+        shown = false
+        updateCoveredContent()
+        resetArtwork()
         renderer?.release()
         super.onDetachedFromWindow()
     }
@@ -116,12 +167,11 @@ internal class DropletPanel(
         if (hasWindowFocus) invalidate()
     }
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        shadowDirty = true
+    private val record: (Canvas, Float, Int, FloatArray) -> Unit = { canvas, padding, _, _ ->
+        drawTabs(canvas, padding, withBackdrop = true)
     }
 
-    private val record: (Canvas, Float, Int, FloatArray) -> Unit = { canvas, padding, _, _ ->
+    private fun drawTabs(canvas: Canvas, padding: Float, withBackdrop: Boolean) {
         val panel = panelRef.get()
         val row = rowRef.get()
         if (panel != null && row != null) {
@@ -130,7 +180,7 @@ internal class DropletPanel(
             // Undo the lens's visual expansion when sampling screen pixels. Scaling the entire
             // backdrop with the lens magnifies the host artwork and hides the clear outer edge.
             canvas.concat(screenToLens)
-            if (config.liquidGlassEnabled) {
+            if (withBackdrop) {
                 panel.drawPageForDroplet(canvas)
                 panel.drawTabBackdrop(canvas)
                 panel.clipTabBackdrop(canvas)
@@ -138,38 +188,44 @@ internal class DropletPanel(
             rowToScreen.reset()
             row.transformMatrixToGlobal(rowToScreen)
             canvas.concat(rowToScreen)
-            canvas.scale(1f / barScale, 1f / barScale, row.pivotX, row.pivotY)
             canvas.translate(-row.scrollX.toFloat(), -row.scrollY.toFloat())
-            val artworkScale = 1f + (LiquidGlassStyle.ARTWORK_SCALE - 1f) * pressProgress
             panel.capture {
                 for (index in 0 until row.childCount) {
+                    if (!withBackdrop && !isLensActive && renderer != null && index != selectedTabIndex) continue
                     val tab = row.getChildAt(index)
-                    if (tab.visibility != VISIBLE) continue
+                    if (tab.visibility != VISIBLE || tab.width <= 0 || tab.height <= 0) continue
                     val content = artwork.getOrNull(index)?.content ?: continue
                     val child = if (tab.alpha < 1f && content !== tab) {
-                        canvas.saveLayerAlpha(null, (tab.alpha * 255f).toInt().coerceIn(0, 255))
+                        canvas.saveLayerAlpha(
+                            tab.left - 2f, tab.top - 2f,
+                            tab.left + tab.width + 2f, tab.top + tab.height + 2f,
+                            (tab.alpha * 255f).toInt().coerceIn(0, 255),
+                        )
                     } else canvas.save()
                     canvas.translate(tab.left.toFloat(), tab.top.toFloat())
                     canvas.concat(tab.matrix)
-                    canvas.scale(artworkScale, artworkScale, tab.width / 2f, artworkCentreY - tab.top)
-                    if (content === tab) {
-                        drawArtwork(canvas, tab, tinted = true)
-                    } else if (tab is ViewGroup && content.parent === tab) {
-                        if (tab.clipToPadding) canvas.clipRect(tab.paddingLeft, tab.paddingTop,
-                            tab.width - tab.paddingRight, tab.height - tab.paddingBottom)
-                        canvas.translate(-tab.scrollX.toFloat(), -tab.scrollY.toFloat())
-                        // The reference colors its icon/text content. Host unread badges are
-                        // separate siblings and must not enter that monochrome layer.
-                        for (i in 0 until tab.childCount) {
-                            val item = tab.getChildAt(i)
-                            if (item.visibility != VISIBLE || item.alpha <= 0f) continue
-                            val layer = canvas.save()
-                            canvas.translate(item.left.toFloat(), item.top.toFloat())
-                            canvas.concat(item.matrix)
-                            if (!tab.clipChildren || canvas.clipRect(0, 0, item.width, item.height)) {
-                                drawArtwork(canvas, item, tinted = item === content)
+                    if (!canvas.quickReject(-4f, -4f, tab.width + 4f, tab.height + 4f)) {
+                        if (content === tab) {
+                            drawArtwork(canvas, tab, tinted = true)
+                        } else if (tab is ViewGroup && content.parent === tab) {
+                            if (tab.clipToPadding) canvas.clipRect(tab.paddingLeft, tab.paddingTop,
+                                tab.width - tab.paddingRight, tab.height - tab.paddingBottom)
+                            canvas.translate(-tab.scrollX.toFloat(), -tab.scrollY.toFloat())
+                            // The reference colors its icon/text content. Host unread badges are
+                            // separate siblings and must not enter that monochrome layer.
+                            for (i in 0 until tab.childCount) {
+                                val item = tab.getChildAt(i)
+                                if (item.visibility != VISIBLE || item.alpha <= 0f || item.width <= 0 || item.height <= 0) continue
+                                val layer = canvas.save()
+                                canvas.translate(item.left.toFloat(), item.top.toFloat())
+                                canvas.concat(item.matrix)
+                                if (!canvas.quickReject(-2f, -2f, item.width + 2f, item.height + 2f) &&
+                                    (!tab.clipChildren || canvas.clipRect(0, 0, item.width, item.height))
+                                ) {
+                                    drawArtwork(canvas, item, tinted = item === content)
+                                }
+                                canvas.restoreToCount(layer)
                             }
-                            canvas.restoreToCount(layer)
                         }
                     }
                     canvas.restoreToCount(child)
@@ -182,98 +238,57 @@ internal class DropletPanel(
     override fun onDraw(canvas: Canvas) {
         if (width <= 0 || height <= 0 || selectedTabIndex < 0) return
         val glass = renderer
-        if (glass != null && pressProgress <= 0f) {
-            // Resting liquid-glass pill sits inside the outer bar without refraction: drawing a
-            // direct rounded rect avoids both redundant backdrop passes and clipPath AA conflation.
-            val tint = LiquidGlassStyle.selectionTint(night, 0f)
-            if (tint ushr 24 != 0) {
-                val radius = minOf(width, height) / 2f
-                restingPaint.color = tint
-                canvas.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, restingPaint)
-            }
-            return
-        }
         screenToLens.reset()
         transformMatrixToGlobal(screenToLens)
-        lensCentre[0] = width / 2f
-        lensCentre[1] = height / 2f
-        screenToLens.mapPoints(lensCentre)
         if (!screenToLens.invert(screenToLens)) return
-        if (glass == null) {
-            val radius = minOf(width, height) / 2f
-            selectionClip.reset()
-            selectionClip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Path.Direction.CW)
-            val save = canvas.save()
-            canvas.clipPath(selectionClip)
-            canvas.drawPaint(selectionPaint)
-            record(canvas, 0f, 1, lensCentre)
-            canvas.restoreToCount(save)
+        if (glass == null || !isLensActive) {
+            drawSelection(canvas, drawTint = true)
             return
         }
         if (!canvas.isHardwareAccelerated) return
-        drawElevationShadow(canvas)
         val params = LiquidGlassStyle.params(width, height, density, night, config, droplet = true,
             press = pressProgress)
+        // Keep the same accent under the partially transparent lens throughout the handoff.
+        if (params.backdropAlpha < 1f) drawSelection(canvas, drawTint = false)
         // Translation changes which icon pixels enter the lens. Only this small composite is
         // rerecorded; a stationary page is not captured again during selection updates.
         glass.draw(canvas, width, height, params, ++frame, record)
     }
 
-    private fun drawElevationShadow(canvas: Canvas) {
-        if (pressProgress <= 0.01f) return
-        if (shadowDirty || !shadowNode.hasDisplayList()) {
-            shadowDirty = false
-            val radius = LiquidGlassStyle.DROPLET_SHADOW_RADIUS_DP * density
-            val dy = LiquidGlassStyle.DROPLET_SHADOW_OFFSET_Y_DP * density
-            shadowPad = ceil(2f * radius + dy).toInt().coerceAtLeast(1)
-            shadowPath.reset()
-            shadowCasterPath.reset()
-            val corner = minOf(width, height) / 2f
-            shadowPath.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), corner, corner, Path.Direction.CW)
-            val inset = 1.5f
-            if (width > inset * 2f && height > inset * 2f) {
-                val casterCorner = (corner - inset).coerceAtLeast(0f)
-                shadowCasterPath.addRoundRect(
-                    inset, inset, width.toFloat() - inset, height.toFloat() - inset,
-                    casterCorner, casterCorner, Path.Direction.CW,
-                )
-            }
-            val maxAlpha = if (night) LiquidGlassStyle.DARK_DROPLET_SHADOW_ALPHA else LiquidGlassStyle.LIGHT_DROPLET_SHADOW_ALPHA
-            shadowPaint.setShadowLayer(radius, 0f, dy, maxAlpha shl 24)
-            val nodeW = width + 2 * shadowPad
-            val nodeH = height + 2 * shadowPad
-            shadowNode.setPosition(0, 0, nodeW, nodeH)
-            val recording = shadowNode.beginRecording(nodeW, nodeH)
-            try {
-                recording.translate(shadowPad.toFloat(), shadowPad.toFloat())
-                recording.clipOutPath(shadowPath)
-                if (!shadowCasterPath.isEmpty) recording.drawPath(shadowCasterPath, shadowPaint)
-            } finally {
-                shadowNode.endRecording()
-            }
-        }
-        shadowNode.alpha = pressProgress
+    private fun drawSelection(canvas: Canvas, drawTint: Boolean) {
+        val radius = minOf(width, height) / 2f
+        selectionClip.reset()
+        selectionClip.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), radius, radius, Path.Direction.CW)
         val save = canvas.save()
-        canvas.translate(-shadowPad.toFloat(), -shadowPad.toFloat())
-        canvas.drawRenderNode(shadowNode)
+        canvas.clipPath(selectionClip)
+        if (drawTint) canvas.drawPaint(selectionPaint)
+        drawTabs(canvas, 0f, withBackdrop = false)
         canvas.restoreToCount(save)
     }
 
-    private fun updateArtworkColor() {
-        val row = rowRef.get() ?: return
-        val selected = (0 until row.childCount).firstOrNull { row.getChildAt(it).isSelected } ?: return
-        val color = artwork.getOrNull(selected)?.label?.currentTextColor ?: return
-        artworkPaint.colorFilter = BlendModeColorFilter(color, BlendMode.SRC_IN)
-        selectionPaint.color = (color and 0xFFFFFF) or (38 shl 24)
+    private fun updateSelectionTint() {
+        // Keep the dark icon and label fills solid blue while preserving edge coverage.
+        val color = LiquidGlassStyle.SELECTED_TAB_COLOR
+        val coverage = if (night) 1f / 0.8f else 1f
+        artworkPaint.colorFilter = ColorMatrixColorFilter(floatArrayOf(
+            0f, 0f, 0f, 0f, Color.red(color).toFloat(),
+            0f, 0f, 0f, 0f, Color.green(color).toFloat(),
+            0f, 0f, 0f, 0f, Color.blue(color).toFloat(),
+            0f, 0f, 0f, coverage, 0f,
+        ))
+        selectionPaint.color = if (renderer != null) LiquidGlassStyle.selectionTint(night, 0f)
+            else (color and 0xFFFFFF) or (38 shl 24)
     }
 
     private fun drawArtwork(canvas: Canvas, view: View, tinted: Boolean) {
+        val w = view.width.toFloat()
+        val h = view.height.toFloat()
         val layer = when {
             tinted -> {
                 artworkPaint.alpha = (view.alpha * 255f).toInt().coerceIn(0, 255)
-                canvas.saveLayer(null, artworkPaint)
+                canvas.saveLayer(-2f, -2f, w + 2f, h + 2f, artworkPaint)
             }
-            view.alpha < 1f -> canvas.saveLayerAlpha(null, (view.alpha * 255f).toInt().coerceIn(0, 255))
+            view.alpha < 1f -> canvas.saveLayerAlpha(-2f, -2f, w + 2f, h + 2f, (view.alpha * 255f).toInt().coerceIn(0, 255))
             else -> canvas.save()
         }
         view.draw(canvas)

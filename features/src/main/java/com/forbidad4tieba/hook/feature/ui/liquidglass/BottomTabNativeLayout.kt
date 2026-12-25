@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
+import java.util.WeakHashMap
 
 /** Owns reversible layout/background edits while the floating decoration is active. */
 internal class BottomTabNativeLayout(
@@ -21,7 +22,8 @@ internal class BottomTabNativeLayout(
         val transform = floatArrayOf(row.translationX, row.translationY, row.scaleX, row.scaleY, row.pivotX, row.pivotY)
         val overlapping = wrapper.getHasOverlappingRendering()
         val columns = linkedMapOf<View, ViewGroup.LayoutParams>()
-        val clips = linkedMapOf<ViewGroup, Pair<Boolean, Boolean>>()
+        // Scroll containers may leave the pager long before the floating bar is restored.
+        val clips = WeakHashMap<ViewGroup, Pair<Boolean, Boolean>>()
         val backgrounds = linkedMapOf<View, Drawable?>(row to row.background, wrapper to wrapper.background)
         val visibility = linkedMapOf<View, Int>()
     }

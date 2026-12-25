@@ -14,42 +14,61 @@ import kotlin.math.sqrt
 
 /** Gesture state in row coordinates. Resting, including a stationary hold, requires no frames. */
 internal class DropletMotion(private val effectsEnabled: Boolean = true) {
+    companion object {
+        private const val DRAG_TRACKING_FREQUENCY = 115.0
+        private const val MAX_TRANSITION_FRAME_SECONDS = 0.05f
+        private const val DRAG_OFFSET_LIMIT_COLUMNS = 2.2f
+        private const val PRESSED_SCALE = 1.36f
+        private const val DRAG_DEFORMATION = 0.66f
+    }
+
     private val position = if (effectsEnabled) Channel(0f, 24.0, 0.85, 0.1f)
         else Channel(0f, sqrt(1000.0), 1.0, 0.1f)
+    // The bar keeps its own tracking and glow. Only the lens follows KernelSU's drag spring.
+    private val lensPosition = if (effectsEnabled) Channel(0f, sqrt(1000.0), 1.0, 0.1f) else position
     private val pressure = Channel(0f, sqrt(1000.0), 1.0, 0.001f)
+    private val lensPressure = Channel(0f, sqrt(1000.0), 1.0, 0.001f)
     private val width = Channel(1f, sqrt(250.0), 0.6, 0.001f)
     private val height = Channel(1f, sqrt(250.0), 0.7, 0.001f)
     private val glow = Channel(0f, sqrt(300.0), 1.0, 0.001f)
-    private val dragOffset = Channel(0f, sqrt(300.0), 1.0, 0.5f)
+    private val dragOffset = Channel(0f, 45.0, 1.0, 0.5f)
     private var columnWidth = 1f
     private val arrivalDistance: Float get() = columnWidth * 0.06f
     private var releasePending = false
+    private var lensReleasePending = false
     private var traveled = false
     private var dragging = false
-    private var stretch = 0f
-    var outgoingX = 0f
-        private set
-    var outgoingAlpha = 0f
-        private set
+    private var travel = 1f
+    // Velocity is signed and measured in full tab ranges per second, independent of DPI.
+    private val velocity: Float get() = if (effectsEnabled) lensPosition.velocity / travel / 10f else 0f
 
     val x: Float get() = position.value
+    val lensX: Float get() = lensPosition.value
     val targetX: Float get() = position.target
     val pressProgress: Float get() = pressure.value.coerceIn(0f, 1f)
+    val lensProgress: Float get() = lensPressure.value.coerceIn(0f, 1f)
     val glowProgress: Float get() = glow.value.coerceAtLeast(0f)
     val accumulatedDrag: Float get() = dragOffset.value
-    val scaleX: Float get() = width.value * (1f + stretch)
-    val scaleY: Float get() = height.value * (1f - stretch * 0.35f)
-    val isAnimating: Boolean get() = releasePending || position.moving || pressure.moving ||
-        width.moving || height.moving || glow.moving || dragOffset.moving || outgoingAlpha > 0f
+    // Attenuate the final displacement so fast drags keep the same ratio even at the cap.
+    val scaleX: Float get() {
+        val stretch = (velocity * 0.75f).coerceIn(-0.2f, 0.2f)
+        return width.value * (1f + DRAG_DEFORMATION * stretch / (1f - stretch))
+    }
+    val scaleY: Float get() = height.value * (1f - DRAG_DEFORMATION * (velocity * 0.25f).coerceIn(-0.2f, 0.2f))
+    val isAnimating: Boolean get() = releasePending || position.moving || pressure.moving || glow.moving ||
+        dragOffset.moving || lensReleasePending || lensPosition.moving || lensPressure.moving || width.moving || height.moving
 
-    fun setColumnWidth(value: Float) {
+    fun setColumnWidth(value: Float, tabCount: Int = 2) {
         columnWidth = value.coerceAtLeast(1f)
+        travel = columnWidth * (tabCount - 1).coerceAtLeast(1)
         position.threshold = columnWidth * 0.001f
+        lensPosition.threshold = position.threshold
     }
 
     fun moveTo(x: Float) {
         if (effectsEnabled && abs(x - position.value) > arrivalDistance) traveled = true
         position.target = x
+        lensPosition.target = x
         dragging = false
     }
 
@@ -57,16 +76,13 @@ internal class DropletMotion(private val effectsEnabled: Boolean = true) {
         moveTo(destination)
         if (!effectsEnabled) return
         dragging = true
-        dragOffset.snapTo(dragOffset.value + delta)
+        val limit = columnWidth * DRAG_OFFSET_LIMIT_COLUMNS
+        dragOffset.target = (dragOffset.target + delta).coerceIn(-limit, limit)
     }
 
     fun previewAt(destination: Float) {
-        val previous = x
-        snapTo(destination)
-        if (effectsEnabled && abs(previous - destination) > arrivalDistance) {
-            outgoingX = previous
-            outgoingAlpha = 1f
-        }
+        // Native selection may confirm this same target on UP, so start sliding on preview.
+        moveTo(destination)
         touchDown()
     }
 
@@ -82,26 +98,32 @@ internal class DropletMotion(private val effectsEnabled: Boolean = true) {
 
     fun press() {
         releasePending = false
+        lensReleasePending = false
         if (!effectsEnabled) return
         pressure.target = 1f
-        width.target = 1.15f
-        height.target = 1.35f
+        lensPressure.target = 1f
+        width.target = PRESSED_SCALE
+        height.target = PRESSED_SCALE
     }
 
     /** Keep the lens open during travel; shrinking early hides its arrival at the chosen tab. */
     fun release() {
         dragging = false
         releasePending = effectsEnabled
+        lensReleasePending = effectsEnabled
+        // Build the glow in flight so landing only changes its target, never its brightness.
+        if (traveled) glow.target = 0.65f
         releaseIfArrived()
     }
 
     fun snapTo(x: Float) {
         position.snapTo(x)
+        lensPosition.snapTo(x)
         pressure.snapTo(0f)
+        lensPressure.snapTo(0f)
+        lensReleasePending = false
         width.snapTo(1f)
         height.snapTo(1f)
-        stretch = 0f
-        outgoingAlpha = 0f
         dragging = false
         glow.snapTo(0f)
         dragOffset.snapTo(0f)
@@ -109,15 +131,24 @@ internal class DropletMotion(private val effectsEnabled: Boolean = true) {
         traveled = false
     }
 
-    fun advance(seconds: Float): Boolean {
+    fun advance(seconds: Float, durationScale: Float = 1f): Boolean {
+        if (durationScale <= 0f) {
+            snapTo(targetX)
+            return false
+        }
         if (!seconds.isFinite() || seconds <= 0f) return isAnimating
-        val elapsed = seconds.toDouble()
-        if (dragging) position.advance(elapsed, frequency = 40.0, damping = 1.0)
+        // A blocked UI thread can otherwise consume the whole slide or release in one frame.
+        // Bound wall time before applying the system speed, leaving finger tracking uncapped.
+        val frame = if (!dragging && (traveled || pressure.moving)) {
+            seconds.coerceAtMost(MAX_TRANSITION_FRAME_SECONDS)
+        } else seconds
+        val elapsed = (frame / durationScale).toDouble()
+        if (dragging) position.advance(elapsed, frequency = DRAG_TRACKING_FREQUENCY, damping = 1.0)
         else position.advance(elapsed)
-        if (effectsEnabled) stretch = (abs(position.velocity) * 0.015f / columnWidth).coerceAtMost(0.1f)
-        if (outgoingAlpha > 0f) outgoingAlpha = (outgoingAlpha - seconds / 0.14f).coerceAtLeast(0f)
+        if (effectsEnabled) lensPosition.advance(elapsed)
         releaseIfArrived()
         pressure.advance(elapsed)
+        lensPressure.advance(elapsed)
         width.advance(elapsed)
         height.advance(elapsed)
         glow.advance(elapsed)
@@ -126,17 +157,18 @@ internal class DropletMotion(private val effectsEnabled: Boolean = true) {
     }
 
     private fun releaseIfArrived() {
-        if (!releasePending || abs(position.value - position.target) > arrivalDistance) return
-        releasePending = false
-        pressure.target = 0f
-        width.target = 1f
-        height.target = 1f
-        if (traveled && effectsEnabled) {
-            traveled = false
-            glow.snapTo(maxOf(glow.value, 0.65f))
+        if (releasePending && abs(position.value - position.target) <= arrivalDistance) {
+            releasePending = false
+            pressure.target = 0f
             glow.target = 0f
-        } else {
             traveled = false
+        }
+        // The bar can settle first. Keep the slower lens open until it reaches the landing window.
+        if (lensReleasePending && abs(lensPosition.value - lensPosition.target) <= travel * 0.025f) {
+            lensReleasePending = false
+            lensPressure.target = 0f
+            width.target = 1f
+            height.target = 1f
         }
     }
 

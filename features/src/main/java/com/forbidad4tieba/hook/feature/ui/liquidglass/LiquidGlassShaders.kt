@@ -40,35 +40,6 @@ float2 normalizeOrZero(float2 value) {
 """
     }
 
-    private const val GLASS_SHADING = """
-half4 applyGlassShading(half4 color, float2 centeredCoord, float2 halfSize, float t, float shade, float isNight,
-    float surfaceSlope, float2 surfaceGradient) {
-    float ring = smoothstep(0.18, 0.0, t);
-    float outerContour = smoothstep(0.07, 0.0, t);
-    float innerBand = pow(max(1.0 - t, 0.0001), 2.4);
-    float ny = centeredCoord.y / max(halfSize.y, 0.001);
-    float topMask = smoothstep(-0.15, -0.95, ny) * smoothstep(0.65, 0.0, t);
-    float bottomMask = smoothstep(0.20, 0.96, ny) * smoothstep(0.55, 0.0, t);
-    float contourWeight = mix(0.018, 0.015, isNight);
-    float darkFactor = 1.0 - clamp(shade * (contourWeight * outerContour + 0.018 * ring + 0.016 * innerBand + 0.022 * topMask), 0.0, 0.16);
-    float normalZ = inversesqrt(1.0 + surfaceSlope * surfaceSlope * dot(surfaceGradient, surfaceGradient));
-    float fresnelBase = 1.0 - normalZ;
-    float fresnel = fresnelBase * fresnelBase * fresnelBase;
-    half lum = dot(color.rgb, half3(0.2126, 0.7152, 0.0722));
-    float lumResponse = mix(0.82, 1.28, clamp(float(lum), 0.0, 1.0));
-    half3 sheenTint = mix(half3(1.0, 0.98, 0.96), half3(0.90, 0.95, 1.0), half(isNight));
-    float sheenStrength = mix(0.045 * bottomMask + 0.028 * fresnel * lumResponse, 0.035 * bottomMask + 0.048 * fresnel * lumResponse, isNight);
-    half3 rgb = color.rgb * half(darkFactor) + sheenTint * half(sheenStrength * shade) * color.a;
-    // Background-tinted edge caustic glow: amplifies refracted backdrop chroma along the outer rim
-    // without shifting neutral white/grey/black backdrops.
-    float rim = (1.0 - t) * (1.0 - t);
-    float rimCaustic = rim * rim * shade;
-    half3 chroma = color.rgb - half3(lum);
-    rgb += chroma * half(mix(0.45, 0.35, isNight) * rimCaustic);
-    return half4(clamp(rgb, half3(0.0), half3(color.a)), color.a);
-}
-"""
-
     private const val CAPSULE = """
 float smootherstep(float value) {
     return value * value * value * (value * (value * 6.0 - 15.0) + 10.0);
@@ -87,11 +58,6 @@ float computeEdgeCurve(float t) {
     return exp(-t / 0.225) * cutoff * cutoff;
 }
 
-float computeEdgeSlope(float t, float profile) {
-    float cutoff = max(1.0 - t * t, 0.001);
-    return profile * (-1.0 / 0.225 - 4.0 * t / cutoff);
-}
-
 """
 
     const val LENS = """
@@ -104,6 +70,7 @@ uniform float2 splitRange;
 uniform float edgeWidth;
 uniform float2 refractionAmount;
 uniform float edgeShading;
+    uniform float isNight;
 
 half4 main(float2 coord) {
     float2 localPos = coord + offset;
@@ -133,9 +100,10 @@ half4 main(float2 coord) {
     }
     half4 color = content.eval(sampleCoord);
     if (edgeShading > 0.0 && depth < surfaceHeight) {
-        float slope = 2.0 * (1.0 - smootherstep(depth / surfaceHeight));
-        float fresnel = 1.0 - inversesqrt(1.0 + slope * slope);
-        float ambient = 1.0 + edgeShading * 0.08 * fresnel * fresnel * sqrt(fresnel);
+        // Circular cross-section: the cosine of the normal follows directly from depth.
+        float arc = 1.0 - depth / surfaceHeight;
+        float fresnel = 1.0 - sqrt(max(1.0 - arc * arc, 0.0));
+        float ambient = 1.0 + edgeShading * mix(0.15, 0.08, isNight) * fresnel * fresnel * fresnel;
         color.rgb = min(color.rgb * half(ambient), half3(color.a));
     }
     return color;
@@ -144,8 +112,7 @@ half4 main(float2 coord) {
 
     const val DISPERSION_LENS = """
 $NORMALIZATION
-$GLASS_SHADING
-$REFRACTION_PROFILE
+$CAPSULE
 uniform shader content;
 
 uniform float2 size;
@@ -153,11 +120,6 @@ uniform float2 offset;
 uniform float edgeWidth;
 uniform float refractionAmount;
 uniform float chromaticAberration;
-uniform float magnification;
-uniform float edgeShading;
-uniform float isNight;
-
-
 half4 main(float2 coord) {
     float2 halfSize = size * 0.5;
     float2 centeredCoord = (coord + offset) - halfSize;
@@ -166,34 +128,22 @@ half4 main(float2 coord) {
     float radial = length(delta);
     if (radial > radius + 1.5) return half4(0.0);
     float depth = max(radius - radial, 0.0);
-    float domeNorm = depth / radius;
-    float domeHeight = 1.0 - pow(max(1.0 - domeNorm, 0.0001), 2.2);
-    float magScale = 1.0 / (1.0 + magnification * domeHeight);
-    float2 baseCoord = coord + centeredCoord * (magScale - 1.0);
+    if (depth >= edgeWidth) return content.eval(coord);
 
-    if (depth >= edgeWidth) {
-        return content.eval(baseCoord);
-    }
-
-    float t = clamp(depth / max(edgeWidth, 0.001), 0.0, 1.0);
-    float edgeCurve = computeEdgeCurve(t);
-    float d = edgeCurve * refractionAmount;
+    // KernelSU's depth lens has a circular rim and an undistorted centre.
+    float arc = 1.0 - depth / max(edgeWidth, 0.001);
+    float d = (1.0 - sqrt(max(1.0 - arc * arc, 0.0))) * refractionAmount;
     float2 grad = normalizeOrZero(delta / max(radial, 0.0001) + normalizeOrZero(centeredCoord));
-
-    float2 refractedCoord = baseCoord + d * grad;
-    float cornerWeight = abs((centeredCoord.x * centeredCoord.y) / max(halfSize.x * halfSize.y, 0.001));
-    float dispersionIntensity = chromaticAberration * (0.20 + 0.55 * edgeCurve) * (0.35 + 0.65 * cornerWeight);
+    float2 refractedCoord = coord + d * grad;
+    // KernelSU's lens reverses the spectrum across each axis and ties separation to refraction.
+    float cornerWeight = (centeredCoord.x * centeredCoord.y) / max(halfSize.x * halfSize.y, 0.001);
+    float dispersionIntensity = chromaticAberration * clamp(cornerWeight, -1.0, 1.0);
     float2 dispersedCoord = d * grad * dispersionIntensity;
 
     half4 color;
     float dispSq = dot(dispersedCoord, dispersedCoord);
     if (dispSq < 0.0004) {
         color = content.eval(refractedCoord);
-    } else if (dispSq < 1.0) {
-        half4 fwd = content.eval(refractedCoord + dispersedCoord);
-        half4 ctr = content.eval(refractedCoord);
-        half4 bwd = content.eval(refractedCoord - dispersedCoord);
-        color = half4(fwd.r, ctr.g, bwd.b, ctr.a);
     } else {
         color = half4(0.0);
 
@@ -229,11 +179,6 @@ half4 main(float2 coord) {
         color.b += purple.b / 3.0;
         color.a += purple.a / 7.0;
     }
-
-    if (edgeShading > 0.001) {
-        float surfaceSlope = computeEdgeSlope(t, edgeCurve) * abs(refractionAmount) / max(edgeWidth, 0.001);
-        color = applyGlassShading(color, centeredCoord, halfSize, t, edgeShading, isNight, surfaceSlope, grad);
-    }
     return color;
 }
 """
@@ -242,39 +187,131 @@ half4 main(float2 coord) {
 $CAPSULE
 uniform float2 halfView;
 uniform float2 splitRange;
-uniform float strokeWidth;
+uniform float2 origin;
+uniform float density;
 uniform float highlightAlpha;
-uniform float rimIntensity;
-uniform float edgeShadowAlpha;
-uniform float specularIntensity;
+uniform float dark;
+uniform float lightTipAlpha;
 
 half4 main(float2 fragCoord) {
-    float2 localFrag = fragCoord;
+    float2 localFrag = fragCoord - origin;
     float2 hv = halfView;
     if (splitRange.x > 0.0) {
-        if (fragCoord.x < (splitRange.x + splitRange.y) * 0.5) {
+        if (localFrag.x < (splitRange.x + splitRange.y) * 0.5) {
             hv.x = splitRange.x * 0.5;
         } else {
             localFrag.x -= splitRange.y;
             hv.x -= splitRange.y * 0.5;
         }
     }
-    float radius = min(hv.x, hv.y);
-    float2 delta = capsuleDelta(localFrag - hv, hv, radius);
-    float radial = length(delta);
-    float depth = max(radius - radial, 0.0);
-    if (depth >= strokeWidth) return half4(0.0);
-    float2 normal = delta / max(radial, 0.0001);
-    float edge = 1.0 - smootherstep(depth / strokeWidth);
-    float band = 1.0 - smoothstep(max(strokeWidth - 1.0, 0.0), strokeWidth, depth);
-    float highlight = band * normal.y * normal.y;
-    if (specularIntensity > 0.0) {
-        float base = max(0.5 + 0.5 * normal.x, 0.0);
-        highlight += (1.0 - highlight) * specularIntensity * pow(base, 16.0) * edge;
+    // Add a directional highlight and inner bevel to the rim.
+    // Soften the contour against white backgrounds.
+    float2 p = localFrag - hv;
+    float radius = hv.y;
+    float x = abs(p.x) - (hv.x - radius);
+    float span = min(0.9 * radius, hv.x - radius);
+    float arcX = x;
+    float slope = 1.0;
+    if (x < span) {
+        float t = max((x + span) / (2.0 * span), 0.0);
+        arcX = span * t * t * t * (2.0 - t);
+        slope = t * t * (3.0 - 2.0 * t);
     }
-    float shine = highlight * rimIntensity;
-    float alpha = shine + (1.0 - shine) * edgeShadowAlpha * edge;
-    return half4(half3(shine), half(alpha)) * half(highlightAlpha);
+    float arcLength = max(length(float2(arcX, p.y)), 0.001);
+    float reach = dark < 0.5
+        ? max(density * 3.0, 2.0)
+        : density * 7.0;
+    float darkWidth = 0.5 * density;
+    float outerLimit = radius + darkWidth + 0.5;
+    if (arcLength >= outerLimit || arcLength < radius - reach) return half4(0.0);
+
+    float normalLength = x >= span
+        ? arcLength
+        : max(length(float2(arcX * slope, p.y)), 0.001);
+    float distance = (radius - arcLength) * (arcLength / normalLength);
+    float vertical = abs(p.y) / normalLength;
+    float pole = vertical * vertical;
+    float side = 1.0 - pole;
+    float u = x / radius;
+    float turn = smoothstep(-0.35, 0.0, u);
+    float width = mix(0.46, 0.5, max(dark, side)) * density;
+    float inside = clamp(distance + 0.5, 0.0, 1.0);
+    float outside = clamp(distance + width + 0.5, 0.0, 1.0) - inside;
+    float fadeWidth = max(density, 2.0);
+    if (dark > 0.5 && darkWidth < 1.0) {
+        float diagonal = 4.0 * pole * side;
+        float peak = outside * (side * outside + diagonal);
+        outside *= 1.0 - (1.0 - darkWidth) * peak;
+        fadeWidth = mix(fadeWidth, density, side);
+    }
+    float lightOutline = mix(0.082, 0.14, side);
+    float darkOutline = 0.48 * (0.88 * side + 0.12 * (1.0 - turn));
+    float outline = outside * mix(lightOutline, darkOutline, dark);
+    float inset = max(distance / density, 0.0);
+    float v = clamp(distance / fadeWidth, 0.0, 1.0);
+    float fade = 1.0 - smootherstep(v);
+    float edgeLight = dark < 0.5
+        ? lightTipAlpha * fade
+        : 0.16 * max(1.0 - inset / 0.98, 0.0);
+    float strength = mix(0.058, 0.32, dark);
+    float light = edgeLight * inside;
+
+    float top;
+    if (dark < 0.5) {
+        float band = 1.0 - smoothstep(max(density - 2.0, 0.0), density, distance);
+        top = 0.81 * band;
+    } else {
+        top = 0.33 * max(1.0 - inset / 1.16, 0.0) + 0.086 * exp(-inset / 1.7);
+        top *= 1.0 - 0.12 * turn;
+    }
+    light = mix(light, top * inside, pole);
+    float shadow = strength * mix(1.0, 0.5 * side, turn) * fade * (inside - light);
+    // The two facing caps concentrate the contour in the gap. Attenuate the
+    // premultiplied layer continuously with the normal, including the bevel.
+    float alpha = highlightAlpha;
+    if (splitRange.x > 0.0) {
+        alpha *= dark > 0.5 ? 0.85 : mix(0.88, 0.78, side);
+    }
+    return half4(light, light, light, light + shadow + outline) * half(alpha);
+}
+"""
+
+    // miuix EdgePeak.Dual for a capsule, using KernelSU's 1dp stroke and 2dp bevel.
+    const val DROPLET_EDGE = """
+$CAPSULE
+uniform float2 halfView;
+uniform float density;
+uniform float highlightAlpha;
+uniform float rimIntensity;
+uniform float specularIntensity;
+
+half4 main(float2 coord) {
+    float radius = min(halfView.x, halfView.y);
+    float sdf = length(capsuleDelta(coord - halfView, halfView, radius)) - radius;
+    float inner = 2.0 * density + 0.5;
+    if (sdf < -inner - 1.0 || sdf >= 0.5) return half4(0.0);
+
+    float width = max(min(density + 0.5, radius), 0.75);
+    float band = smoothstep(-width, -width + 1.0, sdf);
+    float2 offset = coord - floor(halfView);
+    float2 folded = abs(offset);
+    float bevel = max(radius, inner);
+    float2 reference = min(halfView - bevel, folded);
+    float2 toPoint = folded - reference;
+    float len = length(toPoint);
+    reference += (len > 0.0001 ? toPoint / len : float2(0.0, 1.0)) * (bevel - inner);
+    float2 normal = float2(0.0);
+    if (folded.x >= reference.x && folded.y >= reference.y) {
+        float depth = smoothstep(-inner, 0.0, sdf);
+        float2 xy = folded - reference;
+        float z2 = max(inner * inner - depth * depth, 0.0);
+        normal = xy * inversesqrt(max(dot(xy, xy) + z2, 0.000001)) * sign(offset);
+    }
+    // Fixed side light (1, 0, -0.05) and secondary light (0, 0.1, -0.5) at 40%.
+    float primary = normal.x * specularIntensity;
+    float light = rimIntensity * band * band + primary * primary / 1.0025 + normal.y * normal.y * (0.4 / 26.0);
+    float coverage = clamp(0.5 - sdf, 0.0, 1.0);
+    return half4(half(light * highlightAlpha * coverage));
 }
 """
 
@@ -291,8 +328,8 @@ half4 main(float2 fragCoord) {
     }"""
 
     private const val COLOR_FUNCTION = """
-    uniform float in_brightness;
-    uniform float in_contrast;
+    uniform float in_colorScale;
+    uniform float in_colorBias;
     uniform float in_saturation;
     uniform float in_ditherOffset;
 
@@ -324,13 +361,7 @@ half4 main(float2 fragCoord) {
             c = encodeSrgb(mix(float3(lum), lin, chromaScale));
         }
 
-        if (in_brightness != 0.0) {
-            c = mix(c, float3(1.0), in_brightness);
-        }
-
-        if (in_contrast != 1.0) {
-            c = (c - 0.5) * in_contrast + 0.5;
-        }
+        c = c * in_colorScale + in_colorBias;
 
         // Subpixel 8-bit dither eliminates gradient banding on blurred backdrops.
         float noise = fract(52.9829189 * fract(dot(floor(xy) + in_ditherOffset, float2(0.06711056, 0.00583715))));

@@ -98,6 +98,43 @@ class LiquidGlassGeometryTest {
         assertTrue(full.left + full.width <= 1232)
     }
 
+    @Test
+    fun horizontalStepIsStrictlyMonotonicNeverInvertsDirectionAndBoundsOverdrag() {
+        val minTabX = 40f
+        val maxTabX = 340f
+        val columnWidth = 100f
+
+        // Starting from any tab anchor, rightward deltas strictly increase targetX from pixel 1,
+        // and leftward deltas strictly decrease targetX from pixel 1 (never opposite to gesture).
+        var state = DropletController.HorizontalStep(virtualX = minTabX, targetX = minTabX)
+        repeat(40) {
+            val next = DropletController.stepHorizontalTarget(
+                state.virtualX, 8f, minTabX, maxTabX, columnWidth,
+            )
+            assertTrue("Rightward gesture must never move droplet left", next.targetX >= state.targetX)
+            state = next
+        }
+        assertTrue(state.targetX > maxTabX && state.targetX <= maxTabX + 18f)
+
+        // Even after dragging far outside the right edge (+500px), reversing left by 35px
+        // immediately moves the droplet left and crosses back inside maxTabX without dead wind-up.
+        val farRight = DropletController.stepHorizontalTarget(
+            state.virtualX, 500f, minTabX, maxTabX, columnWidth,
+        )
+        val reversedLeft = DropletController.stepHorizontalTarget(
+            farRight.virtualX, -35f, minTabX, maxTabX, columnWidth,
+        )
+        assertTrue(reversedLeft.targetX < farRight.targetX)
+        assertTrue(reversedLeft.targetX < maxTabX)
+
+        // Pure vertical excursion (deltaRowX == 0f) leaves horizontal target untouched.
+        val verticalOnly = DropletController.stepHorizontalTarget(
+            reversedLeft.virtualX, 0f, minTabX, maxTabX, columnWidth,
+        )
+        assertEquals(reversedLeft.virtualX, verticalOnly.virtualX, 0f)
+        assertEquals(reversedLeft.targetX, verticalOnly.targetX, 0f)
+    }
+
     private fun bounds(
         width: Int = 720,
         height: Int = 1280,

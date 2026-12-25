@@ -71,6 +71,7 @@ class SettingsMigrationTest {
             BottomTabLiquidGlassPreferences.ENABLED to false,
             TabPreferences.KEY_BOTTOM_TAB_LIQUID_GLASS to true,
             BottomTabLiquidGlassPreferences.POST_REPLY_BAR to true,
+            BottomTabLiquidGlassPreferences.SURFACE_ALPHA_RECALIBRATED to true,
         )
         val disabledStore = preferences(explicitlyDisabled)
         BottomTabLiquidGlassPreferences.ensureInitialized(disabledStore.prefs)
@@ -88,6 +89,55 @@ class SettingsMigrationTest {
         BottomTabLiquidGlassPreferences.ensureInitialized(widthStore.prefs)
         assertEquals(-70, BottomTabLiquidGlassPreferences.read(widthStore.prefs).replyWidthAdjustment)
         assertEquals(9, widths["unrelated"])
+
+        for (previousDefault in listOf(4, 30, 10)) {
+            val oldMarker = if (previousDefault == 10) "floating_bottom_bar_surface_alpha_recalibrated_v2"
+                else "floating_bottom_bar_surface_alpha_recalibrated"
+            val legacyDefaultAlpha = mutableMapOf<String, Any>(
+                BottomTabLiquidGlassPreferences.ENABLED to true,
+                BottomTabLiquidGlassPreferences.SURFACE_ALPHA_PERCENT to previousDefault,
+                oldMarker to true,
+            )
+            val alphaStore = TestPreferences(
+                legacyDefaultAlpha,
+                readMethods = setOf("getBoolean", "getInt"),
+                editorMethods = setOf("putBoolean", "putInt", "remove", "apply"),
+            )
+            BottomTabLiquidGlassPreferences.ensureInitialized(alphaStore.prefs)
+            assertEquals(BottomTabLiquidGlassConfig.DEFAULT_SURFACE_ALPHA_PERCENT,
+                BottomTabLiquidGlassPreferences.read(alphaStore.prefs).surfaceAlphaPercent)
+            assertFalse(legacyDefaultAlpha.containsKey(oldMarker))
+            legacyDefaultAlpha[BottomTabLiquidGlassPreferences.SURFACE_ALPHA_PERCENT] = previousDefault
+            BottomTabLiquidGlassPreferences.ensureInitialized(alphaStore.prefs)
+            assertEquals(previousDefault, BottomTabLiquidGlassPreferences.read(alphaStore.prefs).surfaceAlphaPercent)
+            assertEquals(1, alphaStore.applies)
+        }
+
+        val defaultAlpha = BottomTabLiquidGlassConfig.DEFAULT_SURFACE_ALPHA_PERCENT
+        for ((stored, expected) in listOf(4 to defaultAlpha, 30 to defaultAlpha, 10 to 10, 18 to 18, 40 to 40)) {
+            val unmarked = preferences(mutableMapOf(
+                BottomTabLiquidGlassPreferences.ENABLED to true,
+                BottomTabLiquidGlassPreferences.SURFACE_ALPHA_PERCENT to stored,
+            ))
+            repeat(2) { BottomTabLiquidGlassPreferences.ensureInitialized(unmarked.prefs) }
+            assertEquals(expected, BottomTabLiquidGlassPreferences.read(unmarked.prefs).surfaceAlphaPercent)
+            assertEquals(1, unmarked.applies)
+        }
+        for (custom in listOf(0, 4, 30, 40)) {
+            val v2 = TestPreferences(
+                mutableMapOf(
+                    BottomTabLiquidGlassPreferences.ENABLED to true,
+                    BottomTabLiquidGlassPreferences.SURFACE_ALPHA_PERCENT to custom,
+                    "floating_bottom_bar_surface_alpha_recalibrated_v2" to true,
+                ),
+                readMethods = setOf("getBoolean", "getInt"),
+                editorMethods = setOf("putBoolean", "remove", "apply"),
+            )
+            BottomTabLiquidGlassPreferences.ensureInitialized(v2.prefs)
+            assertEquals(custom, BottomTabLiquidGlassPreferences.read(v2.prefs).surfaceAlphaPercent)
+            BottomTabLiquidGlassPreferences.ensureInitialized(v2.prefs)
+            assertEquals(1, v2.applies)
+        }
     }
 
     @Test
