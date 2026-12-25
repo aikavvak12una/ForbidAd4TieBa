@@ -1,40 +1,34 @@
 package com.forbidad4tieba.hook.feature.web
 
 import android.content.Context
-import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.SettingsSnapshot
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.PlainUrlMessageDataSymbols
 import com.forbidad4tieba.hook.symbol.model.PlainUrlMessageDispatchSymbols
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.setTestSettings
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlainUrlMessageHookTest {
     private val dispatch = Manager::class.java.getDeclaredMethod("dispatch", Response::class.java)
-    private val settingsField = ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply { isAccessible = true }
-    private val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
 
     @Test
     fun disabledWrongCommandAndPrivateRoutesPreserveHostWithoutUnnecessaryReads() = withRuntime { api ->
         install { _, _ -> error("private routes must remain in the host") }
         val hostResult = Any()
-        setSettings(SettingsSnapshot.bootstrap())
+        setTestSettings(SettingsSnapshot.bootstrap())
         val disabled = CustomResponse(2001332, Payload(16, "user", "caption"))
         assertSame(hostResult, invoke(api, disabled) { hostResult })
         assertEquals(0, disabled.commandReads)
         assertEquals(0, Application.contextReads)
 
-        setSettings(SettingsSnapshot.bootstrap().copy(isCommentAvatarDirectProfileEnabled = true))
+        setTestSettings(SettingsSnapshot.bootstrap().copy(isCommentAvatarDirectProfileEnabled = true))
         val wrongCommand = CustomResponse(7, Payload(16, "user", "caption"))
         assertSame(hostResult, invoke(api, wrongCommand) { hostResult })
         assertEquals(0, wrongCommand.dataReads)
@@ -89,27 +83,16 @@ class PlainUrlMessageHookTest {
             }
         } as XposedInterface.Chain)
 
-    private fun setSettings(settings: SettingsSnapshot) = settingsField.set(ConfigManager, settings)
-
-    private fun withRuntime(test: (FakeHookApi) -> Unit) {
-        val oldSettings = settingsField.get(ConfigManager)
-        val oldModule = moduleField.get(XposedCompat)
-        val api = FakeHookApi(allowLog = true)
+    private fun withRuntime(test: (FakeHookApi) -> Unit) = withHookRuntime { api ->
         try {
             Application.contextReads = 0
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
-            setSettings(SettingsSnapshot.bootstrap().copy(isCommentAvatarDirectProfileEnabled = true))
+            setTestSettings(SettingsSnapshot.bootstrap().copy(isCommentAvatarDirectProfileEnabled = true))
             test(api)
         } finally {
             (PlainUrlDirectBrowserHook::class.java.getDeclaredField("installed")
                 .apply { isAccessible = true }.get(null) as AtomicBoolean).set(false)
             (PlainUrlDirectBrowserHook::class.java.getDeclaredField("installedMethodKeys")
                 .apply { isAccessible = true }.get(null) as MutableSet<*>).clear()
-            settingsField.set(ConfigManager, oldSettings)
-            moduleField.set(XposedCompat, oldModule)
-            val hooks = RuntimeHooks::class.java.getDeclaredField("hooks")
-                .apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-            assertTrue(hooks.rollback().isEmpty())
         }
     }
 

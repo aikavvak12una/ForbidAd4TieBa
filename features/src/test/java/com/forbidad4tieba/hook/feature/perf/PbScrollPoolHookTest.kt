@@ -5,14 +5,10 @@ import android.util.AttributeSet
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.contract.PbFloorPoolApi
 import com.forbidad4tieba.hook.symbol.contract.PbScrollPoolTargets
-import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -23,7 +19,7 @@ import java.util.WeakHashMap
 @Suppress("UNUSED_PARAMETER")
 class PbScrollPoolHookTest {
     @Test
-    fun textViewNullFixReplacesNullOnlyWhenEnabledAndShortCircuitsWhenDisabled() = withRuntime { api ->
+    fun textViewNullFixReplacesNullOnlyWhenEnabledAndShortCircuitsWhenDisabled() = withHookRuntime { api ->
         val setText = TextFixture::class.java.getDeclaredMethod(
             "setText",
             CharSequence::class.java,
@@ -100,21 +96,6 @@ class PbScrollPoolHookTest {
         pool.caps.clear()
         assertEquals(0, PbScrollPoolHook.applyFloorPoolCaps(floor2, floorPool, seenPools))
         assertTrue(pool.caps.isEmpty())
-    }
-
-    private fun withRuntime(test: (FakeHookApi) -> Unit) {
-        val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val oldModule = moduleField.get(XposedCompat)
-        val api = FakeHookApi(allowLog = true)
-        try {
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
-            test(api)
-        } finally {
-            moduleField.set(XposedCompat, oldModule)
-            val hooks = RuntimeHooks::class.java.getDeclaredField("hooks")
-                .apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-            assertTrue(hooks.rollback().isEmpty())
-        }
     }
 
     private fun XposedInterface.Hooker.call(

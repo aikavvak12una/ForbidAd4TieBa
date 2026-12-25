@@ -1,18 +1,17 @@
 package com.forbidad4tieba.hook.feature.ui
 import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.TabPreferences
-import com.forbidad4tieba.hook.core.OwnedHookSet
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.symbol.model.HomeTabItemTargets
 import com.forbidad4tieba.hook.symbol.model.HomeTabResolvedSymbols
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.releaseRuntimeHooks
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 import java.lang.reflect.Proxy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
-import org.junit.Assert.assertTrue
 import org.junit.Test
 internal fun XposedInterface.Hooker.call(
     args: List<Any?> = emptyList(),
@@ -50,9 +49,7 @@ class HomeTabFixedHookTest {
         ),
     )
     @After fun release() {
-        val hooks = RuntimeHooks::class.java.getDeclaredField("hooks")
-            .apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-        assertTrue(hooks.rollback().isEmpty())
+        releaseRuntimeHooks()
         ConfigManager.updateRuntimeSettings { previous }
     }
     @Test fun fixedModeKeepsRawCatalogAndFallsBackForEmptyOrDisabledInput() {

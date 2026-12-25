@@ -1,13 +1,9 @@
 package com.forbidad4tieba.hook.feature.ui
 
 import android.app.Activity
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.HistorySearchSymbols
-import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
@@ -39,12 +35,9 @@ class HistorySearchHookTest {
         assertEquals(1, second.reads)
     }
 
-    private fun withPage(test: (Page, (List<Item>) -> Unit, (String) -> Unit) -> Unit) {
-        val module = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
+    private fun withPage(test: (Page, (List<Item>) -> Unit, (String) -> Unit) -> Unit) = withHookRuntime { api ->
         val targets = HistorySearchHook::class.java.getDeclaredField("sRuntimeTargets").apply { isAccessible = true }
-        val previousModule = module.get(null)
         val previousTargets = targets.get(null)
-        val api = FakeHookApi(allowLog = true)
         val unsafe = Unsafe::class.java.getDeclaredField("theUnsafe").apply { isAccessible = true }.get(null) as Unsafe
         val page = (unsafe.allocateInstance(Page::class.java) as Page).apply { adapter = Adapter(); items = emptyList() }
         val publish = Page::class.java.getMethod("publish", List::class.java)
@@ -63,7 +56,6 @@ class HistorySearchHookTest {
             checkNotNull(api.callbacks[method]).intercept(chain)
         }
         try {
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
             val author = Item::class.java.getMethod("getAuthor")
             val empty = Item::class.java.getMethod("empty")
             HistorySearchHook.hook(HistorySearchSymbols(
@@ -76,9 +68,9 @@ class HistorySearchHookTest {
         } finally {
             try {
                 if (api.callbacks[destroy] != null) invoke(destroy, emptyList()) {}
-                val hooks = RuntimeHooks::class.java.getDeclaredField("hooks").apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-                assertTrue(hooks.rollback().isEmpty())
-            } finally { targets.set(null, previousTargets); module.set(null, previousModule) }
+            } finally {
+                targets.set(null, previousTargets)
+            }
         }
     }
 

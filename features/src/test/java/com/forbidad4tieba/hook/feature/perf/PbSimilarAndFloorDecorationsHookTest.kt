@@ -4,15 +4,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Paint
 import android.view.View
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.feature.ad.PbSimilarRecommendHook
 import com.forbidad4tieba.hook.feature.ui.PbFloorDecorationsHook
 import com.forbidad4tieba.hook.symbol.contract.PbFloorDecorationsTargets
-import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -23,7 +19,7 @@ import java.lang.reflect.Proxy
 @Suppress("UNUSED_PARAMETER")
 class PbSimilarAndFloorDecorationsHookTest {
     @Test
-    fun similarRecommendHookShortCircuitsWhenEnabledAndProceedsWhenDisabled() = withRuntime { api ->
+    fun similarRecommendHookShortCircuitsWhenEnabledAndProceedsWhenDisabled() = withHookRuntime { api ->
         val insert = Fixture::class.java.getDeclaredMethod("insertSimilar", Any::class.java, ArrayList::class.java, Int::class.javaPrimitiveType, Any::class.java)
         var enabled = false
         PbSimilarRecommendHook.install(api.value, insert) { enabled }
@@ -51,7 +47,7 @@ class PbSimilarAndFloorDecorationsHookTest {
     }
 
     @Test
-    fun onlyPostPageBindingsOverrideSharedDecorationMethods() = withRuntime { api ->
+    fun onlyPostPageBindingsOverrideSharedDecorationMethods() = withHookRuntime { api ->
         val type = Fixture::class.java
         val dispatch = type.getDeclaredMethod("dispatchAvatar", View::class.java)
         val pendant = type.getDeclaredMethod("getPendantData")
@@ -115,21 +111,6 @@ class PbSimilarAndFloorDecorationsHookTest {
         var layer = View.LAYER_TYPE_NONE
         override fun getLayerType(): Int = layer
         override fun setLayerType(layerType: Int, paint: Paint?) { layer = layerType }
-    }
-
-    private fun withRuntime(test: (FakeHookApi) -> Unit) {
-        val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val oldModule = moduleField.get(XposedCompat)
-        val api = FakeHookApi(allowLog = true)
-        try {
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
-            test(api)
-        } finally {
-            moduleField.set(XposedCompat, oldModule)
-            val hooks = RuntimeHooks::class.java.getDeclaredField("hooks")
-                .apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-            assertTrue(hooks.rollback().isEmpty())
-        }
     }
 
     private fun XposedInterface.Hooker.call(

@@ -1,13 +1,13 @@
 package com.forbidad4tieba.hook.feature.ui
 import android.graphics.Canvas
 import android.view.View
-import com.forbidad4tieba.hook.core.OwnedHookSet
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.symbol.contract.RedDotLayer
 import com.forbidad4tieba.hook.symbol.contract.RedDotMessageTargets
 import com.forbidad4tieba.hook.symbol.contract.RedDotResourceSetter
 import com.forbidad4tieba.hook.symbol.contract.RedDotTargets
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.releaseRuntimeHooks
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Proxy
 import org.junit.After
@@ -22,9 +22,7 @@ class HomeTabRedDotBlockHookTest {
     private val text = Badge::class.java.getDeclaredMethod("getRedNum")
 
     @After fun release() {
-        val hooks = RuntimeHooks::class.java.getDeclaredField("hooks")
-            .apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-        assertTrue(hooks.rollback().isEmpty())
+        releaseRuntimeHooks()
     }
     @Test fun contentLabelsAndReaderFailuresPreserveTheHostModel() {
         val api = FakeHookApi(); val badge = Badge()

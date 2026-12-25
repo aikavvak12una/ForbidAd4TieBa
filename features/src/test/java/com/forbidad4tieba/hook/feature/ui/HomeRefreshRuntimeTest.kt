@@ -1,16 +1,13 @@
 package com.forbidad4tieba.hook.feature.ui
 import com.forbidad4tieba.hook.InstallState
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.AutoRefreshSymbols
 import com.forbidad4tieba.hook.symbol.model.HomeRefreshCarrier as C
 import com.forbidad4tieba.hook.symbol.model.HomeRefreshField as F
 import com.forbidad4tieba.hook.symbol.model.HomeRefreshFlowSymbols
 import com.forbidad4tieba.hook.symbol.model.HomeRefreshMethod as M
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -85,23 +82,18 @@ class HomeRefreshRuntimeTest {
         assertEquals(1, f.sent)
     }
 
-    private fun withRuntime(test: (Fixture) -> Unit) {
-        val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val previous = moduleField.get(null)
-        val api = FakeHookApi(allowLog = true)
-        var fixture: Fixture? = null
+    private fun withRuntime(test: (Fixture) -> Unit) = withHookRuntime { api ->
+        val fixture = Fixture(api).also { ENV = it }
         try {
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
-            fixture = Fixture(api).also { ENV = it }
             assertEquals(InstallState.INSTALLED, fixture.runtime.install().state)
             test(fixture)
         } finally {
             try {
-                api.failUnhook.clear(); fixture?.runtime?.release()
-                val hooks = RuntimeHooks::class.java.getDeclaredField("hooks")
-                    .apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-                assertTrue(hooks.rollback().isEmpty())
-            } finally { ENV = null; moduleField.set(null, previous) }
+                api.failUnhook.clear()
+                fixture.runtime.release()
+            } finally {
+                ENV = null
+            }
         }
     }
     internal class Fixture(val api: FakeHookApi) {

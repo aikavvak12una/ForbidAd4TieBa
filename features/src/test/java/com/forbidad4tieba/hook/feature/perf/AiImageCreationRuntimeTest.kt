@@ -1,12 +1,11 @@
 package com.forbidad4tieba.hook.feature.perf
 
 import com.forbidad4tieba.hook.InstallState
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.symbol.model.AiImageCreationSymbols
 import com.forbidad4tieba.hook.symbol.model.AiImageField
 import com.forbidad4tieba.hook.symbol.model.AiImageMethod as M
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.releaseRuntimeHooks
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
@@ -75,8 +74,7 @@ class AiImageCreationRuntimeTest {
         try { test(api, runtime) }
         finally {
             api.failUnhook.clear(); runtime.release()
-            val owned = RuntimeHooks::class.java.getDeclaredField("hooks").apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-            assertTrue(owned.rollback().isEmpty())
+            releaseRuntimeHooks()
         }
     }
 

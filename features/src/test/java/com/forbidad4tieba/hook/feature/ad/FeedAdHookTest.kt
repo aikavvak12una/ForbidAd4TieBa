@@ -6,6 +6,7 @@ import com.forbidad4tieba.hook.config.SettingsSnapshot
 import com.forbidad4tieba.hook.config.ModelScoreSettings
 import com.forbidad4tieba.hook.symbol.model.CustomPostCardFilterSymbols
 import com.forbidad4tieba.hook.symbol.model.FeedAdSymbols
+import com.forbidad4tieba.hook.testing.setTestSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -413,13 +414,12 @@ class FeedAdHookTest {
         )
 
     private fun withSettings(settings: SettingsSnapshot, block: () -> Unit) {
-        val field = ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply { isAccessible = true }
-        val original = field.get(ConfigManager)
+        val original = ConfigManager.snapshot()
         try {
-            field.set(ConfigManager, settings)
+            setTestSettings(settings)
             block()
         } finally {
-            field.set(ConfigManager, original)
+            setTestSettings(original)
         }
     }
 

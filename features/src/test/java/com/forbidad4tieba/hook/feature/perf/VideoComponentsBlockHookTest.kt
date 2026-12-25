@@ -3,13 +3,13 @@ package com.forbidad4tieba.hook.feature.perf
 import com.forbidad4tieba.hook.HookInstallContext
 import com.forbidad4tieba.hook.InstallState
 import com.forbidad4tieba.hook.config.SettingsSnapshot
-import com.forbidad4tieba.hook.core.OwnedHookSet
 import com.forbidad4tieba.hook.core.RuntimeHooks
 import com.forbidad4tieba.hook.symbol.model.HookSymbols
 import com.forbidad4tieba.hook.symbol.model.VideoDisableResult
 import com.forbidad4tieba.hook.symbol.model.VideoDisableSymbols
 import com.forbidad4tieba.hook.symbol.model.VideoDisableTarget
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.releaseRuntimeHooks
 import io.github.libxposed.api.XposedInterface
 import java.lang.reflect.Executable
 import java.lang.reflect.Method
@@ -36,9 +36,7 @@ class VideoComponentsBlockHookTest {
     @After
     fun release() {
         apis.forEach { it.failUnhook.clear() }
-        val owned = RuntimeHooks::class.java.getDeclaredField("hooks").apply { isAccessible = true }
-            .get(null) as OwnedHookSet<*, *>
-        assertTrue(owned.rollback().isEmpty())
+        releaseRuntimeHooks()
         VideoComponentsBlockHook::class.java.getDeclaredField("installation")
             .apply { isAccessible = true }.set(null, null)
         apis.clear()

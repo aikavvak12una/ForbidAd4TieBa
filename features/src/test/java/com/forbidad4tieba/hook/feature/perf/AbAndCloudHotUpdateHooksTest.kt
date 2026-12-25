@@ -7,15 +7,11 @@ import com.forbidad4tieba.hook.config.HostCapabilities
 import com.forbidad4tieba.hook.config.PerformancePreferences
 import com.forbidad4tieba.hook.config.RemoteSettingsPolicy
 import com.forbidad4tieba.hook.config.UserSettings
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.feature.privacy.MsaoaidsecBlockHook
 import com.forbidad4tieba.hook.symbol.contract.CloudHotUpdateTargets
 import com.forbidad4tieba.hook.symbol.model.HookFeatureKey
-import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.io.File
 import java.lang.reflect.Proxy
 import java.nio.file.Files
@@ -27,7 +23,7 @@ import org.junit.Test
 
 class AbAndCloudHotUpdateHooksTest {
     @Test
-    fun abTestOptOverridesConfiguredSidsAndControlSuffixesAndPassesThroughUnknown() = withRuntime { api ->
+    fun abTestOptOverridesConfiguredSidsAndControlSuffixesAndPassesThroughUnknown() = withHookRuntime { api ->
         val isExistSid = FakeHost::class.java.getDeclaredMethod("isExistSid", String::class.java)
         var enabled = false
         AbTestOptHook.install(api.value, isExistSid) { enabled }
@@ -57,7 +53,7 @@ class AbAndCloudHotUpdateHooksTest {
     }
 
     @Test
-    fun cloudHotUpdateBlocksTitanLoadAndRuntimeChannelsOnlyWhenEnabled() = withRuntime { api ->
+    fun cloudHotUpdateBlocksTitanLoadAndRuntimeChannelsOnlyWhenEnabled() = withHookRuntime { api ->
         val load = FakeHost::class.java.getDeclaredMethod("load")
         val pmsPost = FakeHost::class.java.getDeclaredMethod("pmsPost")
         val h5Fetch = FakeHost::class.java.getDeclaredMethod("h5Fetch")
@@ -117,7 +113,7 @@ class AbAndCloudHotUpdateHooksTest {
     }
 
     @Test
-    fun msaoaidsecBlockInterceptsTargetLibraryOnly() = withRuntime { api ->
+    fun msaoaidsecBlockInterceptsTargetLibraryOnly() = withHookRuntime { api ->
         val loadLibrary = FakeHost::class.java.getDeclaredMethod(
             "loadLibrary0",
             ClassLoader::class.java,
@@ -174,21 +170,6 @@ class AbAndCloudHotUpdateHooksTest {
         ).snapshot
         assertFalse(toggledEval.isAbFlagsOptimized)
         assertTrue(toggledEval.isCloudHotUpdateBlocked)
-    }
-
-    private fun withRuntime(test: (FakeHookApi) -> Unit) {
-        val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val oldModule = moduleField.get(XposedCompat)
-        val api = FakeHookApi(allowLog = true)
-        try {
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
-            test(api)
-        } finally {
-            moduleField.set(XposedCompat, oldModule)
-            val hooks = RuntimeHooks::class.java.getDeclaredField("hooks")
-                .apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-            assertTrue(hooks.rollback().isEmpty())
-        }
     }
 
     private fun XposedInterface.Hooker.call(

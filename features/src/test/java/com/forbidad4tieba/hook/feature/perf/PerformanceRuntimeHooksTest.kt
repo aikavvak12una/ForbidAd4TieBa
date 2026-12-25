@@ -1,14 +1,10 @@
 package com.forbidad4tieba.hook.feature.perf
 
-import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.SettingsSnapshot
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.PerformanceAbTarget
-import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.setTestSettings
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Method
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
@@ -18,7 +14,7 @@ import org.junit.Test
 
 class PerformanceRuntimeHooksTest {
     @Test
-    fun cookieHooksOnlyVerifiedAbAndDisablingRestoresTheHostCallback() = withRuntime { api ->
+    fun cookieHooksOnlyVerifiedAbAndDisablingRestoresTheHostCallback() = withHookRuntime { api ->
         val cookie = method("cookie")
         val abMethods = mapOf(
             PerformanceAbTarget.COOKIE_REPEATED.methodName to cookie,
@@ -43,7 +39,7 @@ class PerformanceRuntimeHooksTest {
     }
 
     @Test
-    fun swanPreloadSuppressesTargetWhileEnabledAndProceedsWhenDisabled() = withRuntime { api ->
+    fun swanPreloadSuppressesTargetWhileEnabledAndProceedsWhenDisabled() = withHookRuntime { api ->
         val execute = method("execute")
         var enabled = false
         SwanPreloadHook.install(api.value, listOf(execute)) { enabled }
@@ -63,27 +59,7 @@ class PerformanceRuntimeHooksTest {
     }
 
     private fun setEnabled(enabled: Boolean) {
-        ConfigManager::class.java.getDeclaredField("settingsSnapshot")
-            .apply { isAccessible = true }
-            .set(ConfigManager, SettingsSnapshot.bootstrap().copy(isCookieSyncDedupEnabled = enabled))
-    }
-
-    private fun withRuntime(test: (FakeHookApi) -> Unit) {
-        val settingsField = ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply { isAccessible = true }
-        val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val oldSettings = settingsField.get(ConfigManager)
-        val oldModule = moduleField.get(XposedCompat)
-        val api = FakeHookApi(allowLog = true)
-        try {
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
-            test(api)
-        } finally {
-            settingsField.set(ConfigManager, oldSettings)
-            moduleField.set(XposedCompat, oldModule)
-            val hooks = RuntimeHooks::class.java.getDeclaredField("hooks")
-                .apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-            assertTrue(hooks.rollback().isEmpty())
-        }
+        setTestSettings(SettingsSnapshot.bootstrap().copy(isCookieSyncDedupEnabled = enabled))
     }
 
     private fun method(name: String): Method = Fixture::class.java.getDeclaredMethod(name)

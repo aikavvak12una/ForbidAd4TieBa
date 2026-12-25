@@ -1,15 +1,8 @@
 package com.forbidad4tieba.hook.feature.ad
 
-import com.forbidad4tieba.hook.config.ConfigManager
 import com.forbidad4tieba.hook.config.SettingsSnapshot
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.CloudDialogSymbols
-import com.forbidad4tieba.hook.testing.FakeHookApi
-import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
-import java.lang.reflect.Proxy
+import com.forbidad4tieba.hook.testing.setTestSettings
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -32,7 +25,7 @@ class CloudDialogHookTest {
     )
 
     @Test
-    fun oneInstalledCallbackSwitchesModesAndNeverStartsRejectedAttempts() = withRuntime { api ->
+    fun oneInstalledCallbackSwitchesModesAndNeverStartsRejectedAttempts() = withAdRuntime(CloudDialogHook) { api ->
         setMode(enabled = true, strict = false)
         CloudDialogHook.hook(targets)
         val callback = api.callbacks.getValue(admission)
@@ -63,14 +56,14 @@ class CloudDialogHookTest {
     }
 
     @Test
-    fun masterOffAndReleasedCallbacksReadNoHostArguments() = withRuntime { api ->
+    fun masterOffAndReleasedCallbacksReadNoHostArguments() = withAdRuntime(CloudDialogHook) { api ->
         setMode(enabled = true, strict = true)
         CloudDialogHook.hook(targets)
         val callback = api.callbacks.getValue(admission)
         val result = Any()
         setMode(enabled = false, strict = true)
         assertSame(result, callback.call(null) { result })
-        release()
+        releaseAdHooks(CloudDialogHook)
         setMode(enabled = true, strict = true)
         assertSame(result, callback.call(null) { result })
     }
@@ -98,45 +91,11 @@ class CloudDialogHookTest {
         listOf(Context(), Data(name, url, listOfNotNull(type?.let(::Strategy))), JSONObject())
 
     private fun setMode(enabled: Boolean, strict: Boolean) {
-        ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply { isAccessible = true }
-            .set(ConfigManager, SettingsSnapshot.bootstrap().copy(
-                isCloudDialogAdBlockEnabled = enabled,
-                isCloudDialogWhitelistEnabled = strict,
-            ))
+        setTestSettings(SettingsSnapshot.bootstrap().copy(
+            isCloudDialogAdBlockEnabled = enabled,
+            isCloudDialogWhitelistEnabled = strict,
+        ))
     }
-
-    private fun withRuntime(test: (FakeHookApi) -> Unit) {
-        val settingsField = ConfigManager::class.java.getDeclaredField("settingsSnapshot").apply { isAccessible = true }
-        val moduleField = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val oldSettings = settingsField.get(ConfigManager)
-        val oldModule = moduleField.get(XposedCompat)
-        val api = FakeHookApi(allowLog = true)
-        try {
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
-            test(api)
-        } finally {
-            release()
-            settingsField.set(ConfigManager, oldSettings)
-            moduleField.set(XposedCompat, oldModule)
-        }
-    }
-
-    private fun release() {
-        val owned = CloudDialogHook::class.java.getDeclaredField("installedMethods\$delegate").apply { isAccessible = true }.get(null) as Lazy<*>
-        assertTrue((owned.value as OwnedHookSet<*, *>).rollback().isEmpty())
-        val runtime = RuntimeHooks::class.java.getDeclaredField("hooks").apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-        assertTrue(runtime.rollback().isEmpty())
-    }
-
-    private fun XposedInterface.Hooker.call(args: List<Any?>?, host: () -> Any?): Any? = intercept(
-        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(XposedInterface.Chain::class.java)) { _, method, _ ->
-            when (method.name) {
-                "getArgs" -> checkNotNull(args) { "Disabled callback read host arguments" }
-                "proceed" -> host()
-                else -> error("Unexpected callback work: ${method.name}")
-            }
-        } as XposedInterface.Chain,
-    )
 
     class Data(@JvmField val dialogName: String, @JvmField val dialogUrl: String, @JvmField val dialogStrategy: List<Strategy>)
     class Strategy(private val value: String) { fun type() = value }

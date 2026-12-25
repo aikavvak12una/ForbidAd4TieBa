@@ -1,12 +1,9 @@
 package com.forbidad4tieba.hook.feature.ui
 
-import com.forbidad4tieba.hook.core.OwnedHookSet
-import com.forbidad4tieba.hook.core.RuntimeHooks
-import com.forbidad4tieba.hook.core.XposedCompat
 import com.forbidad4tieba.hook.symbol.model.PbAutoReplyFlowTargets
 import com.forbidad4tieba.hook.testing.FakeHookApi
+import com.forbidad4tieba.hook.testing.withHookRuntime
 import io.github.libxposed.api.XposedInterface
-import io.github.libxposed.api.XposedModule
 import java.lang.reflect.Proxy
 import org.junit.Assert.*
 import org.junit.Test
@@ -70,20 +67,14 @@ class PbAutoReplyFlowTest {
         assertEquals(1, proceeds)
     }
 
-    private fun withFlow(test: (FakeHookApi, PbAutoReplyFlow) -> Unit) {
-        val module = XposedCompat::class.java.getDeclaredField("module").apply { isAccessible = true }
-        val previous = module.get(null)
-        val api = FakeHookApi(allowLog = true)
+    private fun withFlow(test: (FakeHookApi, PbAutoReplyFlow) -> Unit) = withHookRuntime { api ->
         val flow = PbAutoReplyFlow(targets)
         try {
-            XposedCompat.attachModule(object : XposedModule() {}.apply { attachFramework(api.value) {} })
             test(api, flow)
         } finally {
-            api.failInstall.clear(); api.failUnhook.clear()
-            try { flow.close() } finally {
-                val hooks = RuntimeHooks::class.java.getDeclaredField("hooks").apply { isAccessible = true }.get(null) as OwnedHookSet<*, *>
-                try { assertTrue(hooks.rollback().isEmpty()) } finally { module.set(null, previous) }
-            }
+            api.failInstall.clear()
+            api.failUnhook.clear()
+            flow.close()
         }
     }
 
