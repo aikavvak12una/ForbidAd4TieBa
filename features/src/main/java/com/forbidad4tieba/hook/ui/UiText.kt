@@ -240,7 +240,7 @@ object UiText {
         const val CUSTOM_POST_FILTER_KEYWORD_DIALOG_TITLE = CUSTOM_POST_FILTER_FORUM_KEYWORD_LABEL
         const val CUSTOM_POST_FILTER_KEYWORD_GUIDE = "按吧名屏蔽首页推荐帖"
         const val CUSTOM_POST_FILTER_CONTENT_KEYWORD_DIALOG_TITLE = CUSTOM_POST_FILTER_CONTENT_KEYWORD_LABEL
-        const val CUSTOM_POST_FILTER_CONTENT_KEYWORD_GUIDE = "按标题或摘要屏蔽首页和吧内的帖子。"
+        const val CUSTOM_POST_FILTER_CONTENT_KEYWORD_GUIDE = "按标题或摘要屏蔽首页和吧内的帖子"
         const val KEYWORD_LITERAL = "关键词"
         const val KEYWORD_REGEX = "正则"
         const val KEYWORD_HINT = "输入关键词"
@@ -250,7 +250,7 @@ object UiText {
         const val KEYWORD_NO_RULES = "尚未添加规则"
         const val KEYWORD_EMPTY = "请输入有效内容"
         const val KEYWORD_DUPLICATE = "规则已存在"
-        const val KEYWORD_REGEX_INVALID = "请检查正则语法，RE2 不支持前后查找和反向引用。"
+        const val KEYWORD_REGEX_INVALID = "请检查正则语法，RE2 不支持前后查找和反向引用"
         const val KEYWORD_REGEX_EMPTY = "该正则可能匹配空内容，容易误屏蔽，请修改后再添加"
         fun keywordRegexComplexity(length: Int) = "正则过于复杂，请减少重复次数或缩短表达式（最多 $length 个字符）"
         fun keywordRegexLimit(count: Int) = "每组最多添加 $count 条正则"
@@ -373,11 +373,11 @@ object UiText {
         const val REPLY_VISIBILITY_PROBE_CODE_EMPTY_RESPONSE = "empty_response"
         const val REPLY_VISIBILITY_PROBE_CODE_MISSING_RESULT = "missing_result"
         const val REPLY_VISIBILITY_PROBE_CODE_TIMEOUT = "timeout"
-        const val REPLY_VISIBILITY_PROBE_SEND_FAILED = "评论发送验证请求发送失败。"
-        const val REPLY_VISIBILITY_PROBE_EMPTY_RESPONSE = "评论发送验证响应为空。"
-        const val REPLY_VISIBILITY_PROBE_TIMEOUT = "评论发送验证响应超时。"
+        const val REPLY_VISIBILITY_PROBE_SEND_FAILED = "评论发送验证请求发送失败"
+        const val REPLY_VISIBILITY_PROBE_EMPTY_RESPONSE = "评论发送验证响应为空"
+        const val REPLY_VISIBILITY_PROBE_TIMEOUT = "评论发送验证响应超时"
         const val REPLY_VISIBILITY_PROBE_MISSING_RESULT =
-            "无法获取点赞响应 error_code/error_msg。"
+            "无法获取点赞响应 error_code/error_msg"
         fun replyVisibilityProbeResult(message: String, code: String): String = "$message（$code）"
 
         fun replyVisibilityProbeMaxAttemptsDesc(min: Int, max: Int, defaultValue: Int): String =
@@ -453,11 +453,11 @@ object UiText {
         const val PERFORMANCE_OPTIMIZATION_DIALOG_TITLE = "性能优化"
         const val PERFORMANCE_OPTIMIZATION_SAVED = "性能优化配置已保存"
         const val COOKIE_SYNC_DEDUP_LABEL = "Cookie 同步去重"
-        const val COOKIE_SYNC_DEDUP_DESC = "减少创建 WebView 时重复执行的 Cookie 同步。\n* 登录态刷新出现异常时，请关闭本项并重启贴吧"
+        const val COOKIE_SYNC_DEDUP_DESC = "减少创建 WebView 时重复执行的 Cookie 同步\n* 登录态刷新出现异常时，请关闭本项并重启贴吧"
         const val OPTIMIZE_AB_FLAGS_LABEL = "优化宿主 AB 实验策略"
-        const val OPTIMIZE_AB_FLAGS_DESC = "接管宿主部分性能与广告相关 AB 实验开关，减少广告预加载、日志上报和启动冗余任务。\n* 仅覆盖已验证的性能与减广告项，其余实验保持宿主默认"
+        const val OPTIMIZE_AB_FLAGS_DESC = "接管宿主部分性能与广告相关 AB 实验开关，减少广告预加载、日志上报和启动冗余任务\n* 仅覆盖已验证的性能与减广告项，其余实验保持宿主默认"
         const val BLOCK_CLOUD_HOT_UPDATE_LABEL = "禁止云端热更新"
-        const val BLOCK_CLOUD_HOT_UPDATE_DESC = "开启后自动清理已安装的 Titan/PMS 热更新，并截断云控热更通道、阻止补丁加载与 H5 离线包云端更新。\n* 正常情况应保持关闭"
+        const val BLOCK_CLOUD_HOT_UPDATE_DESC = "开启后自动清理已安装的 Titan/PMS 热更新，并截断云控热更通道、阻止补丁加载与 H5 离线包云端更新\n* 正常情况应保持关闭"
         const val PRIVATE_READ_RECEIPT_INVISIBLE_LABEL = "拦截已读检测"
         const val PRIVATE_READ_RECEIPT_INVISIBLE_DESC = "仅在回复后标记对面信息为已读状态"
         const val DEFAULT_ORIGINAL_IMAGE_LABEL = "默认查看原图"
@@ -508,7 +508,7 @@ object UiText {
         const val DONE_AND_RESTART = "完成并重启"
 
 
-        const val SETTINGS_SAVED = "设置已保存，重启贴吧生效。"
+        const val SETTINGS_SAVED = "设置已保存，重启贴吧生效"
         const val APP_RESTARTING = "正在重启应用"
         const val APP_RESTART_FAILED = "无法自动重启贴吧，请强行停止后重新打开"
         const val SETTINGS_RESTART_SAVE_FAILED = "未能确认设置已保存，未重启，请重试"
@@ -760,7 +760,7 @@ object UiText {
         const val TOAST_UNAVAILABLE = "当前自动签到不可用，请查看模块扫描状态"
         const val TOAST_STORAGE_ERROR = "签到已停止：无法读取或保存进度"
         const val RESULT_TITLE = "自动签到结果"
-        const val NO_RESULTS = "当前账号暂无签到记录，可手动执行一次签到。"
+        const val NO_RESULTS = "当前账号暂无签到记录，可手动执行一次签到"
         const val BUTTON_START = "立即签到"
         const val BUTTON_RETRY = "重新签到"
         const val BUTTON_CLOSE = "关闭"
@@ -769,7 +769,7 @@ object UiText {
         const val SUCCESS_TITLE = "自动签到成功"
         const val TASK_FAILED_TITLE = "自动签到暂未完成"
         const val VIEW_RESULT_HINT = "FA4TB"
-        const val NOTIFICATIONS_OFF_HINT = "系统通知或此通知渠道已关闭；签到结果仍保存在这里。"
+        const val NOTIFICATIONS_OFF_HINT = "系统通知或此通知渠道已关闭；签到结果仍保存在这里"
         const val NO_ERROR_CODE = "无业务错误码"
         const val FAILURE_API = "接口返回失败"
         const val FAILURE_NO_RESPONSE = "未收到接口响应"
@@ -788,6 +788,6 @@ object UiText {
         fun taskFailure(code: String, message: String) = "任务未完成 · 错误码：$code\n$message"
         fun forumFailure(name: String, id: String, code: String, message: String) =
             "${name.ifEmpty { id }} · 错误码：$code\n$message"
-        fun moreFailures(count: Int) = "另有 $count 个失败项，在模块内查看完整结果。"
+        fun moreFailures(count: Int) = "另有 $count 个失败项，在模块内查看完整结果"
     }
 }
