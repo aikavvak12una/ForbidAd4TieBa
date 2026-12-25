@@ -107,7 +107,7 @@ class EffectiveSettingsPolicyTest {
         ).snapshot
 
         val contentOnly = derive(choices)
-        assertFalse(contentOnly.commentLevelFilter.hides(1, false, false))
+        assertFalse(contentOnly.commentLevelFilter.hidesByLevel(false, false) { error("Disabled level read") })
         assertNotNull(contentOnly.commentLevelFilter.contentKeywords.firstHit("广告"))
         assertFalse(contentOnly.isCommentShortcutEnabled)
 
@@ -122,7 +122,7 @@ class EffectiveSettingsPolicyTest {
         assertFalse(disabled.commentLevelFilter.isActive)
         assertFalse(disabled.isCommentShortcutEnabled)
         val restored = derive(all)
-        assertTrue(restored.commentLevelFilter.hides(1, false, false))
+        assertTrue(restored.commentLevelFilter.hidesByLevel(false, false) { 1 })
         assertTrue(restored.commentLevelFilter.contentKeywords.active)
         assertTrue(restored.isCommentShortcutEnabled)
     }

@@ -84,6 +84,16 @@ class CustomPostFilterMatcherTest {
     }
 
     @Test
+    fun lotteryOnlyReadsTextForLotteryThreadsWithoutABrandMarker() {
+        val unreadable = object { override fun toString(): String = error("Unexpected text read") }
+        val params = mapOf("title" to unreadable, "abstract" to unreadable)
+        val lottery = rules(lottery = true)
+        assertSame(CustomPostFilterMatcher.KEEP, CustomPostFilterMatcher.decideByFeedHeadParams(params, lottery))
+        val brand = params + ("card_type" to "brandLotteryAd")
+        assertTrue(CustomPostFilterMatcher.decideByFeedHeadParams(brand, lottery).blocked)
+    }
+
+    @Test
     fun specialCardTypesUseExactFieldsAndIndependentSwitches() {
         assertTrue(CustomPostFilterMatcher.decideByFeedHeadParams(
             mapOf("card_type" to "brandLotteryAd", "thread_type" to "76"),

@@ -115,7 +115,7 @@ internal object CustomPostFilterMatcher {
         }
         val threadType = if (rules.lottery || rules.help || rules.score) params.stringValue("thread_type") else null
         if (rules.lottery) {
-            val lotterySignal = findLotterySignal(threadType, cardType, params.stringValue("title"), params.stringValue("abstract"))
+            val lotterySignal = findLotterySignal(threadType, cardType, params)
             if (lotterySignal != null) {
                 return Decision(
                     blocked = true,
@@ -294,24 +294,16 @@ internal object CustomPostFilterMatcher {
     private fun findLotterySignal(
         threadType: String?,
         cardType: String?,
-        title: String?,
-        abstractText: String?,
+        params: Map<*, *>,
     ): String? {
         if (cardType == CARD_TYPE_BRAND_LOTTERY_AD) {
             return "card_type=$CARD_TYPE_BRAND_LOTTERY_AD"
         }
         if (threadType != THREAD_TYPE_LOTTERY) return null
-        val text = buildString {
-            if (!title.isNullOrBlank()) append(title)
-            if (!abstractText.isNullOrBlank()) {
-                if (isNotEmpty()) append(' ')
-                append(abstractText)
-            }
-        }
-        if (text.isBlank()) return null
-        val hasPrimary = LOTTERY_PRIMARY_TEXT_MARKERS.any { text.contains(it) }
-        val hasContext = LOTTERY_CONTEXT_TEXT_MARKERS.any { text.contains(it) }
-        return if (hasPrimary && hasContext) {
+        val title = params.stringValue("title").orEmpty()
+        val abstractText = params.stringValue("abstract").orEmpty()
+        fun matches(markers: Array<String>) = markers.any { it in title || it in abstractText }
+        return if (matches(LOTTERY_PRIMARY_TEXT_MARKERS) && matches(LOTTERY_CONTEXT_TEXT_MARKERS)) {
             "thread_type=$THREAD_TYPE_LOTTERY,text=lottery_markers"
         } else {
             null

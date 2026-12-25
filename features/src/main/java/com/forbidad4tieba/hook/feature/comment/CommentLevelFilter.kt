@@ -121,9 +121,7 @@ internal class CommentLevelFilter(private val p: CommentProtocol) {
             val uid = authorId(value, nested)
             if (uid != null && uid in settings.blockedUserIds) return true
         }
-        if (settings.enabled && settings.hides(level(value, nested, users), nested, hasReplies)) {
-            return true
-        }
+        if (settings.hidesByLevel(nested, hasReplies) { level(value, nested, users) }) return true
         return settings.contentKeywords.active && matchesKeyword(value, nested, settings.contentKeywords)
     }
 

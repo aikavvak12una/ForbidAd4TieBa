@@ -84,7 +84,10 @@ data class CommentLevelFilterSettings(
     val hasNestedRule: Boolean
         get() = (enabled && !skipNested) || contentKeywords.active || blockedUserIds.isNotEmpty()
 
-    fun hides(level: Int?, isNested: Boolean, hasReplies: Boolean): Boolean =
-        enabled && !(isNested && skipNested) && (level == null || level < minimumLevel) &&
-            (isNested || !keepWithReplies || !hasReplies)
+    internal inline fun hidesByLevel(isNested: Boolean, hasReplies: Boolean, level: () -> Int?): Boolean {
+        val exempt = if (isNested) skipNested else keepWithReplies && hasReplies
+        if (!enabled || exempt) return false
+        val value = level()
+        return value == null || value < minimumLevel
+    }
 }

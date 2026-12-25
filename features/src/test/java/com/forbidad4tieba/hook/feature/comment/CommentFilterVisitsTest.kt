@@ -33,9 +33,9 @@ class CommentFilterVisitsTest {
             CommentFilterOverrides.visits.toggle(owner, "101", global.enabled)
             val effective = CommentFilterOverrides.settings("101", global, true)
             assertTrue(effective.enabled)
-            assertTrue(effective.hides(7, false, false))
-            assertFalse(effective.hides(7, true, false))
-            assertFalse(effective.hides(7, false, true))
+            assertTrue(effective.hidesByLevel(false, false) { 7 })
+            assertFalse(effective.hidesByLevel(true, false) { error("Skipped child level read") })
+            assertFalse(effective.hidesByLevel(false, true) { error("Exempt parent level read") })
             assertSame(global, CommentFilterOverrides.settings("202", global, true))
         } finally {
             CommentFilterOverrides.visits.clear()

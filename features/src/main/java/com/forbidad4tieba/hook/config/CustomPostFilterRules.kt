@@ -54,22 +54,7 @@ internal data class CustomPostFilterRules(
             userId ||
             modelScore
 
-    private val hasAnyRule: Boolean = vote ||
-            video ||
-            reply ||
-            hot ||
-            goods ||
-            gameBooking ||
-            help ||
-            score ||
-            lottery ||
-            live ||
-            recommendForum ||
-            unfollowedForum ||
-            forumKeyword ||
-            contentKeyword ||
-            userId ||
-            modelScore
+    private val hasAnyRule: Boolean = needsTemplateKeyCheck || needsFeedHeadParamsCheck
 
     // Prepared with the published rules; forum callbacks do not copy settings or inspect page views.
     val forForum: CustomPostFilterRules? = when (scope) {
