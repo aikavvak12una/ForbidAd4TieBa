@@ -409,7 +409,7 @@ class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
     }
 
     @Test
-    fun portableReaderAndZipDoNotReadTheNativeThreadHeader() {
+    fun portableReaderAndZipRenderPortableBodyWithLegacyHeader() {
         val database = InMemoryArchiveDb()
         val repo = NativeOfflineArchiveRepository(temporary.newFolder("portable-header-isolation")) { database }
         val post = NativeOfflineTrialExportPost(
@@ -420,7 +420,6 @@ class NativeOfflineArchiveReaderAndImportTest : NativeOfflineArchiveTestBase() {
             posts = listOf(NativeOfflineArchiveDb.PostRecord(10L, 1, 2, null, proto = byteArrayOf(1),
                 portable = NativeOfflinePortableArchive.encodePost(post))),
         ))
-        database.allowNativeThreadRead = false
 
         val saved = requireNotNull(repo.readPortableReaderArchive("34", "1001", "old"))
         val reader = NativeOfflineThreadExporter.portableReader("34", saved)

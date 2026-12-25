@@ -35,19 +35,11 @@ internal class NativeOfflineArchiveActions(
         val forumName: String,
         val hostStamp: String,
         val canExport: Boolean,
-        val defaultSortType: Int,
-        val savedAt: Long,
         val updatedAt: Long,
         val replyCount: Int,
-        val subfloorCount: Int,
         val mediaCount: Int,
-        val originalCount: Int,
-        val mediaBytes: Long,
-        val portableCoverage: NativeOfflinePortableArchive.Coverage,
-        val occupiedBytes: Long = mediaBytes,
-    ) {
-        val canonical: Boolean get() = hostStamp == NativeOfflinePortableArchive.STORAGE_KEY
-    }
+        val occupiedBytes: Long,
+    )
 
     data class SavedLibrary(val items: List<SavedThreadItem>, val occupiedBytes: Long)
 
@@ -64,16 +56,10 @@ internal class NativeOfflineArchiveActions(
                         title = item.title,
                         forumName = item.forumName,
                         hostStamp = item.hostStamp,
-                        canExport = item.hostStamp == NativeOfflinePortableArchive.STORAGE_KEY && item.portableCoverage.canExport,
-                        defaultSortType = item.defaultSortType,
-                        savedAt = item.savedAt,
+                        canExport = item.portableCoverage.canExport,
                         updatedAt = item.updatedAt,
                         replyCount = item.replyCount,
-                        subfloorCount = item.subfloorCount,
                         mediaCount = item.mediaCount,
-                        originalCount = item.originalCount,
-                        mediaBytes = item.mediaBytes,
-                        portableCoverage = item.portableCoverage,
                         occupiedBytes = item.mediaBytes + item.avatarBytes + item.contentBytes,
                     )
                 }
@@ -119,8 +105,9 @@ internal class NativeOfflineArchiveActions(
                 checkNotNull(context.contentResolver.openOutputStream(uri)).use { output ->
                     NativeOfflineArchiveBackup.write(output, settings, selected.map { it.threadId }) { id ->
                         check(archiveAccount(context) == account) { "Backup account changed" }
-                        val item = selected.single { it.threadId == id }
-                        checkNotNull(requireNotNull(repository).readPortableThread(requireNotNull(account), id, item.hostStamp))
+                        checkNotNull(requireNotNull(repository).readPortableThread(
+                            requireNotNull(account), id, NativeOfflinePortableArchive.STORAGE_KEY,
+                        ))
                     }
                 }
             }
@@ -139,7 +126,6 @@ internal class NativeOfflineArchiveActions(
         io.execute {
             val result = runCatching {
                 selection.use {
-                    it.validatePosts()
                     it.restorePosts(repository(context), account) { archiveAccount(context) == account }
                 }
             }

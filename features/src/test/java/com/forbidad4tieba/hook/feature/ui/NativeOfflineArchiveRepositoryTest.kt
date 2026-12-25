@@ -399,8 +399,8 @@ class NativeOfflineArchiveRepositoryTest : NativeOfflineArchiveTestBase() {
     }
 
     @Test
-    fun canonicalRevisitKeepsUnvisitedPostsAndRepliesAndReaderDoesNotDecodeHostPayloads() {
-        val db = InMemoryArchiveDb().apply { allowNativeThreadRead = false }
+    fun canonicalRevisitKeepsUnvisitedPostsAndRepliesForPortableReader() {
+        val db = InMemoryArchiveDb()
         val repo = NativeOfflineArchiveRepository(temporary.newFolder()) { db }
         fun reply(id: Long, body: List<NativeOfflineTrialExportBlock>) = NativeOfflineArchiveDb.SubpostRecord(
             20L, id, id.toInt(), 5L, byteArrayOf(), NativeOfflinePortableArchive.encodePost(

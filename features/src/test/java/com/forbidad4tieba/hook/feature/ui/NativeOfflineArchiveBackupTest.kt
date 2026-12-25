@@ -104,6 +104,22 @@ class NativeOfflineArchiveBackupTest {
         assertTrue(temporary.root.listFiles()!!.isEmpty())
     }
 
+    @Test fun restoreRevalidatesTheLastModelBeforeWritingTheFirstThread() {
+        val staging = temporary.newFolder("staging")
+        val first = staging.resolve("first").apply { writeText(NativeOfflineArchiveTransfer.export(saved("1001")).model) }
+        val last = staging.resolve("last").apply { writeText(NativeOfflineArchiveTransfer.export(saved("1002")).model) }
+        val models = linkedMapOf("1001" to first, "1002" to last)
+        val db = NativeOfflineArchiveTestBase.InMemoryArchiveDb()
+        val target = NativeOfflineArchiveRepository(temporary.newFolder("target")) { db }
+        NativeOfflineArchiveBackup.Selection(staging, null, models, emptyMap()).use { selection ->
+            selection.validatePosts()
+            last.writeText(first.readText())
+            assertThrows(IllegalArgumentException::class.java) { selection.restorePosts(target, "78") { true } }
+            assertTrue(db.listThreads().isEmpty())
+        }
+        assertFalse(staging.exists())
+    }
+
     @Test fun combinedBackupRejectsChangedAssetBytesAndCleansStaging() {
         val image = temporary.newFile("shared.jpg").apply { writeBytes(byteArrayOf(-1, -40, -1, -32, 0, 0, 0, 0)) }
         val output = ByteArrayOutputStream()
@@ -216,8 +232,8 @@ class NativeOfflineArchiveBackupTest {
 
     @Test fun libraryShowsOnePortableRowPerThreadAndKeepsReplyAndImageCountsSeparate() {
         fun row(id: String, stamp: String, time: Long) = NativeOfflineArchiveDb.ThreadSummary(id, id, "Forum", stamp,
-            savedAt = 1, updatedAt = time, replyCount = 100, subfloorCount = 20, mediaCount = 5,
-            originalCount = 1, mediaBytes = 10, hasHotOrder = false, portableCoverage = NativeOfflinePortableArchive.Coverage.COMPLETE)
+            updatedAt = time, replyCount = 100, mediaCount = 5,
+            mediaBytes = 10, portableCoverage = NativeOfflinePortableArchive.Coverage.COMPLETE)
         val selected = NativeOfflineArchiveRepository.selectLibrary(listOf(row("1001", "legacy", 100), row("1003", "legacy", 100), row("1001", "portable-v1", 10), row("1002", "portable-v1", 20)))
         assertEquals(listOf("1002", "1001"), selected.map { it.threadId })
         assertEquals("portable-v1", selected.last().hostStamp)

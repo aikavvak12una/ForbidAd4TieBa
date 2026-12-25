@@ -160,7 +160,6 @@ abstract class NativeOfflineArchiveTestBase {
         var beforeReadAvatar: ((String) -> Unit)? = null
         var lastBatch: NativeOfflineArchiveDb.BatchWrite? = null
         var allowThreadListing = true
-        var allowNativeThreadRead = true
         private var nextGenerationId = 0L
         private fun key(thread: NativeOfflineArchiveDb.ThreadKey): String = "${thread.threadId}\u0000${thread.hostStamp}"
         private fun threadId(key: String): String = key.substringBefore('\u0000')
@@ -192,17 +191,10 @@ abstract class NativeOfflineArchiveTestBase {
                         title = t.title,
                         forumName = t.forumName,
                         hostStamp = t.hostStamp,
-                        defaultSortType = t.defaultSortType,
-                        savedAt = t.savedAt,
                         updatedAt = t.updatedAt,
                         replyCount = counts.replyCount,
-                        subfloorCount = counts.subfloorCount,
                         mediaCount = counts.mediaCount,
-                        originalCount = counts.originalCount,
                         mediaBytes = ms.sumOf { it.byteSize + it.previewByteSize },
-                        hasHotOrder = hotOrders[threadKey(t.threadId, t.hostStamp)]?.values.orEmpty().any {
-                            !it.onlyAuthor && posts[threadKey(t.threadId, t.hostStamp)]?.get(it.postId)?.floor != 1
-                        },
                         portableCoverage = readPortableCoverage(t.generationId),
                     )
                 }

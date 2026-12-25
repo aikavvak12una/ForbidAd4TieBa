@@ -22,20 +22,7 @@ internal object NativeOfflineArchiveSchema {
         "subpost_hot_order" to "generation_id parent_post_id subpost_id hot_page hot_position is_current",
     ).mapValues { (_, definition) -> definition.split(' ') }
 
-    private val columns = mapOf(
-        "threads" to "generation_id thread_id title forum_name stage host_stamp header_proto default_sort_type saved_at updated_at first_save_info last_save_info",
-        "posts" to "generation_id post_id floor created_at author_id agree_num post_proto updated_at portable_json",
-        "subposts" to "generation_id parent_post_id subpost_id created_at author_id subpost_proto updated_at portable_json",
-        "subfloor_meta" to "generation_id parent_post_id meta_proto updated_at",
-        "users" to "host_stamp user_id user_proto updated_at portable_json",
-        "media" to "media_key rel_path is_original preview_rel_path byte_size preview_byte_size gallery_rel_path gallery_byte_size source_url",
-        "avatars" to "avatar_key rel_path byte_size",
-        "thread_media" to "generation_id media_key",
-        "thread_avatars" to "generation_id avatar_key",
-        "thread_users" to "generation_id user_id",
-        "post_hot_order" to "generation_id only_author post_id hot_page hot_position is_current",
-        "subpost_hot_order" to "generation_id parent_post_id subpost_id hot_page hot_position is_current",
-    ).mapValues { (_, definition) -> definition.split(' ') }
+    private val columns = legacyColumns + ("media" to (legacyColumns.getValue("media") + "source_url"))
 
     private fun existing(database: SQLiteDatabase, table: String): Set<String> =
         database.rawQuery("PRAGMA main.table_info($table)", null).use { cursor ->
@@ -53,8 +40,7 @@ internal object NativeOfflineArchiveSchema {
         return expected.all { (table, required) -> existing(database, table).containsAll(required) }
     }
 
-    fun complete(database: SQLiteDatabase): Boolean =
-        columns.all { (table, required) -> existing(database, table).containsAll(required) }
+    fun complete(database: SQLiteDatabase): Boolean = completeForVersion(database, VERSION)
 
     fun configure(db: SQLiteDatabase) {
         val autoVacuum = db.rawQuery("PRAGMA auto_vacuum", null).use { cursor ->

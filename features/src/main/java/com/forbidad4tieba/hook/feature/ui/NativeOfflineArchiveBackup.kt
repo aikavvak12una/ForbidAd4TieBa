@@ -87,42 +87,32 @@ internal object NativeOfflineArchiveBackup {
         private val blobs: Map<String, File>,
     ) : Closeable {
         val threadCount: Int get() = models.size
-        private var cachedPlans: List<NativeOfflineArchiveTransfer.ImportPlan>? = null
+
+        private fun prepare(id: String, file: File): NativeOfflineArchiveTransfer.ImportPlan {
+            val plan = NativeOfflineArchiveTransfer.prepare(JSONObject(file.readText()), blobs)
+            require(plan.threadId == id)
+            return plan
+        }
 
         fun validatePosts() {
-            val shouldCache = models.values.sumOf { it.length() } <= MAX_CACHED_PLAN_MODEL_BYTES
-            val plans = if (shouldCache) ArrayList<NativeOfflineArchiveTransfer.ImportPlan>(models.size) else null
-            models.forEach { (id, file) ->
-                val plan = NativeOfflineArchiveTransfer.prepare(JSONObject(file.readText()), blobs)
-                require(plan.threadId == id)
-                plans?.add(plan)
-            }
-            cachedPlans = plans
+            models.forEach { (id, file) -> prepare(id, file) }
         }
 
         fun restorePosts(repository: NativeOfflineArchiveRepository, accountId: String, isCurrent: () -> Boolean) {
-            val prepared = cachedPlans
-            cachedPlans = null
-            if (prepared != null) {
-                prepared.forEach { plan ->
-                    check(isCurrent()) { "Backup account changed" }
-                    NativeOfflineArchiveTransfer.apply(repository, accountId, plan, isCurrent)
-                }
+            // Recheck all staged models after confirmation, before the first write.
+            val plans = if (models.values.sumOf { it.length() } <= MAX_CACHED_PLAN_MODEL_BYTES) {
+                models.mapValues { (id, file) -> prepare(id, file) }
             } else {
-                models.forEach { (_, file) ->
-                    check(isCurrent()) { "Backup account changed" }
-                    NativeOfflineArchiveTransfer.apply(
-                        repository,
-                        accountId,
-                        NativeOfflineArchiveTransfer.prepare(JSONObject(file.readText()), blobs),
-                        isCurrent,
-                    )
-                }
+                validatePosts()
+                null
+            }
+            models.forEach { (id, file) ->
+                check(isCurrent()) { "Backup account changed" }
+                NativeOfflineArchiveTransfer.apply(repository, accountId, plans?.get(id) ?: prepare(id, file), isCurrent)
             }
         }
 
         override fun close() {
-            cachedPlans = null
             ModuleDataFiles.delete(requireNotNull(staging.parentFile), staging.name)
         }
     }
